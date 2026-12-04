@@ -9,6 +9,7 @@
 #include "json.h"
 #include "log.h"
 #include "pkg.h"
+#include "update.h"
 #include "settings.h"
 #include "ui_text.h"
 #include "util.h"
@@ -137,6 +138,8 @@ static void send_state(int fd, const char *head)
     fs_job_json(&b);
     jb_printf(&b, ",");
     catch_json(&b);
+    jb_printf(&b, ",");
+    upd_json(&b);
     jb_printf(&b, "}");
     respond_json(fd, 200, &b);
     jb_free(&b);
@@ -351,6 +354,22 @@ static void api_pkg(int fd, const char *method, const char *rest, const char *bo
     }
 }
 
+static void api_update(int fd, const char *rest)
+{
+    char err[192] = "";
+    if (!strcmp(rest, "/check")) {
+        upd_check();
+        respond_result(fd, 1, NULL);
+    } else if (strcmp(rest, "/install") != 0) {
+        respond(fd, 404, "text/plain", NULL, "not found", 9);
+    } else if (dl_is_active() || fs_job_running() || pkg_is_active() || catch_is_active()) {
+        /* The new copy stops this one: nothing may be halfway */
+        respond_result(fd, 0, "wait for the downloads, file jobs and installations to finish");
+    } else {
+        respond_result(fd, upd_install(err, sizeof(err)), err);
+    }
+}
+
 static void api_catch(int fd, const char *rest, const char *body)
 {
     char err[192] = "";
@@ -469,6 +488,8 @@ static void handle(int fd)
         respond_result(fd, exhist_remove(atoi(target + 17)), "no such record");
     } else if (!strncmp(target, "/api/pkg", 8) && (target[8] == 0 || target[8] == '/')) {
         api_pkg(fd, method, target[8] ? target + 9 : "", body);
+    } else if (!strncmp(target, "/api/update", 11) && !strcmp(method, "POST")) {
+        api_update(fd, target + 11);
     } else if (!strncmp(target, "/api/catch", 10) && !strcmp(method, "POST")) {
         api_catch(fd, target + 10, body);
     } else if (!strncmp(target, "/api/fs/", 8)) {

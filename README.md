@@ -40,6 +40,11 @@ PKGs:
 - A queue that puts the game first, then its update, then its DLC. It shows the progress, and the reason when the PS5 refuses one.
 - Says "installed" only when the PS5 says so. The PKG file is never deleted on its own.
 
+Updates:
+
+- When a new version is out, the PS5 tells you, and the page shows it with an Update button. The payload downloads it from this project's GitHub and starts it in place of the running one. It never updates on its own.
+- To look for updates, the payload asks GitHub for this project's latest release, at start and every 6 hours. It sends nothing else there, and there is no telemetry.
+
 Files:
 
 - Browse, create folders, rename, copy, move and delete on `/data`, USB drives (`/mnt/usb0` to `/mnt/usb7`), `/mnt/ext0` and `/mnt/ext1`.

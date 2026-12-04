@@ -9,6 +9,7 @@
 #include "pkg.h"
 #include "settings.h"
 #include "ui_text.h"
+#include "update.h"
 #include "util.h"
 #include "version.h"
 #include "web.h"
@@ -234,6 +235,7 @@ int main(void)
     dl_set_page_opener(open_page);
     if (!dl_init(STATE_DIR)) log_line("main: the download queue did not start");
     if (!pkg_init(STATE_DIR)) log_line("main: the package installer did not start");
+    upd_init();
     log_step("starting the page");
     if (!web_init(PSDM_PORT, LOG_PATH)) log_line("main: the page did not start");
     log_step("installing the tile");
@@ -261,6 +263,7 @@ int main(void)
 
     log_step("stopping");
     log_line("main: shutting down");
+    upd_stop();
     catch_stop();
     dl_stop();
     fs_stop();

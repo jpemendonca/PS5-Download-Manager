@@ -227,7 +227,7 @@ select option { background: #0f172a; color: #f1f5ff; }
   background: linear-gradient(135deg, rgba(0, 112, 243, .22), rgba(16, 24, 44, .94));
   border-color: rgba(56, 189, 248, .42);
 }
-#catch {
+#catch, #update {
   background: linear-gradient(135deg, rgba(56, 189, 248, .18), rgba(16, 24, 44, .92));
   border-color: rgba(56, 189, 248, .4);
 }
@@ -470,6 +470,7 @@ footer button:hover { color: var(--ink-dim); background: rgba(255, 255, 255, .05
   </div>
 </header>
 <main>
+  <div class="card" id="update" hidden></div>
   <div class="card" id="job" hidden>
     <div class="row"><div class="grow" id="job-text"></div><button class="btn small danger" id="job-cancel" data-t="cancel"></button></div>
     <div class="bar" id="job-bar"><div></div></div>
@@ -611,6 +612,11 @@ const I18N = {
     yes_cancel: "Cancel and delete", keep: "Keep downloading", back: "Back",
     new_link_t: "New link for \"{name}\"", new_link_hint: "Paste a fresh direct link to the same file. It resumes where it stopped if the file is the same.",
     save: "Save", ok: "OK",
+    upd_new: "Version {v} is out. You have {cur}.", upd_button: "Update", upd_again: "Try again",
+    upd_confirm_t: "Update to {v}?", upd_confirm: "The PS5 downloads {v} from GitHub and starts it in place of this one. The page comes back by itself.",
+    upd_downloading: "Downloading {v}…", upd_sending: "Starting {v}. The page comes back by itself.",
+    upd_failed: "The update did not work: {error}", upd_no_loader: "there is no payload loader on port 9021",
+    upd_busy: "wait for the downloads, file jobs and installations to finish, then update",
     up: "Up", new_folder: "New folder", rename: "Rename", copy: "Copy",
     delete: "Delete", select_all: "Select all", select_none: "Clear", download_here: "Save downloads here", back_to: "Back to {name}", picked: "{n} selected",
     empty_folder: "This folder is empty.", free_of: "{free} free of {total}", no_roots: "No drive found.",
@@ -682,6 +688,11 @@ const I18N = {
     yes_cancel: "Cancelar e apagar", keep: "Continuar baixando", back: "Voltar",
     new_link_t: "Novo link para \"{name}\"", new_link_hint: "Cole um link direto novo do mesmo arquivo. Ele continua de onde parou se o arquivo for o mesmo.",
     save: "Salvar", ok: "OK",
+    upd_new: "Saiu a versão {v}. Você está na {cur}.", upd_button: "Atualizar", upd_again: "Tentar de novo",
+    upd_confirm_t: "Atualizar para a {v}?", upd_confirm: "O PS5 baixa a {v} do GitHub e a inicia no lugar desta. A página volta sozinha.",
+    upd_downloading: "Baixando a {v}…", upd_sending: "Iniciando a {v}. A página volta sozinha.",
+    upd_failed: "A atualização não deu certo: {error}", upd_no_loader: "não há loader de payload na porta 9021",
+    upd_busy: "espere os downloads, as tarefas de arquivos e as instalações terminarem, depois atualize",
     up: "Subir", new_folder: "Nova pasta", rename: "Renomear", copy: "Copiar",
     delete: "Apagar", select_all: "Selecionar tudo", select_none: "Limpar", download_here: "Salvar downloads aqui", back_to: "Voltar para {name}", picked: "{n} selecionado(s)",
     empty_folder: "Esta pasta está vazia.", free_of: "{free} livres de {total}", no_roots: "Nenhum disco encontrado.",
@@ -1031,7 +1042,10 @@ async function poll() {
     if (!langFromUser && state.lang && state.lang !== lang) { lang = state.lang; applyLang(); }
     $("ver").textContent = "v" + state.version;
     renderPhone();
-    renderDownloads(); renderJob(); renderSettings(); renderCatch();
+    /* A new copy took over (an update, or the payload sent again): load its page */
+    if (firstVersion === null) firstVersion = state.version + "-" + state.build;
+    else if (firstVersion !== state.version + "-" + state.build) { location.reload(); return; }
+    renderDownloads(); renderJob(); renderSettings(); renderCatch(); renderUpdate();
     if (tab === "dl") { loadHistory(); loadExtractions(); }
     if (tab === "pkg") loadPkg();
   } catch (e) {
@@ -1466,6 +1480,44 @@ function renderCatch() {
     a.appendChild(actionBtn(t("catch_stop"), function () { act(function () { return api("POST", "/api/catch/cancel"); }); }));
     box.appendChild(a);
   }
+}
+
+/* ---------- a newer version on GitHub ---------- */
+let updShown = "", firstVersion = null;
+function renderUpdate() {
+  const u = state && state.update, box = $("update"), now = lang + JSON.stringify(u || null);
+  if (now === updShown) return;
+  updShown = now;
+  const going = !!u && (u.state === "downloading" || u.state === "sending" || u.state === "sent");
+  box.hidden = !u || !(u.newer || going);
+  box.innerHTML = "";
+  if (box.hidden) return;
+  const v = "v" + u.latest;
+  if (u.state === "downloading") {
+    box.appendChild(el("p", "", t("upd_downloading", { v: v }))).style.margin = "0";
+    const bar = el("div", "bar running"), fill = el("div");
+    fill.style.width = (u.total > 0 ? Math.min(100, u.got * 100 / u.total) : 5) + "%";
+    bar.appendChild(fill); box.appendChild(bar);
+    return;
+  }
+  if (going) { box.appendChild(el("p", "", t("upd_sending", { v: v }))).style.margin = "0"; return; }
+  box.appendChild(el("p", "", t("upd_new", { v: v, cur: "v" + state.version }))).style.margin = "0";
+  if (u.state === "failed") box.appendChild(el("p", "msg bad", t("upd_failed", { error: updError(u.error) })));
+  const a = el("div", "actions");
+  a.appendChild(actionBtn(u.state === "failed" ? t("upd_again") : t("upd_button"), updateNow, "primary"));
+  box.appendChild(a);
+}
+/* The PS5 says these in English; the page says them in the user's language */
+function updError(s) {
+  return /^no payload loader/.test(s) ? t("upd_no_loader") : /^wait for the downloads/.test(s) ? t("upd_busy") : s;
+}
+async function updateNow() {
+  const v = "v" + state.update.latest;
+  const ok = await modal({ title: t("upd_confirm_t", { v: v }), text: t("upd_confirm", { v: v }), yes: t("upd_button") });
+  if (!ok) return;
+  try { await api("POST", "/api/update/install"); }
+  catch (e) { await modal({ title: t("upd_failed", { error: updError(e.message) }), no: null }); }
+  poll();
 }
 
 /* ---------- extraction ---------- */

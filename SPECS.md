@@ -107,6 +107,13 @@ The site cannot be shown inside our own page: the sites refuse frames, and a pag
 - A package being installed, or the folder it is in, cannot be moved, renamed or deleted. The payload never deletes a package on its own.
 - The list survives a restart. A package that was being installed is followed again.
 
+### Updates
+
+- `update.c` asks `https://api.github.com/repos/jpemendonca/PS5-Download-Manager/releases/latest` for `tag_name` 15 s after start, then every 6 hours (30 minutes after a failure). It sends nothing but that GET, with `User-Agent: PS5-Download-Manager/<version>`. Certificates are not checked, as for downloads.
+- A newer release (`x.y.z` compared as numbers, a label after it ignored) is told once per run in a notification, and on the page in a card with an Update button. Nothing is installed on its own.
+- Update asks for a confirmation, then downloads `PS5-Download-Manager.elf` of that tag into memory, checks it starts with the ELF magic, and sends it to the payload loader on `127.0.0.1:9021`. The new copy then replaces this one as when the payload is sent again ("Files on disk"), and the page reloads when `/api/state` answers with another version.
+- It is refused while a download, a file job, an installation or a page link is running: the new copy stops this one. When the new copy has not taken over after 60 s, the card says the update failed.
+
 ### Headers of a link
 
 - The cookie and Authorization go only to the pasted link's own host and port, never from HTTPS to plain HTTP. A redirect to another host gets the User-Agent and, as in a browser, only the site of the Referer.
@@ -179,6 +186,8 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `POST /api/pkg/check` | `{path}`. What the package is (`name`, `kind`, `version`, `size`) and the console's `free` and `margin`, for the page to confirm |
 | `POST /api/pkg/install` | `{path}`. Puts a package in line. |
 | `DELETE /api/pkg/<id>` | Takes one off the list, unless the PS5 is installing it |
+| `POST /api/update/install` | Download the latest release and send it to the loader. `409` when there is nothing newer, one is on its way, or something is running. `/api/state` has `update`: `state` (`idle`, `checking`, `downloading`, `sending`, `sent`, `failed`), `latest`, `newer`, `got`, `total`, `error`. |
+| `POST /api/update/check` | Ask GitHub again now |
 | `POST /api/catch` | `{download}`: open the page of a failed download on the PS5 again and look for the link |
 | `POST /api/catch/pick`, `/cancel` | `{file}`: take one of the files found; stop looking |
 | `GET /api/fs/roots` | Mounted roots with free and total space |
@@ -194,7 +203,7 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `GET /api/log[?since=N]` | Up to 32 KB of the log. `X-Log-Offset` says where the next read starts. |
 | `POST /api/exit` | Stop the payload. Running downloads are saved and resume on the next start. |
 
-Notifications: started (with the address), download started (also on resume), download finished, download failed, extraction finished, extraction failed (not when it only needs the password), package installed, package not installed, link found on an open page.
+Notifications: started (with the address), download started (also on resume), download finished, download failed, extraction finished, extraction failed (not when it only needs the password), package installed, package not installed, link found on an open page, a newer version is out.
 
 The page shows a QR code of `http://<PS5_IP>:8130` (`address` in `/api/state`) on screens wider than a phone, so the user can open it on the phone and paste links there. On the TV (the page at `127.0.0.1`, or a PlayStation browser) the code and the address are the main thing, and the link box is behind "Type with the controller": people typed links by hand (maintainer, 3 Dec). `phone` in `/api/state` is true while a phone has the page open, and the TV says so. Every open page asks `/api/state` each second, visible or not, so the PS5 and the phone show the same progress.
 
@@ -226,6 +235,7 @@ GitHub releases on `jpemendonca/PS5-Download-Manager`. Asset: `PS5-Download-Mana
 
 ## Decisions
 
+- **2026-12-04: the payload looks for its own updates** (maintainer). It asks the project's GitHub releases only, shows a newer one, and installs it only when the user presses Update and confirms. The ELF comes over HTTPS without a certificate check, like every download here, so the update is as safe as the network it runs on.
 - **2026-12-04: free space is checked before an installation** (maintainer). Games go to the console's own storage (`/user`), so a package is refused when it does not fit there with 512 MB to spare, both when it is queued and when its turn comes. The page shows the space left after it, as ProsperoMgr does. Every Install button first asks, in a window with what the packages need, what is free now and what will be free after; when they do not fit, the window only goes back. Downloads and extractions already checked their space; their message is now shown in the user's language.
 
 - **2026-12-03: a page opens without asking, one link at a time in the box, and the log out of the tabs** (maintainer, after testing b16: the question and the error got in the way). The log is a small button at the bottom of the page. PKGs can be deleted from the Install PKG tab, after the usual confirmation.

@@ -55,6 +55,7 @@ def pkg(path, name, kind, size):
 FOUND = [pkg("/data/homebrew/store.pkg", "Homebrew Store", "game", 48 * 1024 ** 2),
          pkg("/data/homebrew/store-update.pkg", "Homebrew Store", "update", 12 * 1024 ** 2),
          pkg("/mnt/usb0/games/big-game.pkg", "Big Game", "game", int(60.1 * GB))]
+UPDATE = {"latest": "1.0.3", "asked": 0.0}  # a newer release on "GitHub"; asked: when Update was pressed
 PKG_FREE = 42 * GB  # free on the console, for the installations
 INSTALLS = [dict(pkg("/mnt/usb0/backup/old.pkg", "Old Homebrew", "game", 3 * GB), id=1, state="failed", time=int(START), got=0, total=0,
                  code=0x80b21104, error="space"),
@@ -174,7 +175,13 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/state":
                 if any(x in (self.headers.get("User-Agent") or "") for x in ("iPhone", "Android", "Mobile")):
                     PHONE = time.time()
-                return self.send(200, {"version": "0.1.0", "build": 1, "lang": "pt", "uptime": int(time.time() - START),
+                since = time.time() - UPDATE["asked"] if UPDATE["asked"] else -1
+                # Pressed: 3 s downloading, 2 s sent, then the new copy answers
+                upd_state = "idle" if since < 0 else "downloading" if since < 3 else "sent" if since < 5 else "done"
+                version = UPDATE["latest"] if upd_state == "done" else "0.1.0"
+                update = {"state": "idle" if upd_state == "done" else upd_state, "latest": UPDATE["latest"], "newer": upd_state != "done",
+                          "got": int(min(since, 3) / 3 * 1300000) if since >= 0 else 0, "total": 1300000, "error": ""}
+                return self.send(200, {"version": version, "build": 1, "lang": "pt", "update": update, "uptime": int(time.time() - START),
                                        "roots_loaded": 121, "phone": time.time() - PHONE < 6, "address": f"http://192.168.100.14:{self.server.server_port}", "downloads": DOWNLOADS, "settings": SETTINGS, "catch": CATCH, "job": JOB and {k: v for k, v in JOB.items() if k != "paths"}})
             if u.path == "/api/log":
                 text = "\n".join(LOG) + "\n"
@@ -268,6 +275,11 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"ok": True})
             if u.path == "/api/catch":
                 CATCH = {"state": "opening", "download": b["download"], "left": 0, "error": "", "host": "example.org", "files": []}
+                return self.send(200, {"ok": True})
+            if u.path == "/api/update/install":
+                UPDATE["asked"] = time.time()
+                return self.send(200, {"ok": True})
+            if u.path == "/api/update/check":
                 return self.send(200, {"ok": True})
             if u.path == "/api/catch/cancel":
                 CATCH = None
