@@ -51,12 +51,13 @@ $(GEN)/certs_pem.h: certs/mozilla-roots.pem tools/embed_web.py
 	python3 tools/embed_web.py $< $@ CERTS_PEM
 $(BUILD)/http.o: $(GEN)/certs_pem.h
 
-# The label and number are compiled in: a stamp rebuilds what shows them when they change
+# The label and number are compiled in: a stamp rebuilds every file that includes version.h when they change.
+# update.o was left out once, and a 1.1.99 test build compared GitHub's 1.2.0 with 1.2.0 (PS5, 10 Dec).
 $(GEN)/version.stamp: FORCE
 	@mkdir -p $(GEN)
 	@echo '$(VERSION) $(BUILD_NUM)' | cmp -s - $@ || echo '$(VERSION) $(BUILD_NUM)' > $@
 FORCE:
-$(BUILD)/main.o $(BUILD)/web.o: $(GEN)/version.stamp
+$(BUILD)/main.o $(BUILD)/web.o $(BUILD)/update.o: $(GEN)/version.stamp
 
 clean:
 	rm -rf $(BUILD)
