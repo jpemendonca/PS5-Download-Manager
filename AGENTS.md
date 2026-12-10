@@ -100,6 +100,7 @@ Only rules you can check by reading a diff.
 | `src/fs.c` | File manager: roots, path checks, list, mkdir, rename, copy, move, delete, job worker |
 | `src/web.c`, `web/index.html` | Page server, HTTP API, and the single-file page (embedded at build time) |
 | `src/history.c` | Finished and cancelled downloads, and where each file is now |
+| `src/saved.c` | Links saved to download later, with their descriptions |
 | `src/arc*.c`, `src/extract.c` | Archives: parts and decryption as one plain file, and the extraction job over libarchive |
 | `src/exhistory.c` | Past extractions and the packages that came out of them |
 | `src/pkg.c` | Packages: what they are, the search for them, and the installation queue |

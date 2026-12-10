@@ -401,6 +401,10 @@ footer button { border: 0; background: transparent; color: var(--ink-mute); font
 footer button:hover { color: var(--ink-dim); background: rgba(255, 255, 255, .05); }
 footer .support-foot { color: #f9a8d4; }
 .report-copy { margin-top: 2px; }
+.saved-name { word-break: break-word; }
+.saved-link { margin: 2px 0 0; font-size: .82em; color: var(--ink-dim); word-break: break-all; }
+#page-saved input[type=text] { width: 100%; }
+#page-saved .card > .hint { margin-bottom: 12px; }
 .report-code { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 4px 0 10px; }
 .report-code b { font-family: ui-monospace, Consolas, monospace; font-size: 1.8em; letter-spacing: .12em; color: #fff; }
 .support-btn {
@@ -430,6 +434,11 @@ footer .support-foot { color: #f9a8d4; }
   nav button svg { width: 15px; height: 15px; }
   .bar-actions { top: 100px; }
   #job { top: 104px; }
+}
+@media (max-width: 520px) {
+  /* Four tabs do not fit side by side on a phone: the icon goes above the name */
+  nav button { flex-direction: column; gap: 3px; padding: 7px 2px; font-size: .74em; line-height: 1.15; min-width: 0; }
+  nav button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 }
 @media (max-width: 640px) {
   .support { grid-template-columns: 1fr; }
@@ -466,6 +475,10 @@ footer .support-foot { color: #f9a8d4; }
       <button id="tab-dl" class="sel" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
         <span data-t="tab_downloads"></span>
+      </button>
+      <button id="tab-saved" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
+        <span data-t="tab_saved"></span>
       </button>
       <button id="tab-fs" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
@@ -522,7 +535,7 @@ footer .support-foot { color: #f9a8d4; }
               <select id="limit"></select>
             </div>
           </div>
-          <div class="row" style="margin-top:16px"><button class="btn primary" id="start" data-t="download" style="width:100%"></button></div>
+          <div class="row" style="margin-top:16px"><button class="btn primary grow" id="start" data-t="download"></button><button class="btn" id="save-later" data-t="save_later"></button></div>
           <p class="msg" id="add-msg" hidden></p>
         </div>
         <details class="card" id="tb-card">
@@ -543,6 +556,29 @@ footer .support-foot { color: #f9a8d4; }
         <div class="card">
           <h2 data-t="ex_history"></h2>
           <div id="ex-history"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="page-saved" hidden>
+    <div class="dl-grid">
+      <div class="dl-side">
+        <div class="card">
+          <h2 data-t="saved_new"></h2>
+          <label for="saved-url" data-t="link"></label>
+          <textarea id="saved-url" rows="1" spellcheck="false" autocomplete="off" placeholder="https://vik1ngf1le.online/f/xxxxxx"></textarea>
+          <label for="saved-note" data-t="saved_note"></label>
+          <input type="text" id="saved-note" maxlength="500" autocomplete="off">
+          <div class="row" style="margin-top:16px"><button class="btn primary" id="saved-add" data-t="saved_add" style="width:100%"></button></div>
+          <p class="msg" id="saved-msg" hidden></p>
+        </div>
+      </div>
+      <div class="dl-main">
+        <div class="card">
+          <h2 data-t="saved_list"></h2>
+          <p class="hint" data-t="saved_hint"></p>
+          <div id="saved-list"></div>
         </div>
       </div>
     </div>
@@ -701,6 +737,7 @@ const I18N = {
     catch_earlier: "downloaded before",
     report_btn: "Send report", report_t: "Send a report to the developer", report_text: "Help fix the problem by sending the log to the developer. Nothing leaves the PS5 until you press Send.", report_msg: "What happened? (optional)", report_send: "Send", report_sending: "Sending…", report_sent_t: "Report sent", report_sent: "Your report code:", report_code_hint: "Put this code in your message on GitHub or Reddit. It is how the developer finds your report.", report_copy: "Copy code", report_copied: "Copied", report_later: "Too many reports right now. Try again later.", report_tomorrow: "Today's report limit was reached. Try again tomorrow.", report_fail: "Could not send. If the PS5 has no internet, open this page on your phone, on the same network, and send it from there. Or copy the diagnostics and open an issue on GitHub.", report_copy_diag: "Copy diagnostics", report_close: "Close", report_privacy: "The report is deleted after 90 days. Your IP address is not stored.",
     no_size: "Size unknown",
+    tab_saved: "Saved", save_later: "Save for later", save_later_t: "Save for later", save_later_text: "The link goes to the Saved tab. Add a description so you know what it is.", saved_new: "Save a link", saved_note: "Description", saved_add: "Save", saved_list: "Saved links", saved_hint: "Download uses the folder and connections picked on the Downloads tab.", saved_empty: "No saved links. Save one here or with Save for later on the Downloads tab.", saved_ok: "Saved. It is in the Saved tab.", saved_bad: "Only one http, https or magnet link can be saved.", saved_sent: "Sent to Downloads, into {folder}.", saved_badge: "Downloaded", saved_added: "saved {date}", saved_when: "downloaded {date}", saved_edit: "Edit", saved_edit_t: "Edit saved link", saved_del: "Delete", saved_del_t: "Delete this link?", saved_del_text: "It leaves the list. This cannot be undone.",
     lang_name: "English",
   },
   pt: {
@@ -788,6 +825,7 @@ const I18N = {
     catch_earlier: "já baixado",
     report_btn: "Enviar relatório", report_t: "Enviar um relatório ao desenvolvedor", report_text: "Ajude a corrigir o problema enviando o log para o desenvolvedor. Nada sai do PS5 sem você apertar Enviar.", report_msg: "O que aconteceu? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Relatório enviado", report_sent: "Código do seu relatório:", report_code_hint: "Coloque esse código na sua mensagem no GitHub ou no Reddit. É com ele que o desenvolvedor acha o seu relatório.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Muitos envios agora. Tente de novo mais tarde.", report_tomorrow: "O limite de relatórios de hoje acabou. Tente de novo amanhã.", report_fail: "Não deu para enviar. Se o PS5 estiver sem internet, abra esta página no celular, na mesma rede, e envie de lá. Ou copie o diagnóstico e abra uma issue no GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Fechar", report_privacy: "O relatório é apagado em 90 dias. Seu endereço IP não é guardado.",
     no_size: "Tamanho desconhecido",
+    tab_saved: "Salvos", save_later: "Salvar pra depois", save_later_t: "Salvar pra depois", save_later_text: "O link vai para a aba Salvos. Escreva uma descrição pra saber o que é.", saved_new: "Salvar um link", saved_note: "Descrição", saved_add: "Salvar", saved_list: "Links salvos", saved_hint: "Baixar usa a pasta e as conexões escolhidas na aba Downloads.", saved_empty: "Nenhum link salvo. Salve aqui ou com Salvar pra depois na aba Downloads.", saved_ok: "Salvo. Está na aba Salvos.", saved_bad: "Só dá pra salvar um link http, https ou magnet.", saved_sent: "Enviado para Downloads, na pasta {folder}.", saved_badge: "Baixado", saved_added: "salvo em {date}", saved_when: "baixado em {date}", saved_edit: "Editar", saved_edit_t: "Editar link salvo", saved_del: "Excluir", saved_del_t: "Excluir este link?", saved_del_text: "Ele sai da lista. Isso não pode ser desfeito.",
     lang_name: "Português",
   },
   es: {
@@ -875,6 +913,7 @@ const I18N = {
     catch_earlier: "ya descargado",
     report_btn: "Enviar informe", report_t: "Enviar un informe al desarrollador", report_text: "Ayuda a corregir el problema enviando el registro al desarrollador. Nada sale de la PS5 hasta que pulses Enviar.", report_msg: "¿Qué pasó? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Informe enviado", report_sent: "Código de tu informe:", report_code_hint: "Pon este código en tu mensaje en GitHub o Reddit. Con él, el desarrollador encuentra tu informe.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Demasiados envíos ahora. Inténtalo más tarde.", report_tomorrow: "Se alcanzó el límite de informes de hoy. Inténtalo mañana.", report_fail: "No se pudo enviar. Si la PS5 no tiene internet, abre esta página en el móvil, en la misma red, y envíalo desde allí. O copia el diagnóstico y abre una issue en GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Cerrar", report_privacy: "El informe se borra a los 90 días. Tu dirección IP no se guarda.",
     no_size: "Tamaño desconocido",
+    tab_saved: "Guardados", save_later: "Guardar para después", save_later_t: "Guardar para después", save_later_text: "El enlace va a la pestaña Guardados. Escribe una descripción para saber qué es.", saved_new: "Guardar un enlace", saved_note: "Descripción", saved_add: "Guardar", saved_list: "Enlaces guardados", saved_hint: "Descargar usa la carpeta y las conexiones elegidas en la pestaña Descargas.", saved_empty: "No hay enlaces guardados. Guarda uno aquí o con Guardar para después en la pestaña Descargas.", saved_ok: "Guardado. Está en la pestaña Guardados.", saved_bad: "Solo se puede guardar un enlace http, https o magnet.", saved_sent: "Enviado a Descargas, en la carpeta {folder}.", saved_badge: "Descargado", saved_added: "guardado el {date}", saved_when: "descargado el {date}", saved_edit: "Editar", saved_edit_t: "Editar enlace guardado", saved_del: "Eliminar", saved_del_t: "¿Eliminar este enlace?", saved_del_text: "Sale de la lista. Esto no se puede deshacer.",
     lang_name: "Español",
   },
   fr: {
@@ -962,6 +1001,7 @@ const I18N = {
     catch_earlier: "déjà téléchargé",
     report_btn: "Envoyer un rapport", report_t: "Envoyer un rapport au développeur", report_text: "Aidez à corriger le problème en envoyant le journal au développeur. Rien ne quitte la PS5 avant que vous appuyiez sur Envoyer.", report_msg: "Que s'est-il passé ? (facultatif)", report_send: "Envoyer", report_sending: "Envoi…", report_sent_t: "Rapport envoyé", report_sent: "Code de votre rapport :", report_code_hint: "Mettez ce code dans votre message sur GitHub ou Reddit. C'est ainsi que le développeur trouve votre rapport.", report_copy: "Copier le code", report_copied: "Copié", report_later: "Trop d'envois pour le moment. Réessayez plus tard.", report_tomorrow: "La limite de rapports du jour est atteinte. Réessayez demain.", report_fail: "Envoi impossible. Si la PS5 n'a pas internet, ouvrez cette page sur votre téléphone, sur le même réseau, et envoyez-le de là. Ou copiez le diagnostic et ouvrez une issue sur GitHub.", report_copy_diag: "Copier le diagnostic", report_close: "Fermer", report_privacy: "Le rapport est supprimé après 90 jours. Votre adresse IP n'est pas enregistrée.",
     no_size: "Taille inconnue",
+    tab_saved: "Enregistrés", save_later: "Garder pour plus tard", save_later_t: "Garder pour plus tard", save_later_text: "Le lien va dans l'onglet Enregistrés. Ajoutez une description pour savoir ce que c'est.", saved_new: "Enregistrer un lien", saved_note: "Description", saved_add: "Enregistrer", saved_list: "Liens enregistrés", saved_hint: "Télécharger utilise le dossier et les connexions choisis dans l'onglet Téléchargements.", saved_empty: "Aucun lien enregistré. Enregistrez-en un ici ou avec Garder pour plus tard dans l'onglet Téléchargements.", saved_ok: "Enregistré. Il est dans l'onglet Enregistrés.", saved_bad: "Seul un lien http, https ou magnet peut être enregistré.", saved_sent: "Envoyé aux Téléchargements, dans {folder}.", saved_badge: "Téléchargé", saved_added: "enregistré le {date}", saved_when: "téléchargé le {date}", saved_edit: "Modifier", saved_edit_t: "Modifier le lien enregistré", saved_del: "Supprimer", saved_del_t: "Supprimer ce lien ?", saved_del_text: "Il quitte la liste. Cette action est définitive.",
     lang_name: "Français",
   },
   de: {
@@ -1049,6 +1089,7 @@ const I18N = {
     catch_earlier: "schon heruntergeladen",
     report_btn: "Bericht senden", report_t: "Einen Bericht an den Entwickler senden", report_text: "Hilf, das Problem zu beheben, indem du das Protokoll an den Entwickler schickst. Nichts verlässt die PS5, bevor du auf Senden drückst.", report_msg: "Was ist passiert? (optional)", report_send: "Senden", report_sending: "Wird gesendet…", report_sent_t: "Bericht gesendet", report_sent: "Code deines Berichts:", report_code_hint: "Schreib diesen Code in deine Nachricht auf GitHub oder Reddit. Daran findet der Entwickler deinen Bericht.", report_copy: "Code kopieren", report_copied: "Kopiert", report_later: "Gerade zu viele Berichte. Versuch es später noch einmal.", report_tomorrow: "Das Tageslimit für Berichte ist erreicht. Versuch es morgen noch einmal.", report_fail: "Senden nicht möglich. Hat die PS5 kein Internet, öffne diese Seite auf dem Handy im selben Netzwerk und sende ihn von dort. Oder kopiere die Diagnose und eröffne ein Issue auf GitHub.", report_copy_diag: "Diagnose kopieren", report_close: "Schließen", report_privacy: "Der Bericht wird nach 90 Tagen gelöscht. Deine IP-Adresse wird nicht gespeichert.",
     no_size: "Größe unbekannt",
+    tab_saved: "Gespeichert", save_later: "Für später speichern", save_later_t: "Für später speichern", save_later_text: "Der Link kommt in den Tab Gespeichert. Schreib eine Beschreibung dazu, damit du weißt, was es ist.", saved_new: "Link speichern", saved_note: "Beschreibung", saved_add: "Speichern", saved_list: "Gespeicherte Links", saved_hint: "Herunterladen nutzt den Ordner und die Verbindungen aus dem Tab Downloads.", saved_empty: "Keine gespeicherten Links. Speichere einen hier oder mit Für später speichern im Tab Downloads.", saved_ok: "Gespeichert. Er ist im Tab Gespeichert.", saved_bad: "Nur ein http-, https- oder Magnet-Link kann gespeichert werden.", saved_sent: "An Downloads geschickt, in {folder}.", saved_badge: "Heruntergeladen", saved_added: "gespeichert am {date}", saved_when: "heruntergeladen am {date}", saved_edit: "Bearbeiten", saved_edit_t: "Gespeicherten Link bearbeiten", saved_del: "Löschen", saved_del_t: "Diesen Link löschen?", saved_del_text: "Er verschwindet aus der Liste. Das kann nicht rückgängig gemacht werden.",
     lang_name: "Deutsch",
   },
   ru: {
@@ -1136,6 +1177,7 @@ const I18N = {
     catch_earlier: "уже скачан",
     report_btn: "Отправить отчёт", report_t: "Отправить отчёт разработчику", report_text: "Помогите исправить проблему: отправьте журнал разработчику. Ничего не покинет PS5, пока вы не нажмёте «Отправить».", report_msg: "Что случилось? (необязательно)", report_send: "Отправить", report_sending: "Отправка…", report_sent_t: "Отчёт отправлен", report_sent: "Код вашего отчёта:", report_code_hint: "Укажите этот код в сообщении на GitHub или Reddit. По нему разработчик найдёт ваш отчёт.", report_copy: "Копировать код", report_copied: "Скопировано", report_later: "Слишком много отправок. Попробуйте позже.", report_tomorrow: "Дневной лимит отчётов исчерпан. Попробуйте завтра.", report_fail: "Не удалось отправить. Если у PS5 нет интернета, откройте эту страницу на телефоне в той же сети и отправьте оттуда. Или скопируйте диагностику и создайте issue на GitHub.", report_copy_diag: "Копировать диагностику", report_close: "Закрыть", report_privacy: "Отчёт удаляется через 90 дней. Ваш IP-адрес не сохраняется.",
     no_size: "Размер неизвестен",
+    tab_saved: "Сохранённые", save_later: "Сохранить на потом", save_later_t: "Сохранить на потом", save_later_text: "Ссылка попадёт во вкладку «Сохранённые». Добавьте описание, чтобы не забыть, что это.", saved_new: "Сохранить ссылку", saved_note: "Описание", saved_add: "Сохранить", saved_list: "Сохранённые ссылки", saved_hint: "Загрузка берёт папку и число соединений из вкладки «Загрузки».", saved_empty: "Сохранённых ссылок нет. Сохраните здесь или кнопкой «Сохранить на потом» во вкладке «Загрузки».", saved_ok: "Сохранено. Ссылка во вкладке «Сохранённые».", saved_bad: "Сохранить можно только одну ссылку http, https или magnet.", saved_sent: "Отправлено в «Загрузки», в папку {folder}.", saved_badge: "Загружено", saved_added: "сохранено {date}", saved_when: "загружено {date}", saved_edit: "Изменить", saved_edit_t: "Изменить сохранённую ссылку", saved_del: "Удалить", saved_del_t: "Удалить эту ссылку?", saved_del_text: "Она исчезнет из списка. Это нельзя отменить.",
     lang_name: "Русский",
   },
   ja: {
@@ -1223,6 +1265,7 @@ const I18N = {
     catch_earlier: "ダウンロード済み",
     report_btn: "レポートを送信", report_t: "開発者にレポートを送信", report_text: "ログを開発者に送って、問題の修正に協力してください。「送信」を押すまで PS5 から何も送られません。", report_msg: "何が起きましたか？（任意）", report_send: "送信", report_sending: "送信中…", report_sent_t: "レポートを送信しました", report_sent: "レポートのコード：", report_code_hint: "このコードを GitHub や Reddit のメッセージに書いてください。開発者はこのコードでレポートを探します。", report_copy: "コードをコピー", report_copied: "コピーしました", report_later: "現在送信が多すぎます。しばらくしてから試してください。", report_tomorrow: "今日のレポート数の上限に達しました。明日もう一度試してください。", report_fail: "送信できませんでした。PS5 がインターネットにつながっていない場合は、同じネットワークのスマホでこのページを開いて送信してください。または診断情報をコピーして GitHub で issue を作成してください。", report_copy_diag: "診断情報をコピー", report_close: "閉じる", report_privacy: "レポートは 90 日後に削除されます。IP アドレスは保存されません。",
     no_size: "サイズ不明",
+    tab_saved: "保存済み", save_later: "あとで保存", save_later_t: "あとでダウンロード", save_later_text: "リンクは「保存済み」タブに入ります。何のリンクかわかるように説明を書いてください。", saved_new: "リンクを保存", saved_note: "説明", saved_add: "保存", saved_list: "保存したリンク", saved_hint: "ダウンロードには「ダウンロード」タブで選んだフォルダと接続数を使います。", saved_empty: "保存したリンクはありません。ここで保存するか、「ダウンロード」タブの「あとで保存」を使ってください。", saved_ok: "保存しました。「保存済み」タブにあります。", saved_bad: "保存できるのは http、https、magnet のリンク 1 つだけです。", saved_sent: "ダウンロードに送りました（{folder}）。", saved_badge: "ダウンロード済み", saved_added: "{date} に保存", saved_when: "{date} にダウンロード", saved_edit: "編集", saved_edit_t: "保存したリンクを編集", saved_del: "削除", saved_del_t: "このリンクを削除しますか？", saved_del_text: "リストから消えます。元に戻せません。",
     lang_name: "日本語",
   },
 };
@@ -1257,7 +1300,7 @@ function applyLang() {
   document.documentElement.lang = lang === "pt" ? "pt-BR" : lang;
   $("lang").value = lang;
   document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
-  renderDownloads(); renderHistory(); renderExtractions(); renderFs(); renderPkg(); renderCatch(); settingsShown = ""; renderSettings();
+  renderDownloads(); renderHistory(); renderExtractions(); renderFs(); renderPkg(); renderCatch(); renderSaved(); settingsShown = ""; renderSettings();
   tbKeyShown = tbListShown = ""; renderTorbox();
 }
 
@@ -1493,6 +1536,99 @@ function showSupport() {
 $("support").onclick = showSupport;
 $("support-foot").onclick = showSupport;
 
+/* ---------- saved links (SPECS "Saved links") ---------- */
+let savedData = [], savedShown = "";
+const SAVABLE = /^(https?:\/\/|magnet:)\S+$/i;
+function savedMsg(text, bad) { const m = $("saved-msg"); m.hidden = !text; m.textContent = text || ""; m.className = "msg " + (bad ? "bad" : "ok"); }
+async function loadSaved() {
+  try { savedData = (await api("GET", "/api/saved")).saved; } catch (e) { return; }
+  const now = JSON.stringify(savedData);
+  if (now !== savedShown) { savedShown = now; renderSaved(); }
+}
+/* What a link shows when it has no description: host and path, never the query */
+function linkLabel(url) {
+  if (/^magnet:/i.test(url)) { const m = /[?&]dn=([^&]+)/.exec(url); try { return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : "magnet"; } catch (e) { return "magnet"; } }
+  return url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, "");
+}
+function hostOfLink(url) { return /^magnet:/i.test(url) ? "magnet" : url.replace(/^https?:\/\//i, "").split(/[/?#]/)[0]; }
+async function saveLink(url, note) {
+  if (!SAVABLE.test(url)) throw new Error(t("saved_bad"));
+  await api("POST", "/api/saved", { url: url, note: note });
+  savedShown = ""; await loadSaved();
+}
+$("save-later").onclick = async function () {
+  const url = $("url").value.trim();
+  if (!url) { addMsg(t("need_url"), true); return; }
+  if (!SAVABLE.test(url)) { addMsg(t("saved_bad"), true); return; }
+  const note = await modal({ title: t("save_later_t"), text: t("save_later_text"), input: "", placeholder: t("saved_note"), maxlength: 500,
+    yes: t("saved_add"), no: t("cancel") });
+  if (note === null) return;
+  try {
+    await saveLink(url, note.trim());
+    $("url").value = ""; renderUseTb();
+    addMsg(t("saved_ok"), false);
+    setTimeout(function () { addMsg(""); }, 3000);
+  } catch (e) { addMsg(e.message, true); }
+};
+$("saved-add").onclick = async function () {
+  const url = $("saved-url").value.trim();
+  if (!url) { savedMsg(t("need_url"), true); return; }
+  $("saved-add").disabled = true;
+  try {
+    await saveLink(url, $("saved-note").value.trim());
+    $("saved-url").value = ""; $("saved-note").value = "";
+    savedMsg(t("saved_ok"), false);
+    setTimeout(function () { savedMsg(""); }, 3000);
+  } catch (e) { savedMsg(e.message, true); }
+  $("saved-add").disabled = false;
+};
+async function downloadSaved(x) {
+  if (!dlFolder) { savedMsg(t("need_folder"), true); return; }
+  const magnet = /^magnet:/i.test(x.url);
+  if (magnet && state && state.settings && !state.settings.torbox) { savedMsg(t("tb_need_key"), true); return; }
+  try {
+    if (magnet) await api("POST", "/api/torbox", { link: x.url, dir: dlFolder, connections: parseInt($("conns").value, 10) });
+    else await api("POST", "/api/downloads", { url: x.url, dir: dlFolder, connections: parseInt($("conns").value, 10) });
+    await api("POST", "/api/saved/" + x.id + "/done");
+    savedMsg(t("saved_sent", { folder: dlFolder }), false);
+    setTimeout(function () { savedMsg(""); }, 4000);
+    savedShown = ""; loadSaved(); poll();
+  } catch (e) { savedMsg(e.message, true); }
+}
+async function editSaved(x) {
+  const box = el("div"), u = el("textarea"), n = el("input");
+  u.value = x.url; u.spellcheck = false; n.type = "text"; n.value = x.note; n.maxLength = 500; n.placeholder = t("saved_note");
+  box.appendChild(el("label", "", t("link"))); box.appendChild(u);
+  box.appendChild(el("label", "", t("saved_note"))); box.appendChild(n);
+  const ok = await modal({ title: t("saved_edit_t"), node: box, yes: t("save"), no: t("cancel") });
+  if (!ok) return;
+  const url = u.value.trim();
+  if (!SAVABLE.test(url)) { await modal({ title: t("saved_bad"), no: null }); return; }
+  act(async function () { await api("POST", "/api/saved/" + x.id, { url: url, note: n.value.trim() }); savedShown = ""; await loadSaved(); });
+}
+function renderSaved() {
+  const list = $("saved-list"); if (!list) return;
+  list.innerHTML = "";
+  if (!savedData.length) { list.appendChild(el("p", "empty", t("saved_empty"))); return; }
+  savedData.forEach(function (x) {
+    const box = el("div", "dl"), title = el("div", "name saved-name", x.note || linkLabel(x.url)), a = el("div", "actions");
+    if (x.downloaded) title.appendChild(el("span", "badge done", t("saved_badge")));
+    box.appendChild(title);
+    if (x.note) box.appendChild(el("p", "saved-link", linkLabel(x.url)));
+    let when = t("saved_added", { date: fmtDate(x.added) });
+    if (x.downloaded) when += " · " + t("saved_when", { date: fmtDate(x.downloaded) });
+    box.appendChild(el("p", "hint", hostOfLink(x.url) + " · " + when));
+    a.appendChild(actionBtn(t("download"), function () { downloadSaved(x); }, x.downloaded ? "" : "primary"));
+    a.appendChild(actionBtn(t("saved_edit"), function () { editSaved(x); }));
+    a.appendChild(actionBtn(t("saved_del"), async function () {
+      const ok = await modal({ title: t("saved_del_t"), text: t("saved_del_text"), items: [x.note || linkLabel(x.url)], yes: t("saved_del"), danger: true });
+      if (ok) act(async function () { await api("DELETE", "/api/saved/" + x.id); savedShown = ""; await loadSaved(); });
+    }, "danger"));
+    box.appendChild(a);
+    list.appendChild(box);
+  });
+}
+
 /* ---------- report to the developer (SPECS "Reports") ---------- */
 const REPORT_URL = "https://omnipad-diagnostics.omnipad-diagnostics.workers.dev/v1/reports";
 const REPORT_LOG_MAX = 200 * 1024;
@@ -1525,6 +1661,8 @@ async function reportDiagnostics() {
   const s = await (await fetch("/api/state", { cache: "no-store" })).json();
   let history = [];
   try { history = ((await api("GET", "/api/history")).history || []).slice(0, 20); } catch (e) { /* not needed */ }
+  let saved = "?";
+  try { saved = ((await api("GET", "/api/saved")).saved || []).length; } catch (e) { /* not needed */ }
   const lines = [
     "PS5 Download Manager " + s.version + " (build " + s.build + "), firmware " + (s.firmware || "?"),
     "Page language " + lang + ", console language " + s.lang + ", uptime " + s.uptime + " s, phone " + s.phone,
@@ -1536,6 +1674,7 @@ async function reportDiagnostics() {
     "Page link: " + JSON.stringify(scrub(s.catch)),
     "TorBox: " + JSON.stringify(scrub(s.torbox)),
     "History: " + JSON.stringify(scrub(history)),
+    "Saved links: " + saved,
   ];
   return { text: lines.join("\n"), state: s };
 }
@@ -1633,13 +1772,15 @@ document.addEventListener("keydown", function (e) { if (modalDone && e.key === "
 let tab = "dl";
 function showTab(name) {
   tab = name;
-  ["dl", "fs", "pkg", "log"].forEach(function (n) { $("page-" + n).hidden = n !== name; if ($("tab-" + n)) $("tab-" + n).classList.toggle("sel", n === name); });
+  ["dl", "saved", "fs", "pkg", "log"].forEach(function (n) { $("page-" + n).hidden = n !== name; if ($("tab-" + n)) $("tab-" + n).classList.toggle("sel", n === name); });
   $("foot").hidden = name === "log";
   if (name === "fs") openFolder(fsPath || store("ps5dm.fs") || "");
   if (name === "pkg") { scanPkg(); }
+  if (name === "saved") loadSaved();
   if (name === "log") loadLog(true);
 }
 $("tab-dl").onclick = function () { showTab("dl"); };
+$("tab-saved").onclick = function () { showTab("saved"); };
 $("tab-fs").onclick = function () { showTab("fs"); };
 $("tab-pkg").onclick = function () { showTab("pkg"); };
 $("show-log").onclick = function () { showTab("log"); window.scrollTo(0, 0); };

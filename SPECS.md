@@ -112,6 +112,16 @@ A magnet link goes through the user's TorBox account (`torbox.c`, maintainer, 5 
 
 Only `api.torbox.app` and the hosts of the file links it gives are asked, and only once a key is saved (maintainer's decision, 5 Dec). Removing a torrent from the page leaves it in the TorBox account. On the PC the API's address can be changed with `PS5DM_TORBOX`, for the mock server.
 
+### Saved links
+
+The "Saved" tab keeps links to download later, each with a description (maintainer, 10 Dec). They are kept on the PS5 (`saved.c`, `saved.json`), so the TV and the phone see the same list.
+
+- A link is saved on the tab itself, or with "Save for later" beside Download, which asks for the description. Only one http, https or magnet link: a curl command is not saved.
+- Up to 500 links, and 500 characters of description.
+- Download sends the link to the queue, or to TorBox for a magnet link, with the folder and connections picked on the Downloads tab. The link stays in the list, marked downloaded with its date, so it can be downloaded again.
+- Delete asks first. Edit changes the link and the description.
+- The log has the host and path only. A report counts the saved links and sends none of them.
+
 ### Reports
 
 "Send report" (in the page's footer) sends what the maintainer needs to look into a problem to OmniPad's diagnostics API (`omnipad-diagnostics` on Cloudflare Workers, its `CONTRACT.md`), with `"app": "ps5dm"` (maintainer, 10 Dec). People still wrote about a bug fixed in 1.1.0, and nothing said which version they ran.
@@ -175,6 +185,7 @@ Only `api.torbox.app` and the hosts of the file links it gives are asked, and on
 | `/data/ps5dm/ps5dm.pid`, `/data/ps5dm/stop` | Single-instance control |
 | `/data/ps5dm/queue.json` | The queue: every download and where its state file is |
 | `/data/ps5dm/history.json` | Finished and cancelled downloads |
+| `/data/ps5dm/saved.json` | Links saved to download later, with their descriptions |
 | `/data/ps5dm/extractions.json` | Past extractions |
 | `/data/ps5dm/pkg.json` | Packages waiting, being installed, and done |
 | `/data/ps5dm/settings.json` | Speed limit, favourite folders and the TorBox key |
@@ -194,6 +205,11 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `POST /api/downloads/<id>/pause`, `/resume`, `/retry` | Change a download's state |
 | `POST /api/downloads/<id>/url` | `{url, cookie?, auth?, referer?, agent?}`: a new link for a paused or failed download. It resumes only if the size (and ETag or Last-Modified, when sent) match the part file. |
 | `DELETE /api/downloads/<id>` | Cancel: stops it if running, deletes its part file and state, and removes it from the list. A finished download only leaves the list; its file stays. |
+| `GET /api/saved` | The saved links, newest first: `id`, `url`, `note`, `added`, `downloaded` (0 until it was) |
+| `POST /api/saved` | `{url, note}`. Returns the new id. `400` for a link that is not http, https or magnet, or a full list. |
+| `POST /api/saved/<id>` | `{url, note}`: edit |
+| `POST /api/saved/<id>/done` | Mark as downloaded now |
+| `DELETE /api/saved/<id>` | Remove it from the list |
 | `GET /api/history` | The last 100 finished and cancelled downloads: name, path, size, time, state (`done`, `missing`, `deleted`, `cancelled`). Moves, renames and deletes made in the file manager are followed. |
 | `DELETE /api/history/<id>` | Drop a record; the file stays |
 | `GET /api/extractions` | The last extractions: archive, folder, time, state (`done`, `failed`, `cancelled`, `missing`, `deleted`), code, error and the packages that came out and are still there. Moves and deletions are followed. |

@@ -72,6 +72,9 @@ EXTRACTIONS = [
     {"id": 1, "time": int(START) - 90000, "state": "failed", "code": "damaged", "error": "damaged: part2.rar", "name": "backup.part1.rar",
      "out": "/data/games", "pkgs": []},
 ]
+SAVED = [{"id": 2, "url": "https://files.example.org/games/my-homebrew.zip?token=abc", "note": "Homebrew pack for the weekend", "added": int(START) - 86400, "downloaded": 0},
+         {"id": 1, "url": "magnet:?xt=urn:btih:0123456789abcdef&dn=Some+Linux+ISO", "note": "", "added": int(START) - 172800, "downloaded": int(START) - 3600}]
+SAVED_NEXT = 3
 HISTORY = [{"id": 1, "state": "done", "name": "store.pkg", "path": "/data/homebrew/store.pkg", "size": 48 * 1024 ** 2, "time": int(START)}]
 CATCH = None
 SETTINGS = {"limit": 0, "favorites": ["/data/games"], "torbox": False}
@@ -196,6 +199,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, text, "text/plain", {"X-Log-Offset": str(len(text))})
             if u.path == "/api/history":
                 return self.send(200, {"history": HISTORY})
+            if u.path == "/api/saved":
+                return self.send(200, {"saved": SAVED})
             if u.path == "/api/extractions":
                 return self.send(200, {"extractions": EXTRACTIONS})
             if u.path == "/api/pkg":
@@ -210,16 +215,33 @@ class H(BaseHTTPRequestHandler):
     def do_DELETE(self):
         with LOCK:
             did = int(self.path.rsplit("/", 1)[1])
-            items = {"history": HISTORY, "extractions": EXTRACTIONS, "pkg": INSTALLS, "torbox": TORBOX}.get(self.path.split("/")[2], DOWNLOADS)
+            items = {"history": HISTORY, "saved": SAVED, "extractions": EXTRACTIONS, "pkg": INSTALLS, "torbox": TORBOX}.get(self.path.split("/")[2], DOWNLOADS)
             items[:] = [d for d in items if d["id"] != did]
         self.send(200, {"ok": True})
 
     def do_POST(self):
-        global NEXT_ID, JOB, SCANNED, CATCH
+        global NEXT_ID, JOB, SCANNED, CATCH, SAVED_NEXT
         u = urlparse(self.path)
         b = self.body()
         with LOCK:
             parts = u.path.split("/")
+            if parts[:3] == ["", "api", "saved"]:
+                if len(parts) == 5 and parts[4] == "done":
+                    for x in SAVED:
+                        if x["id"] == int(parts[3]):
+                            x["downloaded"] = int(time.time())
+                    return self.send(200, {"ok": True})
+                url = str(b.get("url", "")).strip()
+                if not url.startswith(("http://", "https://", "magnet:")):
+                    return self.send(400, {"ok": False, "error": "only http, https and magnet links can be saved"})
+                if len(parts) == 4:
+                    for x in SAVED:
+                        if x["id"] == int(parts[3]):
+                            x.update(url=url, note=b.get("note", ""))
+                    return self.send(200, {"ok": True})
+                SAVED.insert(0, {"id": SAVED_NEXT, "url": url, "note": b.get("note", ""), "added": int(time.time()), "downloaded": 0})
+                SAVED_NEXT += 1
+                return self.send(200, {"ok": True, "id": SAVED_NEXT - 1})
             if u.path == "/api/downloads":
                 if not str(b.get("url", "")).startswith(("http://", "https://")):
                     return self.send(400, {"ok": False, "error": "the link must start with http:// or https://"})

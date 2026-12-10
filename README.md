@@ -25,6 +25,7 @@ Downloads:
 - A queue: more links can be added while one downloads.
 - Saves to the console or straight to an external drive, with favourite folders and a speed limit.
 - A history of finished and cancelled downloads, where each file can be extracted, moved or deleted.
+- A Saved tab for links to download later, each with a description. Save one there or with "Save for later" beside Download; the list stays on the console.
 - Asks the console to stay awake while it works.
 
 Archives:
