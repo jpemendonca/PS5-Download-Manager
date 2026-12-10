@@ -4,10 +4,10 @@
 #define PSDM_NAME    "PS5 Download Manager"
 /* Test builds pass their own label and number (make -f ps5.mk VERSION=... BUILD_NUM=...) */
 #ifndef PSDM_VERSION
-#define PSDM_VERSION "1.2.0"
+#define PSDM_VERSION "1.3.0"
 #endif
 #ifndef PSDM_BUILD
-#define PSDM_BUILD   29
+#define PSDM_BUILD   37
 #endif
 
 /* Not 8095 (Dump Forge), 8105 (OmniPad), 8090 (HearBridge) nor 8120 (BlueBird) */
