@@ -112,6 +112,15 @@ A magnet link goes through the user's TorBox account (`torbox.c`, maintainer, 5 
 
 Only `api.torbox.app` and the hosts of the file links it gives are asked, and only once a key is saved (maintainer's decision, 5 Dec). Removing a torrent from the page leaves it in the TorBox account. On the PC the API's address can be changed with `PS5DM_TORBOX`, for the mock server.
 
+### Reports
+
+"Send report" (in the page's footer) sends what the maintainer needs to look into a problem to OmniPad's diagnostics API (`omnipad-diagnostics` on Cloudflare Workers, its `CONTRACT.md`), with `"app": "ps5dm"` (maintainer, 10 Dec). People still wrote about a bug fixed in 1.1.0, and nothing said which version they ran.
+
+- The page sends it directly from the browser with `fetch`, to `https://omnipad-diagnostics.omnipad-diagnostics.workers.dev/v1/reports`. The payload sends nothing.
+- The button opens a dialog that says what goes, with an optional message. Nothing leaves until the user presses Send in it.
+- A report holds the end of the log (up to 200 KB, read in `/api/log` pages), a diagnostics text the page builds, the version, build, firmware and the message. The text has the downloads (host and path, never the query), the file job, the TorBox list, the settings (whether a TorBox key is saved, never the key), the last finished downloads and the browser's user agent.
+- A body too big is sent again with half the log. The answer's 4-character code is shown to copy. 429 and 503 say to try later; when the request fails, the page says to send it from a phone on the same network, or to copy the diagnostics into an issue.
+
 ### PKGs
 
 - `pkg.c` reads the header of a package (PS4 `CNT`, PS5 `FIH`) and its `param.sfo` or `param.json`: name, title id, version, and whether it is a game, an update or a DLC. Anything else is refused before the PS5 sees it.
@@ -180,7 +189,7 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 |---|---|
 | `GET /` | The page |
 | `GET /ping` | `ps5dm-ok`, with `Access-Control-Allow-Origin: *` |
-| `GET /api/state` | Version, console language, uptime, downloads (id, name, folder, size, done, speed, connections, state, error), settings (with `torbox`: whether a key is saved), running file job, `catch`: null or `{state, download, left, error, host, files}`, and `torbox`: the magnet links waiting (`id`, `name`, `state` `adding`, `waiting`, `choose` or `failed`, `progress`, `size`, `error`, and `files` while it asks) |
+| `GET /api/state` | Version, build, firmware, console language, uptime, downloads (id, name, folder, size, done, speed, connections, state, error), settings (with `torbox`: whether a key is saved), running file job, `catch`: null or `{state, download, left, error, host, files}`, and `torbox`: the magnet links waiting (`id`, `name`, `state` `adding`, `waiting`, `choose` or `failed`, `progress`, `size`, `error`, and `files` while it asks) |
 | `POST /api/downloads` | `{url, dir, name?, connections?, insecure?, cookie?, auth?, referer?, agent?}` (`insecure` defaults to true). Returns the new id. `400` when the URL is not http/https or the folder is outside the roots. |
 | `POST /api/downloads/<id>/pause`, `/resume`, `/retry` | Change a download's state |
 | `POST /api/downloads/<id>/url` | `{url, cookie?, auth?, referer?, agent?}`: a new link for a paused or failed download. It resumes only if the size (and ETag or Last-Modified, when sent) match the part file. |
@@ -210,7 +219,7 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `POST /api/fs/job/cancel` | Cancel the running job |
 | `POST /api/settings` | `{limit}` in bytes a second, 0 for none. `/api/state` has it in `settings`. |
 | `POST /api/favorites` | `{path, on}`. `/api/state` lists them in `settings`. |
-| `GET /api/log[?since=N]` | Up to 32 KB of the log. `X-Log-Offset` says where the next read starts. |
+| `GET /api/log[?since=N]` | Up to 32 KB of the log: the end, or from `since` on. `X-Log-Offset` says where the next read starts. |
 | `POST /api/exit` | Stop the payload. Running downloads are saved and resume on the next start. |
 
 Notifications: started (with the address), download started (also on resume), download finished, download failed, extraction finished, extraction failed (not when it only needs the password), package installed, package not installed, link found on an open page.

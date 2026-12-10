@@ -64,6 +64,7 @@ Torrent files, torrents without TorBox, and Mega do not work.
 - **HTTPS certificates are not checked.** The PS5 gives a payload no certificate store. Downloads over HTTPS are encrypted, but the payload cannot tell whether the server is the real one.
 - **Anyone on your network can open the page.** It has no password. Use it on a network you trust.
 - The log is behind the Log button at the bottom of the page, and on the console at `/data/ps5dm/ps5dm.txt`. Send it along when you report a problem. It holds the hosts and paths of your links, without their query strings.
+- **Sending a report.** Something not working? Press "Send report" at the bottom of the page, say what happened if you want, and press Send. Nothing leaves your console unless you do. A report holds the log, the version and build, the console firmware, the state of your downloads, file jobs and TorBox list (links without their query strings, never your TorBox key) and your message. It goes to a small API run by the maintainer on Cloudflare and is deleted after 90 days. Your IP address is not stored: only a salted hash of it, kept for up to two days, to limit how often one address can send. You get a 4-character code: quote it on GitHub or Reddit so the report can be found.
 
 ## Building
 
