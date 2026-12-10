@@ -1843,10 +1843,15 @@ $("lang").onchange = function () { lang = $("lang").value; langFromUser = true; 
 
 /* ---------- state ---------- */
 let state = null;
+/* After an update the new copy answers with another version: reload to get its page (PS5, 10 Dec) */
+let pageBuild = "";
 async function poll() {
   try {
     const r = await fetch("/api/state", { cache: "no-store" });
     state = await r.json();
+    const build = state.version + "/" + state.build;
+    if (pageBuild && build !== pageBuild) { location.reload(); return; }
+    pageBuild = build;
     if (!langFromUser && I18N[state.lang] && state.lang !== lang) { lang = state.lang; applyLang(); }
     $("ver").textContent = "v" + state.version;
     renderPhone();
