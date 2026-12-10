@@ -325,7 +325,7 @@ select option { background: #0f172a; color: #f1f5ff; }
   border-radius: 12px; background: rgba(255, 255, 255, .04); margin-top: 6px;
   border: 1px solid var(--line);
 }
-.pkgs li span { flex: 1; min-width: 0; word-break: break-all; font-size: .9em; display: flex; align-items: center; gap: 8px; }
+.pkgs li > span { flex: 1; min-width: 0; word-break: break-all; font-size: .9em; display: flex; align-items: center; gap: 8px; }
 .pkg-ic { width: 18px; height: 18px; display: inline-flex; flex: none; color: #a78bfa; }
 .pkg-ic svg { width: 100%; height: 100%; }
 
@@ -400,6 +400,7 @@ footer { text-align: center; padding-top: 8px; }
 footer button { border: 0; background: transparent; color: var(--ink-mute); font: inherit; font-size: .82em; padding: 8px 16px; border-radius: 999px; cursor: pointer; }
 footer button:hover { color: var(--ink-dim); background: rgba(255, 255, 255, .05); }
 footer .support-foot { color: #f9a8d4; }
+.report-copy { margin-top: 2px; }
 .report-code { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 4px 0 10px; }
 .report-code b { font-family: ui-monospace, Consolas, monospace; font-size: 1.8em; letter-spacing: .12em; color: #fff; }
 .support-btn {
@@ -471,7 +472,7 @@ footer .support-foot { color: #f9a8d4; }
         <span data-t="tab_files"></span>
       </button>
       <button id="tab-pkg" type="button">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 7.5v9L12 21l9-4.5v-9z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/></svg>
         <span data-t="tab_pkg"></span>
       </button>
     </nav>
@@ -699,6 +700,7 @@ const I18N = {
     catch_choose_earlier: "This file has the name and size of one you downloaded before. It may be from the last page you opened. Is it the one you want?",
     catch_earlier: "downloaded before",
     report_btn: "Send report", report_t: "Send a report to the developer", report_text: "Help fix the problem by sending the log to the developer. Nothing leaves the PS5 until you press Send.", report_msg: "What happened? (optional)", report_send: "Send", report_sending: "Sending…", report_sent_t: "Report sent", report_sent: "Your report code:", report_code_hint: "Put this code in your message on GitHub or Reddit. It is how the developer finds your report.", report_copy: "Copy code", report_copied: "Copied", report_later: "Too many reports right now. Try again later.", report_tomorrow: "Today's report limit was reached. Try again tomorrow.", report_fail: "Could not send. If the PS5 has no internet, open this page on your phone, on the same network, and send it from there. Or copy the diagnostics and open an issue on GitHub.", report_copy_diag: "Copy diagnostics", report_close: "Close", report_privacy: "The report is deleted after 90 days. Your IP address is not stored.",
+    no_size: "Size unknown",
     lang_name: "English",
   },
   pt: {
@@ -785,6 +787,7 @@ const I18N = {
     catch_choose_earlier: "Este arquivo tem o nome e o tamanho de um que você já baixou. Ele pode ser da última página que você abriu. É este que você quer?",
     catch_earlier: "já baixado",
     report_btn: "Enviar relatório", report_t: "Enviar um relatório ao desenvolvedor", report_text: "Ajude a corrigir o problema enviando o log para o desenvolvedor. Nada sai do PS5 sem você apertar Enviar.", report_msg: "O que aconteceu? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Relatório enviado", report_sent: "Código do seu relatório:", report_code_hint: "Coloque esse código na sua mensagem no GitHub ou no Reddit. É com ele que o desenvolvedor acha o seu relatório.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Muitos envios agora. Tente de novo mais tarde.", report_tomorrow: "O limite de relatórios de hoje acabou. Tente de novo amanhã.", report_fail: "Não deu para enviar. Se o PS5 estiver sem internet, abra esta página no celular, na mesma rede, e envie de lá. Ou copie o diagnóstico e abra uma issue no GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Fechar", report_privacy: "O relatório é apagado em 90 dias. Seu endereço IP não é guardado.",
+    no_size: "Tamanho desconhecido",
     lang_name: "Português",
   },
   es: {
@@ -871,6 +874,7 @@ const I18N = {
     catch_choose_earlier: "Este archivo tiene el nombre y el tamaño de uno que ya descargaste. Puede ser de la última página que abriste. ¿Es el que quieres?",
     catch_earlier: "ya descargado",
     report_btn: "Enviar informe", report_t: "Enviar un informe al desarrollador", report_text: "Ayuda a corregir el problema enviando el registro al desarrollador. Nada sale de la PS5 hasta que pulses Enviar.", report_msg: "¿Qué pasó? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Informe enviado", report_sent: "Código de tu informe:", report_code_hint: "Pon este código en tu mensaje en GitHub o Reddit. Con él, el desarrollador encuentra tu informe.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Demasiados envíos ahora. Inténtalo más tarde.", report_tomorrow: "Se alcanzó el límite de informes de hoy. Inténtalo mañana.", report_fail: "No se pudo enviar. Si la PS5 no tiene internet, abre esta página en el móvil, en la misma red, y envíalo desde allí. O copia el diagnóstico y abre una issue en GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Cerrar", report_privacy: "El informe se borra a los 90 días. Tu dirección IP no se guarda.",
+    no_size: "Tamaño desconocido",
     lang_name: "Español",
   },
   fr: {
@@ -957,6 +961,7 @@ const I18N = {
     catch_choose_earlier: "Ce fichier a le nom et la taille d'un fichier déjà téléchargé. Il vient peut-être de la dernière page ouverte. Est-ce celui que vous voulez ?",
     catch_earlier: "déjà téléchargé",
     report_btn: "Envoyer un rapport", report_t: "Envoyer un rapport au développeur", report_text: "Aidez à corriger le problème en envoyant le journal au développeur. Rien ne quitte la PS5 avant que vous appuyiez sur Envoyer.", report_msg: "Que s'est-il passé ? (facultatif)", report_send: "Envoyer", report_sending: "Envoi…", report_sent_t: "Rapport envoyé", report_sent: "Code de votre rapport :", report_code_hint: "Mettez ce code dans votre message sur GitHub ou Reddit. C'est ainsi que le développeur trouve votre rapport.", report_copy: "Copier le code", report_copied: "Copié", report_later: "Trop d'envois pour le moment. Réessayez plus tard.", report_tomorrow: "La limite de rapports du jour est atteinte. Réessayez demain.", report_fail: "Envoi impossible. Si la PS5 n'a pas internet, ouvrez cette page sur votre téléphone, sur le même réseau, et envoyez-le de là. Ou copiez le diagnostic et ouvrez une issue sur GitHub.", report_copy_diag: "Copier le diagnostic", report_close: "Fermer", report_privacy: "Le rapport est supprimé après 90 jours. Votre adresse IP n'est pas enregistrée.",
+    no_size: "Taille inconnue",
     lang_name: "Français",
   },
   de: {
@@ -1043,6 +1048,7 @@ const I18N = {
     catch_choose_earlier: "Diese Datei hat den Namen und die Größe einer Datei, die du schon heruntergeladen hast. Sie könnte von der zuletzt geöffneten Seite stammen. Ist es die, die du willst?",
     catch_earlier: "schon heruntergeladen",
     report_btn: "Bericht senden", report_t: "Einen Bericht an den Entwickler senden", report_text: "Hilf, das Problem zu beheben, indem du das Protokoll an den Entwickler schickst. Nichts verlässt die PS5, bevor du auf Senden drückst.", report_msg: "Was ist passiert? (optional)", report_send: "Senden", report_sending: "Wird gesendet…", report_sent_t: "Bericht gesendet", report_sent: "Code deines Berichts:", report_code_hint: "Schreib diesen Code in deine Nachricht auf GitHub oder Reddit. Daran findet der Entwickler deinen Bericht.", report_copy: "Code kopieren", report_copied: "Kopiert", report_later: "Gerade zu viele Berichte. Versuch es später noch einmal.", report_tomorrow: "Das Tageslimit für Berichte ist erreicht. Versuch es morgen noch einmal.", report_fail: "Senden nicht möglich. Hat die PS5 kein Internet, öffne diese Seite auf dem Handy im selben Netzwerk und sende ihn von dort. Oder kopiere die Diagnose und eröffne ein Issue auf GitHub.", report_copy_diag: "Diagnose kopieren", report_close: "Schließen", report_privacy: "Der Bericht wird nach 90 Tagen gelöscht. Deine IP-Adresse wird nicht gespeichert.",
+    no_size: "Größe unbekannt",
     lang_name: "Deutsch",
   },
   ru: {
@@ -1129,6 +1135,7 @@ const I18N = {
     catch_choose_earlier: "У этого файла то же имя и размер, что у уже скачанного. Возможно, он с последней открытой страницы. Это тот, что вам нужен?",
     catch_earlier: "уже скачан",
     report_btn: "Отправить отчёт", report_t: "Отправить отчёт разработчику", report_text: "Помогите исправить проблему: отправьте журнал разработчику. Ничего не покинет PS5, пока вы не нажмёте «Отправить».", report_msg: "Что случилось? (необязательно)", report_send: "Отправить", report_sending: "Отправка…", report_sent_t: "Отчёт отправлен", report_sent: "Код вашего отчёта:", report_code_hint: "Укажите этот код в сообщении на GitHub или Reddit. По нему разработчик найдёт ваш отчёт.", report_copy: "Копировать код", report_copied: "Скопировано", report_later: "Слишком много отправок. Попробуйте позже.", report_tomorrow: "Дневной лимит отчётов исчерпан. Попробуйте завтра.", report_fail: "Не удалось отправить. Если у PS5 нет интернета, откройте эту страницу на телефоне в той же сети и отправьте оттуда. Или скопируйте диагностику и создайте issue на GitHub.", report_copy_diag: "Копировать диагностику", report_close: "Закрыть", report_privacy: "Отчёт удаляется через 90 дней. Ваш IP-адрес не сохраняется.",
+    no_size: "Размер неизвестен",
     lang_name: "Русский",
   },
   ja: {
@@ -1215,13 +1222,14 @@ const I18N = {
     catch_choose_earlier: "このファイルは、すでにダウンロードしたファイルと名前もサイズも同じです。最後に開いたページのものかもしれません。これで合っていますか？",
     catch_earlier: "ダウンロード済み",
     report_btn: "レポートを送信", report_t: "開発者にレポートを送信", report_text: "ログを開発者に送って、問題の修正に協力してください。「送信」を押すまで PS5 から何も送られません。", report_msg: "何が起きましたか？（任意）", report_send: "送信", report_sending: "送信中…", report_sent_t: "レポートを送信しました", report_sent: "レポートのコード：", report_code_hint: "このコードを GitHub や Reddit のメッセージに書いてください。開発者はこのコードでレポートを探します。", report_copy: "コードをコピー", report_copied: "コピーしました", report_later: "現在送信が多すぎます。しばらくしてから試してください。", report_tomorrow: "今日のレポート数の上限に達しました。明日もう一度試してください。", report_fail: "送信できませんでした。PS5 がインターネットにつながっていない場合は、同じネットワークのスマホでこのページを開いて送信してください。または診断情報をコピーして GitHub で issue を作成してください。", report_copy_diag: "診断情報をコピー", report_close: "閉じる", report_privacy: "レポートは 90 日後に削除されます。IP アドレスは保存されません。",
+    no_size: "サイズ不明",
     lang_name: "日本語",
   },
 };
 
 const SVG_ICONS = {
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>',
-  pkg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  pkg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 7.5v9L12 21l9-4.5v-9z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/></svg>',
   arc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>',
   file: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
   back: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m0 0l6 6m-6-6l6-6"/></svg>',
@@ -1539,9 +1547,20 @@ async function copyText(text) {
   a.remove();
   return ok;
 }
+/* The same text a report carries, for an issue on GitHub; nothing is sent */
+async function copyDiagnostics(button, message) {
+  try {
+    const diag = await reportDiagnostics(), log = await reportLog();
+    const text = (message ? "Message: " + message + "\n\n" : "") + diag.text + "\n\n" + log;
+    if (await copyText(text)) button.textContent = t("report_copied");
+  } catch (e) { /* the page is offline: the button stays as it was */ }
+}
 async function sendReport() {
+  const copy = el("button", "btn report-copy", t("report_copy_diag"));
+  copy.type = "button";
+  copy.onclick = function () { const m = $("modal-body").querySelector("textarea"); copyDiagnostics(copy, m ? m.value.trim() : ""); };
   const message = await modal({ title: t("report_t"), text: t("report_text"), input: "", multiline: true, placeholder: t("report_msg"),
-    maxlength: 2000, hint: t("report_privacy"), yes: t("report_send"), no: t("cancel") });
+    maxlength: 2000, hint: t("report_privacy"), node: copy, yes: t("report_send"), no: t("cancel") });
   if (message === null) return;
   modal({ title: t("report_sending"), no: null });
   $("modal-yes").disabled = true;
@@ -1814,7 +1833,7 @@ function renderDownloads() {
     const bar = el("div", "bar " + (page ? "running" : d.state)); const fill = el("div"); fill.style.width = (d.state === "done" ? 100 : pct) + "%"; bar.appendChild(fill);
     box.appendChild(bar);
     const stats = el("div", "stats");
-    stats.appendChild(stat(d.size > 0 ? pct.toFixed(1) + "%" : "", d.size > 0 ? t("of", { done: fmtBytes(d.done), size: fmtBytes(d.size) }) : t("unknown_size", { done: fmtBytes(d.done) })));
+    stats.appendChild(stat(d.size > 0 ? pct.toFixed(1) + "%" : "", d.size > 0 ? t("of", { done: fmtBytes(d.done), size: fmtBytes(d.size) }) : (d.done > 0 ? t("unknown_size", { done: fmtBytes(d.done) }) : t("no_size"))));
     if (d.state === "running") {
       const sp = stat(t("speed"), fmtSpeed(d.speed)); sp.lastChild.className = "speed"; stats.appendChild(sp);
       stats.appendChild(stat(t("average"), fmtSpeed(d.avg)));
