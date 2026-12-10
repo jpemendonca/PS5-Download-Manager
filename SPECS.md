@@ -126,13 +126,13 @@ The "Saved" tab keeps links to download later, each with a description (maintain
 
 The payload updates itself from this repository's latest GitHub release (`update.c`, maintainer, 10 Dec). People kept reporting bugs fixed weeks before, because nobody sends a payload again to update it. ProsperoMgr does the same, and was the reference for how; none of its code is used.
 
-1. A minute after start, and every 6 hours, `GET https://api.github.com/repos/jpemendonca/PS5-Download-Manager/releases/latest`. Releases are never pre-releases, so this is the newest.
-2. A tag newer than `PSDM_VERSION` (numbers only) is an update. The release must have `PS5-Download-Manager.elf` with a `sha256:` digest, which GitHub gives for every asset.
+1. 10 seconds after start (maintainer, 10 Dec: a minute was too long), and every 6 hours, `GET https://api.github.com/repos/jpemendonca/PS5-Download-Manager/releases/latest`. Releases are never pre-releases, so this is the newest.
+2. A tag newer than `PSDM_VERSION` (numbers only) is an update, and a balloon at the top of the page says so. Nothing happens until the user presses Update in it and confirms. The release must have `PS5-Download-Manager.elf` with a `sha256:` digest, which GitHub gives for every asset.
 3. It is downloaded over HTTPS with the certificate checked into `/data/ps5dm/update/`, and kept only if it starts with the ELF magic, has a plausible size, and its SHA-256 matches. Otherwise it is deleted and the page shows why.
-4. It is sent to the loader's elfldr on `127.0.0.1:9021`, the port payloads are sent to. The new copy starts and stops this one with the stop flag, as when the user sends it by hand; downloads resume. The version is written to `update/tried.txt` first.
+4. It is sent to the loader's elfldr on `127.0.0.1:9021`, the port payloads are sent to. The new copy starts and stops this one with the stop flag, as when the user sends it by hand.
 5. Without elfldr on 9021, the file waits in `/data/ps5dm/update/` and a notification and the page say to send it with the loader.
 
-On its own it updates only while `console_busy()` is false (no download running or queued, no file job, no install, no page being read, no TorBox link), never from a test build (a version with a label, like `1.2.0-report`), and a version once: a copy that did not take over is not started again on its own. "Update automatically" is on by default and saved in `settings.json`. The version in the header opens the update dialog; "Update now" works for a test build too.
+An update is refused while `console_busy()` is true (a download running or queued, a file job, an install, a page being read, a TorBox link): the page says to wait for them to finish. There are no automatic updates and no setting for them: the first version had both, behind a click on the version in the header, and the maintainer found it too hidden (PS5, 10 Dec). The balloon can be closed; it comes back on the next visit or the next version.
 
 What the PC cannot check: that the loader has elfldr on 9021, and that the hand-over works on the PS5.
 
@@ -200,10 +200,10 @@ What the PC cannot check: that the loader has elfldr on 9021, and that the hand-
 | `/data/ps5dm/queue.json` | The queue: every download and where its state file is |
 | `/data/ps5dm/history.json` | Finished and cancelled downloads |
 | `/data/ps5dm/saved.json` | Links saved to download later, with their descriptions |
-| `/data/ps5dm/update/` | The release being installed, and `tried.txt`: the version last started by an update |
+| `/data/ps5dm/update/` | The release being installed |
 | `/data/ps5dm/extractions.json` | Past extractions |
 | `/data/ps5dm/pkg.json` | Packages waiting, being installed, and done |
-| `/data/ps5dm/settings.json` | Speed limit, favourite folders, the TorBox key and whether to update automatically |
+| `/data/ps5dm/settings.json` | Speed limit, favourite folders and the TorBox key |
 | `/data/ps5dm/torbox.json` | Magnet links waiting for TorBox |
 | `/user/app/PSDM00001/sce_sys/` | Media tab tile: `param.json` (`deeplinkUri` `http://127.0.0.1:8130/`) and `icon0.png` |
 
@@ -248,9 +248,8 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `POST /api/fs/delete` | `{paths}`. Starts a job. |
 | `POST /api/fs/extract` | `{path, to, password?, subfolder?, delete?}` (`subfolder` defaults to true). Starts a job; `path` may be any part. The job's `code` says why it failed: `need_password`, `wrong_password`, `missing` (a part), `space`, `damaged`, `unsupported`, `unsafe`, `busy`, `write`, `exists` (without `subfolder`: a name is taken, and `error` is that name). |
 | `POST /api/fs/job/cancel` | Cancel the running job |
-| `POST /api/settings` | `{limit}` in bytes a second, 0 for none, and/or `{auto_update}`. `/api/state` has them in `settings`. |
-| `POST /api/update` | Download the newer release now and start it. `400` when there is none. `/api/state` has `update`: `current`, `latest`, `available`, `test`, `auto`, `state` (`idle`, `checking`, `downloading`, `launching`, `manual`, `error`), `error`, `loaded`, `total` |
-| `POST /api/update/check` | Ask GitHub now |
+| `POST /api/settings` | `{limit}` in bytes a second, 0 for none. `/api/state` has it in `settings`. |
+| `POST /api/update` | Download the newer release now and start it. `400` with `error` `busy` while the console works, or when there is none. `/api/state` has `update`: `current`, `latest`, `available`, `state` (`idle`, `checking`, `downloading`, `launching`, `manual`, `error`), `error`, `loaded`, `total` |
 | `POST /api/favorites` | `{path, on}`. `/api/state` lists them in `settings`. |
 | `GET /api/log[?since=N]` | Up to 32 KB of the log: the end, or from `since` on. `X-Log-Offset` says where the next read starts. |
 | `POST /api/exit` | Stop the payload. Running downloads are saved and resume on the next start. |

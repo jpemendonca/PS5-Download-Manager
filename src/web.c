@@ -560,16 +560,12 @@ static void handle(int fd)
     } else if (!strncmp(target, "/api/fs/", 8)) {
         api_fs(fd, method, target + 8, query, body);
     } else if (!strcmp(target, "/api/settings") && !strcmp(method, "POST")) {
-        int limit = json_get(body, "limit") != NULL, upd = json_get(body, "auto_update") != NULL;
-        if (limit) settings_set_limit(json_num(body, "limit", 0));
-        if (upd) settings_set_auto_update(json_bool(body, "auto_update", 1));
-        respond_result(fd, limit || upd, "limit or auto_update is required");
+        int ok = json_get(body, "limit") != NULL;
+        if (ok) settings_set_limit(json_num(body, "limit", 0));
+        respond_result(fd, ok, "limit is required");
     } else if (!strcmp(target, "/api/update") && !strcmp(method, "POST")) {
         char err[128] = "";
         respond_result(fd, upd_start(err, sizeof(err)), err);
-    } else if (!strcmp(target, "/api/update/check") && !strcmp(method, "POST")) {
-        upd_check_now();
-        respond_result(fd, 1, NULL);
     } else if (!strcmp(target, "/api/favorites") && !strcmp(method, "POST")) {
         char path[FS_PATH_MAX], err[192] = "";
         int ok = json_str(body, "path", path, sizeof(path)) && settings_favorite(path, json_bool(body, "on", 1), err, sizeof(err));

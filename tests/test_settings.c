@@ -63,22 +63,6 @@ static void test_settings_survive_a_restart_and_follow_folders(void)
     check(settings_limit() == 0, "the limit is taken off");
 }
 
-static void test_settings_auto_update_is_on_by_default_and_survives_a_restart(void)
-{
-    /* arrange */
-    char path[300];
-    snprintf(path, sizeof(path), "%s/settings.json", g_root);
-    remove(path);
-    settings_init(g_root);
-    int by_default = settings_auto_update();
-    /* act */
-    settings_set_auto_update(0);
-    settings_init(g_root);
-    /* assert */
-    check(by_default, "automatic updates are on with no settings file");
-    check(!settings_auto_update(), "turning them off survives a restart");
-}
-
 int main(void)
 {
     char tmpl[] = "/tmp/ps5dm_settings_XXXXXX", logp[300], cmd[300];
@@ -89,7 +73,6 @@ int main(void)
     const char *roots[] = { g_root };
     fs_set_roots(roots, 1);
     test_settings_survive_a_restart_and_follow_folders();
-    test_settings_auto_update_is_on_by_default_and_survives_a_restart();
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
     if (system(cmd) != 0) printf("cleanup failed\n");
     printf("test_settings: %d checks, %d failures\n", g_checks, g_failures);

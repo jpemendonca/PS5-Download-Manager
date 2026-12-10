@@ -77,9 +77,9 @@ SAVED = [{"id": 2, "url": "https://files.example.org/games/my-homebrew.zip?token
 SAVED_NEXT = 3
 HISTORY = [{"id": 1, "state": "done", "name": "store.pkg", "path": "/data/homebrew/store.pkg", "size": 48 * 1024 ** 2, "time": int(START)}]
 CATCH = None
-SETTINGS = {"limit": 0, "auto_update": True, "favorites": ["/data/games"], "torbox": False}
+SETTINGS = {"limit": 0, "favorites": ["/data/games"], "torbox": False}
 # A newer release, as GitHub would answer; POST /api/update walks it through downloading and launching
-UPDATE = {"current": VERSION, "latest": "1.3.0", "available": True, "test": "-" in VERSION, "auto": True, "state": "idle", "error": "",
+UPDATE = {"current": VERSION, "latest": "1.3.0", "available": True, "state": "idle", "error": "",
           "loaded": 0, "total": -1}
 UPDATE_AT = 0
 TORBOX = []  # magnet links waiting for TorBox: adding, waiting (progress grows), then choose
@@ -350,15 +350,12 @@ class H(BaseHTTPRequestHandler):
                 TORBOX[:] = [x for x in TORBOX if x is not j]
                 return self.send(200, {"ok": True})
             if u.path == "/api/settings":
-                if "limit" in b:
-                    SETTINGS["limit"] = b["limit"]
-                if "auto_update" in b:
-                    SETTINGS["auto_update"] = UPDATE["auto"] = bool(b["auto_update"])
+                SETTINGS["limit"] = b["limit"]
                 return self.send(200, {"ok": True})
             if u.path == "/api/update":
+                if any(d["state"] in ("running", "queued") for d in DOWNLOADS) or JOB:
+                    return self.send(400, {"ok": False, "error": "busy"})
                 UPDATE_AT = time.time()
-                return self.send(200, {"ok": True})
-            if u.path == "/api/update/check":
                 return self.send(200, {"ok": True})
             if u.path == "/api/favorites":
                 SETTINGS["favorites"] = [f for f in SETTINGS["favorites"] if f != b["path"]] + ([b["path"]] if b.get("on") else [])

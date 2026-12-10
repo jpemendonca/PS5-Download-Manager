@@ -1,7 +1,6 @@
 #include "update.h"
 #include "http.h"
 #include "log.h"
-#include "settings.h"
 #include "ui_text.h"
 #include "util.h"
 #include "version.h"
@@ -27,14 +26,14 @@
 #define ANSWER_MAX    (512 * 1024)
 #define ELF_MIN       (100 * 1024)
 #define ELF_MAX       (64 * 1024 * 1024)
-#define FIRST_CHECK_S 60
+#define FIRST_CHECK_S 10
 #define CHECK_EVERY_S (6 * 3600)
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t g_thread;
-static int g_started, g_stop, g_check_now, g_install_now;
+static int g_started, g_stop, g_install_now;
 static int (*g_busy)(void);
-static char g_dir[300], g_tried_file[340];
+static char g_dir[300];
 static char g_latest[64], g_url[HTTP_URL_MAX], g_sha[65], g_state[16] = "idle", g_error[192];
 static long long g_loaded, g_total = -1;
 
@@ -56,13 +55,6 @@ int upd_version_cmp(const char *a, const char *b)
         if (*b == '.') b++;
     }
     return 0;
-}
-
-int upd_is_test_build(const char *version)
-{
-    const char *v = skip_v(version);
-    while (*v && (isdigit((unsigned char)*v) || *v == '.')) v++;
-    return *v != 0;
 }
 
 int upd_parse_release(const char *json, char *tag, size_t tn, char *url, size_t un, char *sha, size_t sn, char *err, size_t errn)
@@ -148,26 +140,6 @@ static void set_state(const char *state, const char *error)
     pthread_mutex_unlock(&g_lock);
 }
 
-/* The version last started by an update, so a copy that does not take over is not started again */
-static void read_tried(char *out, size_t n)
-{
-    out[0] = 0;
-    FILE *f = fopen(g_tried_file, "rb");
-    if (!f) return;
-    size_t k = fread(out, 1, n - 1, f);
-    fclose(f);
-    out[k] = 0;
-    out[strcspn(out, "\r\n")] = 0;
-}
-
-static void write_tried(const char *version)
-{
-    FILE *f = fopen(g_tried_file, "wb");
-    if (!f) return;
-    fputs(version, f);
-    fclose(f);
-}
-
 static int newer_locked(void)
 {
     return g_latest[0] && upd_version_cmp(g_latest, PSDM_VERSION) > 0;
@@ -180,8 +152,7 @@ void upd_json(jb_t *b)
     jb_str(b, PSDM_VERSION);
     jb_printf(b, ",\"latest\":");
     jb_str(b, g_latest);
-    jb_printf(b, ",\"available\":%s,\"test\":%s,\"auto\":%s,\"state\":\"%s\",\"error\":", newer_locked() ? "true" : "false",
-              upd_is_test_build(PSDM_VERSION) ? "true" : "false", settings_auto_update() ? "true" : "false", g_state);
+    jb_printf(b, ",\"available\":%s,\"state\":\"%s\",\"error\":", newer_locked() ? "true" : "false", g_state);
     jb_str(b, g_error);
     jb_printf(b, ",\"loaded\":%lld,\"total\":%lld}", g_loaded, g_total);
     pthread_mutex_unlock(&g_lock);
@@ -308,7 +279,6 @@ static void install(void)
     log_line("update: %s checked (SHA-256 matches), starting it", version);
     set_state("launching", NULL);
     notify_ps5(ui_text(UI_UPDATING), version);
-    write_tried(version);
     if (!launch(elf, err, sizeof(err))) {
         log_line("update: %s; it waits in %s", err, elf);
         set_state("manual", err);
@@ -317,33 +287,19 @@ static void install(void)
     /* On success the new copy stops this one within seconds */
 }
 
+/* Only the user starts an update, from the page (maintainer, 10 Dec) */
 static void *loop(void *arg)
 {
     (void)arg;
-    char tried[64];
     long long next_check = now_ms() + FIRST_CHECK_S * 1000LL;
     while (!__atomic_load_n(&g_stop, __ATOMIC_RELAXED)) {
         sleep_ms(1000);
         long long now = now_ms();
-        if (__atomic_exchange_n(&g_check_now, 0, __ATOMIC_RELAXED) || now >= next_check) {
+        if (now >= next_check) {
             next_check = now + CHECK_EVERY_S * 1000LL;
             check();
         }
-        int asked = __atomic_exchange_n(&g_install_now, 0, __ATOMIC_RELAXED);
-        pthread_mutex_lock(&g_lock);
-        int newer = newer_locked(), idle = !strcmp(g_state, "idle");
-        char latest[64];
-        snprintf(latest, sizeof(latest), "%s", g_latest);
-        pthread_mutex_unlock(&g_lock);
-        if (!newer || (!idle && !asked)) continue;
-        if (asked) {
-            install();
-            continue;
-        }
-        /* Automatic: never a test build, never while the console works, and a version once */
-        read_tried(tried, sizeof(tried));
-        if (!settings_auto_update() || upd_is_test_build(PSDM_VERSION) || !strcmp(tried, latest) || (g_busy && g_busy())) continue;
-        install();
+        if (__atomic_exchange_n(&g_install_now, 0, __ATOMIC_RELAXED)) install();
     }
     return NULL;
 }
@@ -352,10 +308,8 @@ void upd_init(const char *state_dir, int (*busy)(void))
 {
     g_busy = busy;
     snprintf(g_dir, sizeof(g_dir), "%s/update", state_dir);
-    snprintf(g_tried_file, sizeof(g_tried_file), "%s/tried.txt", g_dir);
     mkdir(g_dir, 0777);
-    log_line("update: this is %s%s, automatic updates %s", PSDM_VERSION, upd_is_test_build(PSDM_VERSION) ? " (a test build: it is not replaced on its own)" : "",
-             settings_auto_update() ? "on" : "off");
+    log_line("update: this is %s", PSDM_VERSION);
 #ifdef __PROSPERO__
     g_started = thread_start(&g_thread, loop, NULL, "update");
 #else
@@ -371,11 +325,6 @@ void upd_stop(void)
     g_started = 0;
 }
 
-void upd_check_now(void)
-{
-    __atomic_store_n(&g_check_now, 1, __ATOMIC_RELAXED);
-}
-
 int upd_start(char *err, size_t errn)
 {
     pthread_mutex_lock(&g_lock);
@@ -387,6 +336,11 @@ int upd_start(char *err, size_t errn)
     }
     if (!newer || busy) {
         snprintf(err, errn, busy ? "an update is already running" : "this is the newest version");
+        return 0;
+    }
+    if (g_busy && g_busy()) {
+        snprintf(err, errn, "busy");
+        log_line("update: refused, the console is working");
         return 0;
     }
     __atomic_store_n(&g_install_now, 1, __ATOMIC_RELAXED);

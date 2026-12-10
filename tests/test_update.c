@@ -33,13 +33,6 @@ static void test_upd_version_cmp_numbers_compare_as_numbers(void)
     check(upd_version_cmp("1.2", "1.2.1") < 0, "a missing number is 0");
 }
 
-static void test_upd_is_test_build_label_marks_it(void)
-{
-    /* arrange, act, assert */
-    check(upd_is_test_build("1.2.0-report-saved"), "a labelled version is a test build");
-    check(!upd_is_test_build("1.2.0") && !upd_is_test_build("v1.3.0"), "a release is not");
-}
-
 static void test_upd_parse_release_finds_the_payload_asset(void)
 {
     /* arrange */
@@ -106,7 +99,6 @@ int main(void)
     snprintf(logp, sizeof(logp), "%s/log.txt", g_root);
     log_init(logp);
     test_upd_version_cmp_numbers_compare_as_numbers();
-    test_upd_is_test_build_label_marks_it();
     test_upd_parse_release_finds_the_payload_asset();
     test_upd_parse_release_without_digest_is_refused();
     test_upd_file_ok_checks_magic_size_and_sum();
