@@ -18,7 +18,7 @@ CFLAGS    += -DPSDM_VERSION='"$(VERSION)"' -DPSDM_BUILD=$(BUILD_NUM)
 CFLAGS    += $(DEPS_INC) -DHAVE_CONFIG_H -D__LIBARCHIVE_BUILD
 LDLIBS    += -lSceHttp -lSceSsl -lSceNet -lSceSystemService -lSceAppInstUtil
 
-SRCS := src/util.c src/log.c src/json.c src/ui_text.c src/http.c src/fs.c src/history.c src/saved.c src/exhistory.c src/settings.c src/resolve.c src/torbox.c src/dl.c src/arc.c src/arc_rar.c src/arc_7z.c src/arc_zip.c src/extract.c src/pkg.c src/catch.c src/web.c src/launcher.c src/main.c
+SRCS := src/util.c src/log.c src/json.c src/ui_text.c src/http.c src/fs.c src/history.c src/saved.c src/update.c src/exhistory.c src/settings.c src/resolve.c src/torbox.c src/dl.c src/arc.c src/arc_rar.c src/arc_7z.c src/arc_zip.c src/extract.c src/pkg.c src/catch.c src/web.c src/launcher.c src/main.c
 
 OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS))
 HEADERS := $(wildcard src/*.h)

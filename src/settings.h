@@ -25,6 +25,12 @@ void settings_path_changed(const char *from, const char *to);
 /* "settings":{"limit","favorites":[...]} for /api/state. */
 void settings_json(jb_t *b);
 
+/* 1 when the payload may update itself on its own (the default). */
+int settings_auto_update(void);
+
+/* Changes and saves it. */
+void settings_set_auto_update(int on);
+
 /* Copies the TorBox key ("" for none). Returns 1 when there is one. */
 int settings_torbox_key(char *out, size_t n);
 

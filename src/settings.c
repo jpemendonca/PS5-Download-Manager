@@ -16,12 +16,13 @@ static char g_file[FS_PATH_MAX];
 static char g_fav[FAV_MAX][FS_PATH_MAX];
 static int g_nfav;
 static long long g_limit;
+static int g_auto = 1;  /* automatic updates */
 static char g_key[SETTINGS_KEY_MAX];  /* the TorBox key: saved, never sent to the page */
 
 /* secret: the file, with the key; otherwise /api/state, which only says whether there is one */
 static void body_locked(jb_t *b, int secret)
 {
-    jb_printf(b, "{\"limit\":%lld,\"favorites\":[", g_limit);
+    jb_printf(b, "{\"limit\":%lld,\"auto_update\":%s,\"favorites\":[", g_limit, g_auto ? "true" : "false");
     for (int i = 0; i < g_nfav; i++) {
         if (i) jb_printf(b, ",");
         jb_str(b, g_fav[i]);
@@ -65,6 +66,7 @@ void settings_init(const char *state_dir)
     g_nfav = 0;
     g_limit = 0;
     g_key[0] = 0;
+    g_auto = 1;
     FILE *f = fopen(g_file, "rb");
     if (f) {
         size_t n = fread(buf, 1, sizeof(buf) - 1, f);
@@ -73,11 +75,26 @@ void settings_init(const char *state_dir)
         g_limit = json_num(buf, "limit", 0);
         if (g_limit < 0) g_limit = 0;
         json_str(buf, "torbox_key", g_key, sizeof(g_key));
+        g_auto = json_bool(buf, "auto_update", 1);
         for (p = json_get(buf, "favorites"); p && g_nfav < FAV_MAX && (p = json_next(p, &item)) != NULL;)
             if (json_str_at(item, g_fav[g_nfav], FS_PATH_MAX)) g_nfav++;
     }
     pthread_mutex_unlock(&g_lock);
     log_line("settings: limit %lld bytes/s, %d favourite folder(s), TorBox key %s", g_limit, g_nfav, g_key[0] ? "saved" : "none");
+}
+
+int settings_auto_update(void)
+{
+    return __atomic_load_n(&g_auto, __ATOMIC_RELAXED);
+}
+
+void settings_set_auto_update(int on)
+{
+    pthread_mutex_lock(&g_lock);
+    __atomic_store_n(&g_auto, on ? 1 : 0, __ATOMIC_RELAXED);
+    save_locked();
+    pthread_mutex_unlock(&g_lock);
+    log_line("settings: automatic updates %s", on ? "on" : "off");
 }
 
 long long settings_limit(void)

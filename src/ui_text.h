@@ -15,6 +15,8 @@ typedef enum {
     UI_PKG_DONE,     /* %s game or file name */
     UI_PKG_FAILED,   /* %s game or file name */
     UI_CATCH_ADDED,  /* %s file name */
+    UI_UPDATING,     /* %s version */
+    UI_UPDATE_MANUAL,   /* %s version */
     UI_STOPPED,
     UI_CRASH,        /* %d signal */
     UI_COUNT

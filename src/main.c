@@ -11,6 +11,7 @@
 #include "settings.h"
 #include "torbox.h"
 #include "ui_text.h"
+#include "update.h"
 #include "util.h"
 #include "version.h"
 #include "web.h"
@@ -182,6 +183,12 @@ static void path_changed(const char *from, const char *to)
 }
 
 /* What a download writes and what the PS5 is installing stay where they are */
+/* An update waits while the console works */
+static int console_busy(void)
+{
+    return dl_is_active() || fs_job_running() || pkg_is_active() || catch_is_active() || tb_is_active();
+}
+
 static int busy_path(const char *path)
 {
     return dl_busy_path(path) || pkg_busy_path(path);
@@ -240,6 +247,7 @@ int main(void)
     if (!tb_init(STATE_DIR)) log_line("main: TorBox did not start");
     log_step("starting the page");
     if (!web_init(PSDM_PORT, LOG_PATH)) log_line("main: the page did not start");
+    upd_init(STATE_DIR, console_busy);
     log_step("installing the tile");
     launcher_install(PSDM_PORT);
     log_step("running");
@@ -257,7 +265,7 @@ int main(void)
         /* A loop that ticks every 250 ms going silent for seconds means the console slept */
         if (now - last > GAP_MS) log_line("main: the loop stood still for %lld ms (rest mode?)", now - last);
         last = now;
-        if (now - awake >= AWAKE_MS && (dl_is_active() || fs_job_running() || pkg_is_active() || catch_is_active() || tb_is_active())) {
+        if (now - awake >= AWAKE_MS && console_busy()) {
             awake = now;
             keep_awake();
         }
@@ -265,6 +273,7 @@ int main(void)
 
     log_step("stopping");
     log_line("main: shutting down");
+    upd_stop();
     catch_stop();
     tb_stop();
     dl_stop();
