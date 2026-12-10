@@ -123,11 +123,12 @@ static void send_state(int fd, const char *head)
         (strstr(agent, "iPhone") || strstr(agent, "Android") || strstr(agent, "Mobile")))
         g_web.phone = now_ms();
     jb_t b;
-    char ip[64] = "", address[96] = "";
+    char ip[64] = "", address[96] = "", firmware[16];
+    console_firmware(firmware, sizeof(firmware));
     if (local_ipv4(ip, sizeof(ip))) snprintf(address, sizeof(address), "http://%s:%d", ip, g_web.port);
     jb_init(&b);
-    jb_printf(&b, "{\"version\":\"%s\",\"build\":%d,\"lang\":\"%s\",\"uptime\":%lld,\"roots_loaded\":%d,\"phone\":%s,\"address\":", PSDM_VERSION,
-              PSDM_BUILD, ui_lang_code(), (now_ms() - g_web.started) / 1000, http_roots_loaded(),
+    jb_printf(&b, "{\"version\":\"%s\",\"build\":%d,\"firmware\":\"%s\",\"lang\":\"%s\",\"uptime\":%lld,\"roots_loaded\":%d,\"phone\":%s,\"address\":", PSDM_VERSION,
+              PSDM_BUILD, firmware, ui_lang_code(), (now_ms() - g_web.started) / 1000, http_roots_loaded(),
               g_web.phone && now_ms() - g_web.phone < PHONE_MS ? "true" : "false");
     jb_str(&b, address);
     jb_printf(&b, ",");
@@ -154,8 +155,8 @@ static void send_log(int fd, const char *query)
     long from = size > LOG_TAIL ? size - LOG_TAIL : 0;
     if (query_get(query, "since", since_s, sizeof(since_s))) {
         long since = atol(since_s);
+        /* An older offset reads on from there, so the report can take more than the last 32 KB */
         if (since >= 0 && since <= size) from = since;
-        if (size - from > LOG_TAIL) from = size - LOG_TAIL;
     }
     size_t got = 0;
     FILE *f = fopen(g_web.log_path, "rb");
