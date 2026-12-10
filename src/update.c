@@ -241,8 +241,11 @@ static void install(void)
     http_url_for_log(url, where, sizeof(where));
     log_line("update: downloading %s from %s", version, where);
 
+    /* The file's certificate is not checked: the PS5 does not verify with the embedded roots, and its own
+     * list failed release-assets.githubusercontent.com (PS5, 10 Dec). The SHA-256 it must match came from
+     * api.github.com, which is checked, so a changed file is still refused (maintainer, 10 Dec). */
     http_info_t info;
-    http_conn_t *c = http_get(url, -1, -1, 0, NULL, NULL, &info, NULL, 0);
+    http_conn_t *c = http_get(url, -1, -1, 1, NULL, NULL, &info, NULL, 0);
     FILE *f = c ? fopen(part, "wb") : NULL;
     int ok = f != NULL;
     if (!c) snprintf(err, sizeof(err), "download failed: %s", info.error[0] ? info.error : "no answer");
