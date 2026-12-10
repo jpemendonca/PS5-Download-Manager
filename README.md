@@ -9,7 +9,7 @@ If PS5 Download Manager helps you, you can support it on [Ko-fi](https://ko-fi.c
 ## How to use it
 
 1. Send `PS5-Download-Manager.elf` to the PS5 with your payload loader and start it. A notification shows the address of the page.
-2. Open the page from the tile in the Media tab, or go to `http://<PS5_IP>:8130` on a phone or PC on the same network. On the TV, the page shows a QR code and the address to open it on your phone, where you can paste the link instead of typing it with the controller. Both screens show the progress.
+2. Open the page from the tile in the Media tab (if PS5 Download Manager is not running, the tile says how to start it and opens the page by itself once it is), or go to `http://<PS5_IP>:8130` on a phone or PC on the same network. On the TV, the page shows a QR code and the address to open it on your phone, where you can paste the link instead of typing it with the controller. Both screens show the progress.
 3. On the phone or PC, paste a link, pick a folder, press Download.
 4. In the Files tab, or in the download history, extract the file if it is an archive, and move it where it belongs.
 5. If it is a PKG, press Install.

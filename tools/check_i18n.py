@@ -8,7 +8,7 @@ import re
 import sys
 from pathlib import Path
 
-PAGES = [Path(__file__).resolve().parent.parent / "web" / name for name in ("index.html",)]
+PAGES = [Path(__file__).resolve().parent.parent / "web" / name for name in ("index.html", "start.html")]
 OPEN, CLOSE = "{[(", "}])"
 
 

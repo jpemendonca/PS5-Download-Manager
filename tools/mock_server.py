@@ -202,6 +202,12 @@ class H(BaseHTTPRequestHandler):
             tick()
             if u.path in ("/", "/index.html"):
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/start":
+                return self.send(200, (ROOT / "web" / "start.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path == "/ping":
+                return self.send(200, "ps5dm-ok", "text/plain", {"Access-Control-Allow-Origin": "*"})
+            if u.path == "/ping.gif":
+                return self.send(200, bytes.fromhex("47494638396101000100800000000000ffffff21f90401000000002c00000000010001000002024401003b"), "image/gif")
             if u.path == "/api/state":
                 if any(x in (self.headers.get("User-Agent") or "") for x in ("iPhone", "Android", "Mobile")):
                     PHONE = time.time()

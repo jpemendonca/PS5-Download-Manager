@@ -39,7 +39,10 @@ $(BUILD)/%.o: src/%.c $(HEADERS)
 $(GEN)/web_index.h: web/index.html tools/embed_web.py
 	@mkdir -p $(GEN)
 	python3 tools/embed_web.py $< $@ HTML_INDEX
-$(BUILD)/web.o: $(GEN)/web_index.h
+$(GEN)/web_start.h: web/start.html tools/embed_web.py
+	@mkdir -p $(GEN)
+	python3 tools/embed_web.py $< $@ HTML_START
+$(BUILD)/web.o: $(GEN)/web_index.h $(GEN)/web_start.h
 
 $(GEN)/launcher_icon.h: assets/launcher/icon0.png tools/embed_web.py
 	@mkdir -p $(GEN)

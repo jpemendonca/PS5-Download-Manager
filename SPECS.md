@@ -136,6 +136,10 @@ An update is refused while `console_busy()` is true (a download running or queue
 
 What the PC cannot check: that the loader has elfldr on 9021, and that the hand-over works on the PS5.
 
+### The tile
+
+The tile opens `/start` (`web/start.html`), not the page. Its AppCache manifest (`/ps5dm.appcache`, changed with the page) lets the console's browser keep it, so the tile shows something when the payload is not running: the start page asks `/ping` (XHR) and `/ping.gif` (an image), opens the page on the first answer, or says how to start PS5 Download Manager and asks again every 4 s. The browser only has the copy after the tile was opened once with the payload running. Taken from BlueBird, which got it from HearBridge. A tile installed with the old link `/` is removed and installed again to take the new one, as `launcher.c` already does when `param.json` changes.
+
 ### Reports
 
 "Send report" (in the page's footer) sends what the maintainer needs to look into a problem to OmniPad's diagnostics API (`omnipad-diagnostics` on Cloudflare Workers, its `CONTRACT.md`), with `"app": "ps5dm"` (maintainer, 10 Dec). People still wrote about a bug fixed in 1.1.0, and nothing said which version they ran.
@@ -205,7 +209,7 @@ What the PC cannot check: that the loader has elfldr on 9021, and that the hand-
 | `/data/ps5dm/pkg.json` | Packages waiting, being installed, and done |
 | `/data/ps5dm/settings.json` | Speed limit, favourite folders and the TorBox key |
 | `/data/ps5dm/torbox.json` | Magnet links waiting for TorBox |
-| `/user/app/PSDM00001/sce_sys/` | Media tab tile: `param.json` (`deeplinkUri` `http://127.0.0.1:8130/`) and `icon0.png` |
+| `/user/app/PSDM00001/sce_sys/` | Media tab tile: `param.json` (`deeplinkUri` `http://127.0.0.1:8130/start`) and `icon0.png` |
 
 ## Contracts
 
@@ -215,6 +219,8 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 |---|---|
 | `GET /` | The page |
 | `GET /ping` | `ps5dm-ok`, with `Access-Control-Allow-Origin: *` |
+| `GET /ping.gif` | A 1×1 GIF, for the start page's image check |
+| `GET /start`, `GET /ps5dm.appcache` | The tile's start page and its AppCache manifest, sent without `no-store` |
 | `GET /api/state` | Version, build, firmware, console language, uptime, downloads (id, name, folder, size, done, speed, connections, state, error), settings (with `torbox`: whether a key is saved), running file job, `catch`: null or `{state, download, left, error, host, files}`, and `torbox`: the magnet links waiting (`id`, `name`, `state` `adding`, `waiting`, `choose` or `failed`, `progress`, `size`, `error`, and `files` while it asks) |
 | `POST /api/downloads` | `{url, dir, name?, connections?, insecure?, cookie?, auth?, referer?, agent?}` (`insecure` defaults to true). Returns the new id. `400` when the URL is not http/https or the folder is outside the roots. |
 | `POST /api/downloads/<id>/pause`, `/resume`, `/retry` | Change a download's state |

@@ -75,7 +75,7 @@ int launcher_install(int port)
         "{\n"
         "  \"applicationCategoryType\": 65536,\n"
         "  \"titleId\": \"%s\",\n"
-        "  \"deeplinkUri\": \"http://127.0.0.1:%d/\",\n"
+        "  \"deeplinkUri\": \"http://127.0.0.1:%d/start\",\n"
         "  \"localizedParameters\": {\n"
         "    \"defaultLanguage\": \"en-US\",\n"
         "    \"en-US\": { \"titleName\": \"PS5 Download Manager\" },\n"
@@ -105,7 +105,7 @@ int launcher_install(int port)
         log_line("launcher: registering the tile failed (0x%08x)", (unsigned)err);
         return 0;
     }
-    log_line("launcher: tile %s in the Media tab (opens http://127.0.0.1:%d/)",
+    log_line("launcher: tile %s in the Media tab (opens http://127.0.0.1:%d/start)",
              changed ? "installed" : "checked", port);
     return 1;
 }
