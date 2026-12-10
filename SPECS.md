@@ -138,7 +138,7 @@ What the PC cannot check: that the loader has elfldr on 9021, and that the hand-
 
 ### The tile
 
-The tile opens `/start` (`web/start.html`), not the page. Its AppCache manifest (`/ps5dm.appcache`, changed with the page) lets the console's browser keep it, so the tile shows something when the payload is not running: the start page asks `/ping` (XHR) and `/ping.gif` (an image), opens the page on the first answer, or says how to start PS5 Download Manager and asks again every 4 s. The browser only has the copy after the tile was opened once with the payload running. Taken from BlueBird, which got it from HearBridge. A tile installed with the old link `/` is removed and installed again to take the new one, as `launcher.c` already does when `param.json` changes.
+The tile opens `/start` (`web/start.html`), not the page. Its AppCache manifest (`/ps5dm.appcache`, changed with the page) lets the console's browser keep it, so the tile shows something when the payload is not running: the start page asks `/ping` (XHR) and `/ping.gif` (an image), opens the page on the first answer, or says how to start PS5 Download Manager and asks again every 4 s. The browser only has the copy after the tile was opened once with the payload running. Taken from BlueBird, which got it from HearBridge. A tile installed with the old link `/` is removed and installed again to take the new one, as `launcher.c` does whenever `param.json` changes. The removal deletes the tile's folder, so it comes before the files are written: in b33 it came after, and the tile showed only on the next start.
 
 ### Reports
 
@@ -260,7 +260,7 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `GET /api/log[?since=N]` | Up to 32 KB of the log: the end, or from `since` on. `X-Log-Offset` says where the next read starts. |
 | `POST /api/exit` | Stop the payload. Running downloads are saved and resume on the next start. |
 
-Notifications: started (with the address), updating, update downloaded but not started, download started (also on resume), download finished, download failed, extraction finished, extraction failed (not when it only needs the password), package installed, package not installed, link found on an open page.
+Notifications: started (with the address), stopped (not when a newer copy replaces it: that "stopped" came after the new copy's "started", PS5 10 Dec), updating, update downloaded but not started, download started (also on resume), download finished, download failed, extraction finished, extraction failed (not when it only needs the password), package installed, package not installed, link found on an open page.
 
 The page shows a QR code of `http://<PS5_IP>:8130` (`address` in `/api/state`) on screens wider than a phone, so the user can open it on the phone and paste links there. On the TV (the page at `127.0.0.1`, or a PlayStation browser) the code and the address are the main thing, and the link box is behind "Type with the controller": people typed links by hand (maintainer, 3 Dec). `phone` in `/api/state` is true while a phone has the page open, and the TV says so. Every open page asks `/api/state` each second, visible or not, so the PS5 and the phone show the same progress.
 

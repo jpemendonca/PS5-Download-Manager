@@ -254,10 +254,12 @@ int main(void)
     log_line("main: started");
 
     long long last = now_ms(), awake = 0;
+    int replaced = 0;
     while (g_running && !web_exit_requested()) {
         if (access(STOP_FLAG, F_OK) == 0) {
             unlink(STOP_FLAG);
             log_line("main: asked to stop by a newer copy");
+            replaced = 1;
             break;
         }
         sleep_ms(250);
@@ -281,8 +283,10 @@ int main(void)
     pkg_stop();
     web_cleanup();
     unlink(PID_FILE);
-    notify_ps5("%s", ui_text(UI_STOPPED));
-    log_line("main: stopped");
+    /* A copy replaced by a newer one says nothing: its "stopped" came after the new copy's "running",
+     * and read as the new one stopping (PS5, 10 Dec) */
+    if (!replaced) notify_ps5("%s", ui_text(UI_STOPPED));
+    log_line("main: stopped%s", replaced ? " for the newer copy" : "");
     log_close();
     return 0;
 }

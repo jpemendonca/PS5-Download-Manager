@@ -21,19 +21,22 @@
 int sceAppInstUtilInitialize(void);
 int sceAppInstUtilAppInstallAll(void *);
 
-/* Writes path only when its content differs, so an unchanged tile is not re-registered.
- * *existed tells whether there was an older version of the file. */
-static int write_if_changed(const char *path, const void *data, size_t len, int *changed, int *existed)
+/* 1 when path holds exactly data */
+static int same_content(const char *path, const void *data, size_t len)
 {
     static char old[256 * 1024];
     FILE *f = fopen(path, "rb");
-    if (existed) *existed = f != NULL;
-    if (f) {
-        size_t n = fread(old, 1, sizeof(old), f);
-        fclose(f);
-        if (n == len && memcmp(old, data, len) == 0) return 0;
-    }
-    f = fopen(path, "wb");
+    if (!f) return 0;
+    size_t n = fread(old, 1, sizeof(old), f);
+    fclose(f);
+    return n == len && memcmp(old, data, len) == 0;
+}
+
+/* Writes path only when its content differs, so an unchanged tile is not re-registered */
+static int write_if_changed(const char *path, const void *data, size_t len, int *changed)
+{
+    if (same_content(path, data, len)) return 0;
+    FILE *f = fopen(path, "wb");
     if (!f) return -1;
     int ok = fwrite(data, 1, len, f) == len;
     if (fclose(f) != 0) ok = 0;
@@ -83,23 +86,27 @@ int launcher_install(int port)
         "  }\n"
         "}\n", LAUNCHER_TITLE_ID, port);
 
+    int err = sceAppInstUtilInitialize();
+    /* The uninstall deletes the tile's folder, so it goes before the files are written: done after,
+     * the tile came back only on the next start (PS5, 10 Dec) */
+    struct stat st;
+    if (!err && stat(LAUNCHER_DIR "/sce_sys/param.json", &st) == 0 && !same_content(LAUNCHER_DIR "/sce_sys/param.json", param, (size_t)len))
+        unregister_app();
+
     if ((mkdir("/user/app", 0700) && errno != EEXIST) ||
         (mkdir(LAUNCHER_DIR, 0755) && errno != EEXIST) ||
         (mkdir(LAUNCHER_DIR "/sce_sys", 0755) && errno != EEXIST)) {
         log_line("launcher: cannot create %s (%s)", LAUNCHER_DIR, strerror(errno));
         return 0;
     }
-    int changed = 0, param_changed = 0, param_existed = 0;
-    if (write_if_changed(LAUNCHER_DIR "/sce_sys/param.json", param, (size_t)len, &param_changed, &param_existed) != 0 ||
-        write_if_changed(LAUNCHER_DIR "/sce_sys/icon0.png", LAUNCHER_ICON, LAUNCHER_ICON_LEN, &changed, NULL) != 0) {
+    int changed = 0;
+    if (write_if_changed(LAUNCHER_DIR "/sce_sys/param.json", param, (size_t)len, &changed) != 0 ||
+        write_if_changed(LAUNCHER_DIR "/sce_sys/icon0.png", LAUNCHER_ICON, LAUNCHER_ICON_LEN, &changed) != 0) {
         log_line("launcher: cannot write the tile files (%s)", strerror(errno));
         return 0;
     }
     /* Registered on every start, as the reference does: a tile removed from the home
      * screen comes back even when its files were left in place */
-    changed |= param_changed;
-    int err = sceAppInstUtilInitialize();
-    if (!err && param_changed && param_existed) unregister_app();
     if (!err) err = register_app();
     if (err) {
         log_line("launcher: registering the tile failed (0x%08x)", (unsigned)err);
