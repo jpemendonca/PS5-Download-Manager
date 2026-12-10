@@ -6,6 +6,7 @@ Usage: python tools/mock_server.py [port]   (default port 8130)
 http://localhost:8130 is the page of a phone or PC, http://127.0.0.1:8130 the one on the TV.
 """
 import json
+import re
 import sys
 import threading
 import time
@@ -15,6 +16,9 @@ from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGE = ROOT / "web" / "index.html"
+_VER = (ROOT / "src" / "version.h").read_text(encoding="utf-8")
+VERSION = re.search(r'#define PSDM_VERSION "([^"]+)"', _VER).group(1)
+BUILD = int(re.search(r"#define PSDM_BUILD\s+(\d+)", _VER).group(1))
 START = time.time()
 LOCK = threading.Lock()
 GB = 1024 ** 3
@@ -73,7 +77,7 @@ CATCH = None
 SETTINGS = {"limit": 0, "favorites": ["/data/games"], "torbox": False}
 TORBOX = []  # magnet links waiting for TorBox: adding, waiting (progress grows), then choose
 NEXT_ID = 4
-LOG = ["[12:00:00.000] main | PS5 Download Manager 0.1.0 (mock)"]
+LOG = [f"[12:00:00.000] main | PS5 Download Manager {VERSION} (mock)"]
 
 
 def tick():
@@ -185,7 +189,7 @@ class H(BaseHTTPRequestHandler):
             if u.path == "/api/state":
                 if any(x in (self.headers.get("User-Agent") or "") for x in ("iPhone", "Android", "Mobile")):
                     PHONE = time.time()
-                return self.send(200, {"version": "0.1.0", "build": 1, "lang": "pt", "uptime": int(time.time() - START),
+                return self.send(200, {"version": VERSION, "build": BUILD, "firmware": "9.60", "lang": "pt", "uptime": int(time.time() - START),
                                        "roots_loaded": 121, "phone": time.time() - PHONE < 6, "address": f"http://192.168.100.14:{self.server.server_port}", "downloads": DOWNLOADS, "settings": SETTINGS, "catch": CATCH, "torbox": TORBOX, "job": JOB and {k: v for k, v in JOB.items() if k != "paths"}})
             if u.path == "/api/log":
                 text = "\n".join(LOG) + "\n"
