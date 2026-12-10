@@ -66,7 +66,7 @@ The gate never runs on a PS5. It does not prove that a download is fast on the c
 - **The file manager only works inside the allowed roots** listed in `SPECS.md`. Every path is resolved and checked before any operation. System folders are never written to or deleted.
 - **Nothing is deleted without the user confirming it on the page.** There is no recycle bin on the PS5.
 - Never inject into or patch system processes, and never read one's memory outside "Link of an open page". Never stop or kill another app's process: the payload replaces only its own running copy, found by its pid file.
-- Never send anything to a host the user did not paste. Three exceptions: links found on a page that a link of the user opened on the PS5, as `SPECS.md` says in "Link of an open page"; `api.torbox.app` with the file links it gives, only after the user saved a TorBox key on the page, as `SPECS.md` says in "TorBox"; and the report the user sends from the page to the maintainer's diagnostics API, only when they confirm it, as `SPECS.md` says in "Reports". No telemetry.
+- Never send anything to a host the user did not paste. Four exceptions: links found on a page that a link of the user opened on the PS5, as `SPECS.md` says in "Link of an open page"; `api.torbox.app` with the file links it gives, only after the user saved a TorBox key on the page, as `SPECS.md` says in "TorBox"; and the report the user sends from the page to the maintainer's diagnostics API, only when they confirm it, as `SPECS.md` says in "Reports"; and the payload's own updates from this repository's latest GitHub release, as `SPECS.md` says in "Updates". No telemetry.
 - No warnings in the payload build. Fix the code, don't suppress the warning.
 - Never bypass the gate, and never commit with it red.
 - No new dependency or vendored code without the maintainer asking for it. Vendored code keeps its licence and is listed in `docs/THIRD_PARTY.md`.
@@ -101,6 +101,7 @@ Only rules you can check by reading a diff.
 | `src/web.c`, `web/index.html` | Page server, HTTP API, and the single-file page (embedded at build time) |
 | `src/history.c` | Finished and cancelled downloads, and where each file is now |
 | `src/saved.c` | Links saved to download later, with their descriptions |
+| `src/update.c` | Self-update: the latest GitHub release, its check, and the hand-over to the new copy |
 | `src/arc*.c`, `src/extract.c` | Archives: parts and decryption as one plain file, and the extraction job over libarchive |
 | `src/exhistory.c` | Past extractions and the packages that came out of them |
 | `src/pkg.c` | Packages: what they are, the search for them, and the installation queue |

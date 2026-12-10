@@ -74,7 +74,14 @@ header h1 {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   display: flex; align-items: baseline; gap: 8px;
 }
-header .ver { color: var(--ink-dim); font-size: .72em; font-weight: 400; }
+header .ver { color: var(--ink-dim); font-size: .72em; font-weight: 400; border: 0; background: none; font-family: inherit; cursor: pointer; padding: 2px 6px; border-radius: 6px; }
+header .ver:hover, header .ver:focus { color: var(--ink); background: rgba(255, 255, 255, .06); }
+header .ver.new::after { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); margin-left: 5px; vertical-align: middle; }
+.upd-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: space-between; margin-bottom: 16px; padding: 12px 16px;
+  border-radius: 14px; border: 1px solid rgba(52, 211, 153, .35); background: rgba(52, 211, 153, .08); }
+.upd-bar.bad { border-color: rgba(248, 113, 113, .4); background: rgba(248, 113, 113, .08); }
+.upd-bar p { margin: 0; flex: 1; min-width: 200px; }
+.upd-box p { margin: 0 0 8px; }
 
 nav {
   display: inline-flex; gap: 4px; padding: 4px;
@@ -467,7 +474,7 @@ footer .support-foot { color: #f9a8d4; }
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
       </div>
       <div class="title-wrap">
-        <h1>PS5 Download Manager<span class="ver" id="ver"></span></h1>
+        <h1>PS5 Download Manager<button class="ver" id="ver" type="button"></button></h1>
       </div>
     </div>
 
@@ -499,6 +506,7 @@ footer .support-foot { color: #f9a8d4; }
   </div>
 </header>
 <main>
+  <div class="upd-bar" id="upd-bar" hidden><p id="upd-text"></p><button class="btn primary small" id="upd-go" data-t="upd_now"></button></div>
   <div class="card" id="job" hidden>
     <div class="row"><div class="grow" id="job-text"></div><button class="btn small danger" id="job-cancel" data-t="cancel"></button></div>
     <div class="bar" id="job-bar"><div></div></div>
@@ -738,6 +746,7 @@ const I18N = {
     report_btn: "Send report", report_t: "Send a report to the developer", report_text: "Help fix the problem by sending the log to the developer. Nothing leaves the PS5 until you press Send.", report_msg: "What happened? (optional)", report_send: "Send", report_sending: "Sending…", report_sent_t: "Report sent", report_sent: "Your report code:", report_code_hint: "Put this code in your message on GitHub or Reddit. It is how the developer finds your report.", report_copy: "Copy code", report_copied: "Copied", report_later: "Too many reports right now. Try again later.", report_tomorrow: "Today's report limit was reached. Try again tomorrow.", report_fail: "Could not send. If the PS5 has no internet, open this page on your phone, on the same network, and send it from there. Or copy the diagnostics and open an issue on GitHub.", report_copy_diag: "Copy diagnostics", report_close: "Close", report_privacy: "The report is deleted after 90 days. Your IP address is not stored.",
     no_size: "Size unknown",
     tab_saved: "Saved", save_later: "Save for later", save_later_t: "Save for later", save_later_text: "The link goes to the Saved tab. Add a description so you know what it is.", saved_new: "Save a link", saved_note: "Description", saved_add: "Save", saved_list: "Saved links", saved_hint: "Download uses the folder and connections picked on the Downloads tab.", saved_empty: "No saved links. Save one here or with Save for later on the Downloads tab.", saved_ok: "Saved. It is in the Saved tab.", saved_bad: "Only one http, https or magnet link can be saved.", saved_sent: "Sent to Downloads, into {folder}.", saved_badge: "Downloaded", saved_added: "saved {date}", saved_when: "downloaded {date}", saved_edit: "Edit", saved_edit_t: "Edit saved link", saved_del: "Delete", saved_del_t: "Delete this link?", saved_del_text: "It leaves the list. This cannot be undone.",
+    upd_t: "Updates", upd_current: "This is version {version}.", upd_latest: "The newest on GitHub is {version}.", upd_unknown: "GitHub was not asked yet.", upd_test: "This is a test build: it is never replaced on its own.", upd_auto: "Update automatically", upd_auto_hint: "Only while nothing is downloading, extracting or installing. Paused downloads go on after the update.", upd_check: "Check now", upd_now: "Update now", upd_available: "Version {version} is available.", upd_downloading: "Downloading version {version}… {pct}", upd_launching: "Starting version {version}. The page comes back in a few seconds.", upd_manual: "Version {version} is downloaded, but your loader cannot start it. Send /data/ps5dm/update/PS5-Download-Manager.elf with your loader.", upd_error: "Version {version} was not installed: {error}", upd_now_t: "Update to {version}?", upd_now_text: "The payload downloads the new version from GitHub and restarts. Downloads resume after.", upd_now_busy: "A running download is paused for a moment.",
     lang_name: "English",
   },
   pt: {
@@ -826,6 +835,7 @@ const I18N = {
     report_btn: "Enviar relatório", report_t: "Enviar um relatório ao desenvolvedor", report_text: "Ajude a corrigir o problema enviando o log para o desenvolvedor. Nada sai do PS5 sem você apertar Enviar.", report_msg: "O que aconteceu? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Relatório enviado", report_sent: "Código do seu relatório:", report_code_hint: "Coloque esse código na sua mensagem no GitHub ou no Reddit. É com ele que o desenvolvedor acha o seu relatório.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Muitos envios agora. Tente de novo mais tarde.", report_tomorrow: "O limite de relatórios de hoje acabou. Tente de novo amanhã.", report_fail: "Não deu para enviar. Se o PS5 estiver sem internet, abra esta página no celular, na mesma rede, e envie de lá. Ou copie o diagnóstico e abra uma issue no GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Fechar", report_privacy: "O relatório é apagado em 90 dias. Seu endereço IP não é guardado.",
     no_size: "Tamanho desconhecido",
     tab_saved: "Salvos", save_later: "Salvar pra depois", save_later_t: "Salvar pra depois", save_later_text: "O link vai para a aba Salvos. Escreva uma descrição pra saber o que é.", saved_new: "Salvar um link", saved_note: "Descrição", saved_add: "Salvar", saved_list: "Links salvos", saved_hint: "Baixar usa a pasta e as conexões escolhidas na aba Downloads.", saved_empty: "Nenhum link salvo. Salve aqui ou com Salvar pra depois na aba Downloads.", saved_ok: "Salvo. Está na aba Salvos.", saved_bad: "Só dá pra salvar um link http, https ou magnet.", saved_sent: "Enviado para Downloads, na pasta {folder}.", saved_badge: "Baixado", saved_added: "salvo em {date}", saved_when: "baixado em {date}", saved_edit: "Editar", saved_edit_t: "Editar link salvo", saved_del: "Excluir", saved_del_t: "Excluir este link?", saved_del_text: "Ele sai da lista. Isso não pode ser desfeito.",
+    upd_t: "Atualizações", upd_current: "Esta é a versão {version}.", upd_latest: "A mais nova no GitHub é a {version}.", upd_unknown: "O GitHub ainda não foi consultado.", upd_test: "Esta é uma build de teste: ela nunca é trocada sozinha.", upd_auto: "Atualizar sozinho", upd_auto_hint: "Só quando nada estiver baixando, extraindo ou instalando. Os downloads pausados continuam depois da atualização.", upd_check: "Procurar agora", upd_now: "Atualizar agora", upd_available: "A versão {version} está disponível.", upd_downloading: "Baixando a versão {version}… {pct}", upd_launching: "Iniciando a versão {version}. A página volta em alguns segundos.", upd_manual: "A versão {version} foi baixada, mas o seu loader não consegue iniciá-la. Envie /data/ps5dm/update/PS5-Download-Manager.elf pelo seu loader.", upd_error: "A versão {version} não foi instalada: {error}", upd_now_t: "Atualizar para a {version}?", upd_now_text: "O payload baixa a versão nova do GitHub e reinicia. Os downloads continuam depois.", upd_now_busy: "Um download em andamento para por um instante.",
     lang_name: "Português",
   },
   es: {
@@ -914,6 +924,7 @@ const I18N = {
     report_btn: "Enviar informe", report_t: "Enviar un informe al desarrollador", report_text: "Ayuda a corregir el problema enviando el registro al desarrollador. Nada sale de la PS5 hasta que pulses Enviar.", report_msg: "¿Qué pasó? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Informe enviado", report_sent: "Código de tu informe:", report_code_hint: "Pon este código en tu mensaje en GitHub o Reddit. Con él, el desarrollador encuentra tu informe.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Demasiados envíos ahora. Inténtalo más tarde.", report_tomorrow: "Se alcanzó el límite de informes de hoy. Inténtalo mañana.", report_fail: "No se pudo enviar. Si la PS5 no tiene internet, abre esta página en el móvil, en la misma red, y envíalo desde allí. O copia el diagnóstico y abre una issue en GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Cerrar", report_privacy: "El informe se borra a los 90 días. Tu dirección IP no se guarda.",
     no_size: "Tamaño desconocido",
     tab_saved: "Guardados", save_later: "Guardar para después", save_later_t: "Guardar para después", save_later_text: "El enlace va a la pestaña Guardados. Escribe una descripción para saber qué es.", saved_new: "Guardar un enlace", saved_note: "Descripción", saved_add: "Guardar", saved_list: "Enlaces guardados", saved_hint: "Descargar usa la carpeta y las conexiones elegidas en la pestaña Descargas.", saved_empty: "No hay enlaces guardados. Guarda uno aquí o con Guardar para después en la pestaña Descargas.", saved_ok: "Guardado. Está en la pestaña Guardados.", saved_bad: "Solo se puede guardar un enlace http, https o magnet.", saved_sent: "Enviado a Descargas, en la carpeta {folder}.", saved_badge: "Descargado", saved_added: "guardado el {date}", saved_when: "descargado el {date}", saved_edit: "Editar", saved_edit_t: "Editar enlace guardado", saved_del: "Eliminar", saved_del_t: "¿Eliminar este enlace?", saved_del_text: "Sale de la lista. Esto no se puede deshacer.",
+    upd_t: "Actualizaciones", upd_current: "Esta es la versión {version}.", upd_latest: "La más nueva en GitHub es la {version}.", upd_unknown: "Todavía no se consultó GitHub.", upd_test: "Esta es una build de prueba: nunca se reemplaza sola.", upd_auto: "Actualizar automáticamente", upd_auto_hint: "Solo cuando nada se está descargando, extrayendo o instalando. Las descargas pausadas siguen después.", upd_check: "Buscar ahora", upd_now: "Actualizar ahora", upd_available: "La versión {version} está disponible.", upd_downloading: "Descargando la versión {version}… {pct}", upd_launching: "Iniciando la versión {version}. La página vuelve en unos segundos.", upd_manual: "La versión {version} se descargó, pero tu loader no puede iniciarla. Envía /data/ps5dm/update/PS5-Download-Manager.elf con tu loader.", upd_error: "La versión {version} no se instaló: {error}", upd_now_t: "¿Actualizar a la {version}?", upd_now_text: "El payload descarga la versión nueva de GitHub y se reinicia. Las descargas siguen después.", upd_now_busy: "Una descarga en curso se detiene un momento.",
     lang_name: "Español",
   },
   fr: {
@@ -1002,6 +1013,7 @@ const I18N = {
     report_btn: "Envoyer un rapport", report_t: "Envoyer un rapport au développeur", report_text: "Aidez à corriger le problème en envoyant le journal au développeur. Rien ne quitte la PS5 avant que vous appuyiez sur Envoyer.", report_msg: "Que s'est-il passé ? (facultatif)", report_send: "Envoyer", report_sending: "Envoi…", report_sent_t: "Rapport envoyé", report_sent: "Code de votre rapport :", report_code_hint: "Mettez ce code dans votre message sur GitHub ou Reddit. C'est ainsi que le développeur trouve votre rapport.", report_copy: "Copier le code", report_copied: "Copié", report_later: "Trop d'envois pour le moment. Réessayez plus tard.", report_tomorrow: "La limite de rapports du jour est atteinte. Réessayez demain.", report_fail: "Envoi impossible. Si la PS5 n'a pas internet, ouvrez cette page sur votre téléphone, sur le même réseau, et envoyez-le de là. Ou copiez le diagnostic et ouvrez une issue sur GitHub.", report_copy_diag: "Copier le diagnostic", report_close: "Fermer", report_privacy: "Le rapport est supprimé après 90 jours. Votre adresse IP n'est pas enregistrée.",
     no_size: "Taille inconnue",
     tab_saved: "Enregistrés", save_later: "Garder pour plus tard", save_later_t: "Garder pour plus tard", save_later_text: "Le lien va dans l'onglet Enregistrés. Ajoutez une description pour savoir ce que c'est.", saved_new: "Enregistrer un lien", saved_note: "Description", saved_add: "Enregistrer", saved_list: "Liens enregistrés", saved_hint: "Télécharger utilise le dossier et les connexions choisis dans l'onglet Téléchargements.", saved_empty: "Aucun lien enregistré. Enregistrez-en un ici ou avec Garder pour plus tard dans l'onglet Téléchargements.", saved_ok: "Enregistré. Il est dans l'onglet Enregistrés.", saved_bad: "Seul un lien http, https ou magnet peut être enregistré.", saved_sent: "Envoyé aux Téléchargements, dans {folder}.", saved_badge: "Téléchargé", saved_added: "enregistré le {date}", saved_when: "téléchargé le {date}", saved_edit: "Modifier", saved_edit_t: "Modifier le lien enregistré", saved_del: "Supprimer", saved_del_t: "Supprimer ce lien ?", saved_del_text: "Il quitte la liste. Cette action est définitive.",
+    upd_t: "Mises à jour", upd_current: "Ceci est la version {version}.", upd_latest: "La plus récente sur GitHub est la {version}.", upd_unknown: "GitHub n'a pas encore été consulté.", upd_test: "Ceci est une version de test : elle n'est jamais remplacée seule.", upd_auto: "Mettre à jour automatiquement", upd_auto_hint: "Seulement quand rien ne se télécharge, ne s'extrait ou ne s'installe. Les téléchargements en pause reprennent après.", upd_check: "Vérifier maintenant", upd_now: "Mettre à jour", upd_available: "La version {version} est disponible.", upd_downloading: "Téléchargement de la version {version}… {pct}", upd_launching: "Démarrage de la version {version}. La page revient dans quelques secondes.", upd_manual: "La version {version} est téléchargée, mais votre loader ne peut pas la lancer. Envoyez /data/ps5dm/update/PS5-Download-Manager.elf avec votre loader.", upd_error: "La version {version} n'a pas été installée : {error}", upd_now_t: "Passer à la {version} ?", upd_now_text: "Le payload télécharge la nouvelle version depuis GitHub et redémarre. Les téléchargements reprennent après.", upd_now_busy: "Un téléchargement en cours s'arrête un instant.",
     lang_name: "Français",
   },
   de: {
@@ -1090,6 +1102,7 @@ const I18N = {
     report_btn: "Bericht senden", report_t: "Einen Bericht an den Entwickler senden", report_text: "Hilf, das Problem zu beheben, indem du das Protokoll an den Entwickler schickst. Nichts verlässt die PS5, bevor du auf Senden drückst.", report_msg: "Was ist passiert? (optional)", report_send: "Senden", report_sending: "Wird gesendet…", report_sent_t: "Bericht gesendet", report_sent: "Code deines Berichts:", report_code_hint: "Schreib diesen Code in deine Nachricht auf GitHub oder Reddit. Daran findet der Entwickler deinen Bericht.", report_copy: "Code kopieren", report_copied: "Kopiert", report_later: "Gerade zu viele Berichte. Versuch es später noch einmal.", report_tomorrow: "Das Tageslimit für Berichte ist erreicht. Versuch es morgen noch einmal.", report_fail: "Senden nicht möglich. Hat die PS5 kein Internet, öffne diese Seite auf dem Handy im selben Netzwerk und sende ihn von dort. Oder kopiere die Diagnose und eröffne ein Issue auf GitHub.", report_copy_diag: "Diagnose kopieren", report_close: "Schließen", report_privacy: "Der Bericht wird nach 90 Tagen gelöscht. Deine IP-Adresse wird nicht gespeichert.",
     no_size: "Größe unbekannt",
     tab_saved: "Gespeichert", save_later: "Für später speichern", save_later_t: "Für später speichern", save_later_text: "Der Link kommt in den Tab Gespeichert. Schreib eine Beschreibung dazu, damit du weißt, was es ist.", saved_new: "Link speichern", saved_note: "Beschreibung", saved_add: "Speichern", saved_list: "Gespeicherte Links", saved_hint: "Herunterladen nutzt den Ordner und die Verbindungen aus dem Tab Downloads.", saved_empty: "Keine gespeicherten Links. Speichere einen hier oder mit Für später speichern im Tab Downloads.", saved_ok: "Gespeichert. Er ist im Tab Gespeichert.", saved_bad: "Nur ein http-, https- oder Magnet-Link kann gespeichert werden.", saved_sent: "An Downloads geschickt, in {folder}.", saved_badge: "Heruntergeladen", saved_added: "gespeichert am {date}", saved_when: "heruntergeladen am {date}", saved_edit: "Bearbeiten", saved_edit_t: "Gespeicherten Link bearbeiten", saved_del: "Löschen", saved_del_t: "Diesen Link löschen?", saved_del_text: "Er verschwindet aus der Liste. Das kann nicht rückgängig gemacht werden.",
+    upd_t: "Updates", upd_current: "Dies ist Version {version}.", upd_latest: "Die neueste auf GitHub ist {version}.", upd_unknown: "GitHub wurde noch nicht gefragt.", upd_test: "Dies ist ein Test-Build: Er wird nie von selbst ersetzt.", upd_auto: "Automatisch aktualisieren", upd_auto_hint: "Nur wenn nichts heruntergeladen, entpackt oder installiert wird. Pausierte Downloads gehen danach weiter.", upd_check: "Jetzt prüfen", upd_now: "Jetzt aktualisieren", upd_available: "Version {version} ist verfügbar.", upd_downloading: "Version {version} wird heruntergeladen… {pct}", upd_launching: "Version {version} wird gestartet. Die Seite ist in ein paar Sekunden zurück.", upd_manual: "Version {version} ist heruntergeladen, aber dein Loader kann sie nicht starten. Sende /data/ps5dm/update/PS5-Download-Manager.elf mit deinem Loader.", upd_error: "Version {version} wurde nicht installiert: {error}", upd_now_t: "Auf {version} aktualisieren?", upd_now_text: "Der Payload lädt die neue Version von GitHub und startet neu. Downloads gehen danach weiter.", upd_now_busy: "Ein laufender Download hält kurz an.",
     lang_name: "Deutsch",
   },
   ru: {
@@ -1178,6 +1191,7 @@ const I18N = {
     report_btn: "Отправить отчёт", report_t: "Отправить отчёт разработчику", report_text: "Помогите исправить проблему: отправьте журнал разработчику. Ничего не покинет PS5, пока вы не нажмёте «Отправить».", report_msg: "Что случилось? (необязательно)", report_send: "Отправить", report_sending: "Отправка…", report_sent_t: "Отчёт отправлен", report_sent: "Код вашего отчёта:", report_code_hint: "Укажите этот код в сообщении на GitHub или Reddit. По нему разработчик найдёт ваш отчёт.", report_copy: "Копировать код", report_copied: "Скопировано", report_later: "Слишком много отправок. Попробуйте позже.", report_tomorrow: "Дневной лимит отчётов исчерпан. Попробуйте завтра.", report_fail: "Не удалось отправить. Если у PS5 нет интернета, откройте эту страницу на телефоне в той же сети и отправьте оттуда. Или скопируйте диагностику и создайте issue на GitHub.", report_copy_diag: "Копировать диагностику", report_close: "Закрыть", report_privacy: "Отчёт удаляется через 90 дней. Ваш IP-адрес не сохраняется.",
     no_size: "Размер неизвестен",
     tab_saved: "Сохранённые", save_later: "Сохранить на потом", save_later_t: "Сохранить на потом", save_later_text: "Ссылка попадёт во вкладку «Сохранённые». Добавьте описание, чтобы не забыть, что это.", saved_new: "Сохранить ссылку", saved_note: "Описание", saved_add: "Сохранить", saved_list: "Сохранённые ссылки", saved_hint: "Загрузка берёт папку и число соединений из вкладки «Загрузки».", saved_empty: "Сохранённых ссылок нет. Сохраните здесь или кнопкой «Сохранить на потом» во вкладке «Загрузки».", saved_ok: "Сохранено. Ссылка во вкладке «Сохранённые».", saved_bad: "Сохранить можно только одну ссылку http, https или magnet.", saved_sent: "Отправлено в «Загрузки», в папку {folder}.", saved_badge: "Загружено", saved_added: "сохранено {date}", saved_when: "загружено {date}", saved_edit: "Изменить", saved_edit_t: "Изменить сохранённую ссылку", saved_del: "Удалить", saved_del_t: "Удалить эту ссылку?", saved_del_text: "Она исчезнет из списка. Это нельзя отменить.",
+    upd_t: "Обновления", upd_current: "Это версия {version}.", upd_latest: "Новейшая на GitHub — {version}.", upd_unknown: "GitHub ещё не проверялся.", upd_test: "Это тестовая сборка: она никогда не заменяется сама.", upd_auto: "Обновлять автоматически", upd_auto_hint: "Только когда ничего не загружается, не распаковывается и не устанавливается. Приостановленные загрузки продолжатся после обновления.", upd_check: "Проверить сейчас", upd_now: "Обновить сейчас", upd_available: "Доступна версия {version}.", upd_downloading: "Загрузка версии {version}… {pct}", upd_launching: "Запуск версии {version}. Страница вернётся через несколько секунд.", upd_manual: "Версия {version} загружена, но ваш загрузчик не может её запустить. Отправьте /data/ps5dm/update/PS5-Download-Manager.elf через ваш загрузчик.", upd_error: "Версия {version} не установлена: {error}", upd_now_t: "Обновить до {version}?", upd_now_text: "Payload загрузит новую версию с GitHub и перезапустится. Загрузки продолжатся после.", upd_now_busy: "Текущая загрузка ненадолго остановится.",
     lang_name: "Русский",
   },
   ja: {
@@ -1266,6 +1280,7 @@ const I18N = {
     report_btn: "レポートを送信", report_t: "開発者にレポートを送信", report_text: "ログを開発者に送って、問題の修正に協力してください。「送信」を押すまで PS5 から何も送られません。", report_msg: "何が起きましたか？（任意）", report_send: "送信", report_sending: "送信中…", report_sent_t: "レポートを送信しました", report_sent: "レポートのコード：", report_code_hint: "このコードを GitHub や Reddit のメッセージに書いてください。開発者はこのコードでレポートを探します。", report_copy: "コードをコピー", report_copied: "コピーしました", report_later: "現在送信が多すぎます。しばらくしてから試してください。", report_tomorrow: "今日のレポート数の上限に達しました。明日もう一度試してください。", report_fail: "送信できませんでした。PS5 がインターネットにつながっていない場合は、同じネットワークのスマホでこのページを開いて送信してください。または診断情報をコピーして GitHub で issue を作成してください。", report_copy_diag: "診断情報をコピー", report_close: "閉じる", report_privacy: "レポートは 90 日後に削除されます。IP アドレスは保存されません。",
     no_size: "サイズ不明",
     tab_saved: "保存済み", save_later: "あとで保存", save_later_t: "あとでダウンロード", save_later_text: "リンクは「保存済み」タブに入ります。何のリンクかわかるように説明を書いてください。", saved_new: "リンクを保存", saved_note: "説明", saved_add: "保存", saved_list: "保存したリンク", saved_hint: "ダウンロードには「ダウンロード」タブで選んだフォルダと接続数を使います。", saved_empty: "保存したリンクはありません。ここで保存するか、「ダウンロード」タブの「あとで保存」を使ってください。", saved_ok: "保存しました。「保存済み」タブにあります。", saved_bad: "保存できるのは http、https、magnet のリンク 1 つだけです。", saved_sent: "ダウンロードに送りました（{folder}）。", saved_badge: "ダウンロード済み", saved_added: "{date} に保存", saved_when: "{date} にダウンロード", saved_edit: "編集", saved_edit_t: "保存したリンクを編集", saved_del: "削除", saved_del_t: "このリンクを削除しますか？", saved_del_text: "リストから消えます。元に戻せません。",
+    upd_t: "アップデート", upd_current: "現在のバージョンは {version} です。", upd_latest: "GitHub の最新版は {version} です。", upd_unknown: "まだ GitHub を確認していません。", upd_test: "これはテストビルドです。自動では置き換えられません。", upd_auto: "自動でアップデート", upd_auto_hint: "ダウンロード、展開、インストールが何も動いていないときだけ行います。一時停止中のダウンロードはアップデート後に再開します。", upd_check: "今すぐ確認", upd_now: "今すぐアップデート", upd_available: "バージョン {version} が利用できます。", upd_downloading: "バージョン {version} をダウンロード中… {pct}", upd_launching: "バージョン {version} を起動しています。数秒でページが戻ります。", upd_manual: "バージョン {version} をダウンロードしましたが、ローダーが起動できません。ローダーで /data/ps5dm/update/PS5-Download-Manager.elf を送信してください。", upd_error: "バージョン {version} をインストールできませんでした: {error}", upd_now_t: "{version} にアップデートしますか？", upd_now_text: "GitHub から新しいバージョンをダウンロードして再起動します。ダウンロードはその後に再開します。", upd_now_busy: "実行中のダウンロードは少しの間止まります。",
     lang_name: "日本語",
   },
 };
@@ -1536,6 +1551,51 @@ function showSupport() {
 $("support").onclick = showSupport;
 $("support-foot").onclick = showSupport;
 
+/* ---------- self-update (SPECS "Updates") ---------- */
+let updDismissed = "";
+function updText(u) {
+  if (u.state === "downloading") return t("upd_downloading", { version: u.latest, pct: u.total > 0 ? Math.floor(u.loaded * 100 / u.total) + "%" : fmtBytes(u.loaded) });
+  if (u.state === "launching") return t("upd_launching", { version: u.latest });
+  if (u.state === "manual") return t("upd_manual", { version: u.latest });
+  if (u.state === "error") return t("upd_error", { version: u.latest, error: u.error });
+  return t("upd_available", { version: u.latest });
+}
+function renderUpdate() {
+  const u = state && state.update; if (!u) return;
+  const shown = u.available && (u.state !== "idle" || updDismissed !== u.latest);
+  $("ver").classList.toggle("new", !!u.available);
+  $("upd-bar").hidden = !shown;
+  if (!shown) return;
+  $("upd-bar").classList.toggle("bad", u.state === "error" || u.state === "manual");
+  $("upd-text").textContent = updText(u);
+  $("upd-go").hidden = u.state === "downloading" || u.state === "launching";
+  $("upd-go").textContent = t(u.state === "error" ? "retry" : "upd_now");
+}
+async function updateNow() {
+  const busy = state && state.downloads && state.downloads.some(function (d) { return d.state === "running" || d.state === "queued"; });
+  const ok = await modal({ title: t("upd_now_t", { version: state.update.latest }), text: t("upd_now_text") + (busy ? " " + t("upd_now_busy") : ""), yes: t("upd_now"), no: t("cancel") });
+  if (ok) act(function () { return api("POST", "/api/update"); });
+}
+$("upd-go").onclick = updateNow;
+$("ver").onclick = function () {
+  const u = state && state.update; if (!u) return;
+  const box = el("div", "upd-box");
+  box.appendChild(el("p", "", t("upd_current", { version: u.current })));
+  box.appendChild(el("p", "", u.latest ? t("upd_latest", { version: u.latest }) : t("upd_unknown")));
+  if (u.test) box.appendChild(el("p", "hint", t("upd_test")));
+  const row = el("label", "check"), cb = el("input");
+  cb.type = "checkbox"; cb.checked = u.auto;
+  cb.onchange = function () { act(function () { return api("POST", "/api/settings", { auto_update: cb.checked }); }); };
+  row.appendChild(cb); row.appendChild(el("span", "", t("upd_auto")));
+  box.appendChild(row);
+  box.appendChild(el("p", "hint", t("upd_auto_hint")));
+  const a = el("div", "actions");
+  a.appendChild(actionBtn(t("upd_check"), function () { act(function () { return api("POST", "/api/update/check"); }); }));
+  if (u.available) a.appendChild(actionBtn(t("upd_now"), function () { if (modalDone) modalDone(false); updateNow(); }, "primary"));
+  box.appendChild(a);
+  modal({ title: t("upd_t"), node: box, yes: t("report_close"), no: null }).then(function () { if (u.available) updDismissed = u.latest; renderUpdate(); });
+};
+
 /* ---------- saved links (SPECS "Saved links") ---------- */
 let savedData = [], savedShown = "";
 const SAVABLE = /^(https?:\/\/|magnet:)\S+$/i;
@@ -1795,7 +1855,7 @@ async function poll() {
     if (!langFromUser && I18N[state.lang] && state.lang !== lang) { lang = state.lang; applyLang(); }
     $("ver").textContent = "v" + state.version;
     renderPhone();
-    renderDownloads(); renderJob(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb();
+    renderDownloads(); renderJob(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderUpdate();
     if (tab === "dl") { loadHistory(); loadExtractions(); }
     if (tab === "pkg") loadPkg();
   } catch (e) { /* offline: the next poll tries again */ }
