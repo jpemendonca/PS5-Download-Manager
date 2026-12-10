@@ -5,6 +5,7 @@
 #include "extract.h"
 #include "fs.h"
 #include "history.h"
+#include "saved.h"
 #include "http.h"
 #include "json.h"
 #include "log.h"
@@ -168,6 +169,50 @@ static void send_log(int fd, const char *query)
     char extra[64];
     snprintf(extra, sizeof(extra), "X-Log-Offset: %ld\r\n", from + (long)got);
     respond(fd, 200, "text/plain; charset=utf-8", extra, buf, got);
+}
+
+/* GET, POST and DELETE /api/saved[/<id>[/done]]: links kept to download later */
+static void api_saved(int fd, const char *method, const char *rest, const char *body)
+{
+    static char url[HTTP_URL_MAX], note[SAVED_NOTE_MAX + 1];
+    char err[128] = "";
+    const char *tail = strchr(rest, '/');
+    int id = atoi(rest);
+    int is_get = !strcmp(method, "GET"), is_post = !strcmp(method, "POST"), is_delete = !strcmp(method, "DELETE");
+    int done = is_post && tail && !strcmp(tail, "/done");
+    if (is_get && !rest[0]) {
+        jb_t b;
+        jb_init(&b);
+        saved_json(&b);
+        respond_json(fd, 200, &b);
+        jb_free(&b);
+    } else if (is_delete && rest[0] && !tail) {
+        respond_result(fd, saved_remove(id), "no such link");
+    } else if (done) {
+        respond_result(fd, saved_mark_downloaded(id), "no such link");
+    } else if (is_post && !tail) {
+        if (!json_str(body, "url", url, sizeof(url))) {
+            respond_result(fd, 0, "url is required");
+            return;
+        }
+        if (!json_str(body, "note", note, sizeof(note))) note[0] = 0;
+        if (rest[0]) {
+            respond_result(fd, saved_edit(id, url, note, err, sizeof(err)), err);
+            return;
+        }
+        int added = saved_add(url, note, err, sizeof(err));
+        if (!added) {
+            respond_result(fd, 0, err);
+            return;
+        }
+        jb_t b;
+        jb_init(&b);
+        jb_printf(&b, "{\"ok\":true,\"id\":%d}", added);
+        respond_json(fd, 200, &b);
+        jb_free(&b);
+    } else {
+        respond(fd, 400, "text/plain", NULL, "bad request", 11);
+    }
 }
 
 /* The strings of a JSON array of strings, copied into one block; returns how many */
@@ -493,6 +538,8 @@ static void handle(int fd)
         jb_free(&b);
     } else if (!strncmp(target, "/api/history/", 13) && !strcmp(method, "DELETE")) {
         respond_result(fd, history_remove(atoi(target + 13)), "no such record");
+    } else if (!strncmp(target, "/api/saved", 10) && (target[10] == 0 || target[10] == '/')) {
+        api_saved(fd, method, target[10] ? target + 11 : "", body);
     } else if (!strcmp(target, "/api/extractions")) {
         jb_t b;
         jb_init(&b);

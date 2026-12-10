@@ -7,6 +7,7 @@
 #include "launcher.h"
 #include "log.h"
 #include "pkg.h"
+#include "saved.h"
 #include "settings.h"
 #include "torbox.h"
 #include "ui_text.h"
@@ -231,6 +232,7 @@ int main(void)
     fs_set_changed(path_changed);
     settings_init(STATE_DIR);
     history_init(STATE_DIR);
+    saved_init(STATE_DIR);
     exhist_init(STATE_DIR);
     dl_set_page_opener(open_page);
     if (!dl_init(STATE_DIR)) log_line("main: the download queue did not start");
