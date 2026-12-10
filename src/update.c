@@ -7,6 +7,7 @@
 
 #include <arpa/inet.h>
 #include <ctype.h>
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -14,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -28,6 +30,10 @@
 #define ELF_MAX       (64 * 1024 * 1024)
 #define FIRST_CHECK_S 10
 #define CHECK_EVERY_S (6 * 3600)
+#define MARK_PREFIX   "ps5dm-version:"
+
+/* In the binary so that a later update can tell this copy's version from its file */
+static const char MARK[] = MARK_PREFIX PSDM_VERSION;
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_t g_thread;
@@ -128,6 +134,147 @@ int upd_file_ok(const char *path, const char *sha, char *err, size_t errn)
         return 0;
     }
     return 1;
+}
+
+/* ---------------------------------------------------------------- the user's own copies */
+
+static const unsigned char *find(const unsigned char *h, size_t hn, const char *needle)
+{
+    size_t nn = strlen(needle);
+    for (size_t i = 0; nn && i + nn <= hn; i++)
+        if (h[i] == (unsigned char)needle[0] && !memcmp(h + i, needle, nn)) return h + i;
+    return NULL;
+}
+
+/* 1 when path is a copy of PS5 Download Manager older than version. Every build answers "ps5dm-ok"
+ * to /ping and carries its name; builds after 1.3.0 also carry MARK with their version. */
+static int older_copy(const char *path, const char *version)
+{
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < ELF_MIN || st.st_size > ELF_MAX) return 0;
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    unsigned char *buf = malloc((size_t)st.st_size);
+    size_t n = buf ? fread(buf, 1, (size_t)st.st_size, f) : 0;
+    fclose(f);
+    int older = 0;
+    if (n >= 4 && !memcmp(buf, "\x7f" "ELF", 4) && find(buf, n, "ps5dm-ok") && find(buf, n, PSDM_NAME)) {
+        /* The prefix is also in the binary on its own, for this search: the mark is the one with a version */
+        size_t pn = strlen(MARK_PREFIX);
+        const unsigned char *m = find(buf, n, MARK_PREFIX);
+        while (m && !(m + pn < buf + n && isdigit(m[pn]))) m = find(m + 1, (size_t)(buf + n - m - 1), MARK_PREFIX);
+        if (!m) {
+            older = 1;
+        } else {
+            char v[32];
+            size_t i = 0;
+            m += pn;
+            while (i < sizeof(v) - 1 && m + i < buf + n && (isalnum(m[i]) || m[i] == '.' || m[i] == '-')) {
+                v[i] = (char)m[i];
+                i++;
+            }
+            v[i] = 0;
+            older = upd_version_cmp(v, version) < 0;
+        }
+    }
+    free(buf);
+    return older;
+}
+
+static int copy_file(const char *from, const char *to)
+{
+    static char buf[16384];
+    FILE *in = fopen(from, "rb"), *out = in ? fopen(to, "wb") : NULL;
+    size_t n;
+    int ok = out != NULL;
+    while (ok && (n = fread(buf, 1, sizeof(buf), in)) > 0) ok = fwrite(buf, 1, n, out) == n;
+    if (in) fclose(in);
+    if (out && fclose(out) != 0) ok = 0;
+    return ok;
+}
+
+/* Written beside it and renamed over it, so a cut leaves the old copy whole */
+static int replace_with(const char *path, const char *src)
+{
+    char tmp[600];
+    snprintf(tmp, sizeof(tmp), "%s.ps5dm-new", path);
+    if (copy_file(src, tmp) && rename(tmp, path) == 0) return 1;
+    unlink(tmp);
+    return copy_file(src, path);
+}
+
+/* Payload Manager asks payloads to leave its own folders and the autoloader's alone (PAYLOAD_API.md) */
+static int left_alone(const char *path)
+{
+    return !strncmp(path, "/data/pldmgr", 12) || strstr(path, "ps5_autoloader") != NULL;
+}
+
+static int has_elf_name(const char *name)
+{
+    size_t n = strlen(name);
+    return n > 4 && !strcasecmp(name + n - 4, ".elf");
+}
+
+static int replace_in(const char *dir, int depth, const char *src, const char *version)
+{
+    if (left_alone(dir)) return 0;
+    DIR *d = opendir(dir);
+    if (!d) return 0;
+    int done = 0;
+    struct dirent *e;
+    char path[600];
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(path, sizeof(path), "%s/%s", dir, e->d_name);
+        struct stat st;
+        if (stat(path, &st) != 0) continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (depth > 0) done += replace_in(path, depth - 1, src, version);
+        } else if (has_elf_name(e->d_name) && !left_alone(path) && older_copy(path, version)) {
+            if (replace_with(path, src)) {
+                log_line("update: %s now holds %s", path, version);
+                done++;
+            } else {
+                log_line("update: %s could not be replaced (%s)", path, strerror(errno));
+            }
+        }
+    }
+    closedir(d);
+    return done;
+}
+
+int upd_replace_copies(const char *const *dirs, const int *depths, int n, const char *new_elf, const char *version)
+{
+    int done = 0;
+    for (int i = 0; i < n; i++) done += replace_in(dirs[i], depths[i], new_elf, version);
+    return done;
+}
+
+/* Where people keep this payload to start it again: the root of a USB drive, Payload Manager's
+ * USB library, and ProsperoMgr's payloads folder or the one chosen in its settings */
+static int replace_known_copies(const char *new_elf, const char *version)
+{
+    static char paths[18][300];
+    const char *dirs[18];
+    int depths[18], n = 0;
+    for (int i = 0; i < 8; i++) {
+        snprintf(paths[n], sizeof(paths[n]), "/mnt/usb%d", i);
+        depths[n++] = 0;
+        snprintf(paths[n], sizeof(paths[n]), "/mnt/usb%d/pldmgr", i);
+        depths[n++] = 2;
+    }
+    snprintf(paths[n], sizeof(paths[n]), "/data/ProsperoMgr/payloads");
+    depths[n++] = 2;
+    FILE *f = fopen("/data/ProsperoMgr/payloads_dir.txt", "rb");
+    if (f) {
+        size_t k = fread(paths[n], 1, sizeof(paths[n]) - 1, f);
+        fclose(f);
+        paths[n][k] = 0;
+        paths[n][strcspn(paths[n], "\r\n")] = 0;
+        if (paths[n][0] == '/' && strcmp(paths[n], paths[n - 1]) != 0) depths[n++] = 2;
+    }
+    for (int i = 0; i < n; i++) dirs[i] = paths[i];
+    return upd_replace_copies(dirs, depths, n, new_elf, version);
 }
 
 /* ---------------------------------------------------------------- state */
@@ -279,8 +426,12 @@ static void install(void)
         return;
     }
 
-    log_line("update: %s checked (SHA-256 matches), starting it", version);
+    log_line("update: %s checked (SHA-256 matches)", version);
     set_state("launching", NULL);
+    /* Before the launch: the new copy stops this one a moment after it starts. A copy the user starts
+     * from their loader later would otherwise be the old version again (maintainer, 10 Dec). */
+    int copies = replace_known_copies(elf, version);
+    log_line("update: %d older copy(ies) replaced, starting %s", copies, version);
     notify_ps5(ui_text(UI_UPDATING), version);
     if (!launch(elf, err, sizeof(err))) {
         log_line("update: %s; it waits in %s", err, elf);
@@ -312,7 +463,7 @@ void upd_init(const char *state_dir, int (*busy)(void))
     g_busy = busy;
     snprintf(g_dir, sizeof(g_dir), "%s/update", state_dir);
     mkdir(g_dir, 0777);
-    log_line("update: this is %s", PSDM_VERSION);
+    log_line("update: this is %s", MARK + strlen(MARK_PREFIX));
 #ifdef __PROSPERO__
     g_started = thread_start(&g_thread, loop, NULL, "update");
 #else

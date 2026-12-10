@@ -91,6 +91,93 @@ static void test_upd_file_ok_checks_magic_size_and_sum(void)
     check(!not_elf && strstr(err, "not an ELF"), "a file that is not an ELF is refused");
 }
 
+/* An ELF of 120 KB holding the given strings */
+static void make_elf(const char *path, const char *a, const char *b)
+{
+    static char buf[120 * 1024];
+    memset(buf, 'x', sizeof(buf));
+    memcpy(buf, "\x7f" "ELF", 4);
+    if (a) memcpy(buf + 1000, a, strlen(a));
+    if (b) memcpy(buf + 5000, b, strlen(b));
+    FILE *f = fopen(path, "wb");
+    if (!f) return;
+    fwrite(buf, 1, sizeof(buf), f);
+    fclose(f);
+}
+
+static int starts_with(const char *path, const char *text)
+{
+    char buf[64] = "";
+    FILE *f = fopen(path, "rb");
+    if (!f) return 0;
+    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    fclose(f);
+    buf[n] = 0;
+    return strncmp(buf, text, strlen(text)) == 0;
+}
+
+static void test_upd_replace_copies_only_older_copies_of_this_payload(void)
+{
+    /* arrange */
+    char usb[300], lib[300], deep[300], nested[300], auto_dir[300], cmd[1200], p[400], src[300];
+    snprintf(usb, sizeof(usb), "%s/usb0", g_root);
+    snprintf(lib, sizeof(lib), "%s/usb0/pldmgr", g_root);
+    snprintf(nested, sizeof(nested), "%s/local/slot1", lib);
+    snprintf(deep, sizeof(deep), "%s/a/b/c", lib);
+    snprintf(auto_dir, sizeof(auto_dir), "%s/ps5_autoloader", lib);
+    snprintf(cmd, sizeof(cmd), "mkdir -p '%s' '%s' '%s' '%s/sub'", nested, deep, auto_dir, usb);
+    if (system(cmd) != 0) return;
+    snprintf(src, sizeof(src), "%s/new.elf", g_root);
+    FILE *f = fopen(src, "wb");
+    if (f) {
+        fputs("NEWCOPY", f);
+        fclose(f);
+    }
+    const char *old_sig = "ps5dm-ok", *name = "PS5 Download Manager";
+    snprintf(p, sizeof(p), "%s/PS5-Download-Manager.elf", usb);
+    make_elf(p, old_sig, name);
+    snprintf(p, sizeof(p), "%s/other.elf", usb);
+    make_elf(p, name, NULL);
+    snprintf(p, sizeof(p), "%s/newer.elf", usb);
+    make_elf(p, "ps5dm-ok ps5dm-version:", "PS5 Download Manager ps5dm-version:9.0.0");
+    snprintf(p, sizeof(p), "%s/same.elf", usb);
+    make_elf(p, old_sig, "PS5 Download Manager ps5dm-version:1.4.0-test");
+    snprintf(p, sizeof(p), "%s/marked.elf", usb);
+    make_elf(p, old_sig, "PS5 Download Manager ps5dm-version:1.3.5");
+    snprintf(p, sizeof(p), "%s/sub/below.elf", usb);
+    make_elf(p, old_sig, name);
+    snprintf(p, sizeof(p), "%s/dm.ELF", nested);
+    make_elf(p, old_sig, name);
+    snprintf(p, sizeof(p), "%s/too_deep.elf", deep);
+    make_elf(p, old_sig, name);
+    snprintf(p, sizeof(p), "%s/auto.elf", auto_dir);
+    make_elf(p, old_sig, name);
+    const char *dirs[] = { usb, lib };
+    const int depths[] = { 0, 2 };
+    /* act */
+    int n = upd_replace_copies(dirs, depths, 2, src, "1.4.0");
+    /* assert */
+    check(n == 3, "three older copies replaced");
+    snprintf(p, sizeof(p), "%s/PS5-Download-Manager.elf", usb);
+    check(starts_with(p, "NEWCOPY"), "a copy from before the version mark is replaced");
+    snprintf(p, sizeof(p), "%s/marked.elf", usb);
+    check(starts_with(p, "NEWCOPY"), "a marked older copy is replaced");
+    snprintf(p, sizeof(p), "%s/dm.ELF", nested);
+    check(starts_with(p, "NEWCOPY"), "a copy two folders down is replaced");
+    snprintf(p, sizeof(p), "%s/other.elf", usb);
+    check(starts_with(p, "\x7f" "ELF"), "another payload is left alone");
+    snprintf(p, sizeof(p), "%s/newer.elf", usb);
+    check(starts_with(p, "\x7f" "ELF"), "a newer copy is left alone");
+    snprintf(p, sizeof(p), "%s/same.elf", usb);
+    check(starts_with(p, "\x7f" "ELF"), "the same version is left alone");
+    snprintf(p, sizeof(p), "%s/sub/below.elf", usb);
+    check(starts_with(p, "\x7f" "ELF"), "folders below a depth-0 place are not searched");
+    snprintf(p, sizeof(p), "%s/too_deep.elf", deep);
+    check(starts_with(p, "\x7f" "ELF"), "three folders down is too deep");
+    snprintf(p, sizeof(p), "%s/auto.elf", auto_dir);
+    check(starts_with(p, "\x7f" "ELF"), "the autoloader's folder is left alone");
+}
+
 int main(void)
 {
     char tmpl[] = "/tmp/ps5dm_update_XXXXXX", logp[300], cmd[300];
@@ -102,6 +189,7 @@ int main(void)
     test_upd_parse_release_finds_the_payload_asset();
     test_upd_parse_release_without_digest_is_refused();
     test_upd_file_ok_checks_magic_size_and_sum();
+    test_upd_replace_copies_only_older_copies_of_this_payload();
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
     if (system(cmd) != 0) printf("cleanup failed\n");
     printf("test_update: %d checks, %d failures\n", g_checks, g_failures);
