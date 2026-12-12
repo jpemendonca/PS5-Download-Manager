@@ -221,6 +221,10 @@ int main(void)
     log_line("==================================================");
     log_line("%s %s (build %d), %04d-%02d-%02d %02d:%02d", PSDM_NAME, PSDM_VERSION, PSDM_BUILD, tm.tm_year + 1900,
              tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
+    if (upd_handoff(STATE_DIR)) {
+        log_close();
+        return 0;
+    }
 
     char ip[INET_ADDRSTRLEN];
     int have_ip = local_ipv4(ip, sizeof(ip));

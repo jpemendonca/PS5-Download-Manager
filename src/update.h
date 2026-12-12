@@ -27,13 +27,12 @@ int upd_version_cmp(const char *a, const char *b);
  * Returns 1, or 0 with err set. */
 int upd_parse_release(const char *json, char *tag, size_t tn, char *url, size_t un, char *sha, size_t sn, char *err, size_t errn);
 
-/* Puts new_elf (that version) in place of every older copy of PS5 Download Manager in dirs[i] and
- * depths[i] levels of folders under it. Returns how many it replaced. */
-int upd_replace_copies(const char *const *dirs, const int *depths, int n, const char *new_elf, const char *version);
+/* On the PS5, if a newer release is waiting in state_dir/update/, sends it to the loader on port
+ * 9021 and returns 1 so this older copy can exit. */
+int upd_handoff(const char *state_dir);
 
-/* The same for the payloads imported into Payload Manager (local_dir/<slot>/<file>). It is asked to store
- * the file itself, through the upload of its page on port: its folder is only read. */
-int upd_replace_in_payload_manager(const char *local_dir, int port, const char *new_elf, const char *version);
+/* Same as upd_handoff, with an explicit update folder and loader port. */
+int upd_handoff_to(const char *update_dir, int port);
 
 /* 1 when the file at path is an ELF of a plausible size whose SHA-256 is sha (hex); 0 with err set. */
 int upd_file_ok(const char *path, const char *sha, char *err, size_t errn);
