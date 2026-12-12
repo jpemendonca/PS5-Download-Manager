@@ -5,6 +5,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <pthread.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 static int g_checks, g_failures;
 static char g_root[256];
@@ -178,6 +183,91 @@ static void test_upd_replace_copies_only_older_copies_of_this_payload(void)
     check(starts_with(p, "\x7f" "ELF"), "the autoloader's folder is left alone");
 }
 
+/* Payload Manager's upload: takes one file, stores it in g_slot_file and answers g_answer */
+static char g_slot_file[400], g_request[2048];
+static const char *g_answer;
+static int g_listen, g_uploads;
+
+static void *fake_payload_manager(void *arg)
+{
+    (void)arg;
+    static char buf[300 * 1024];
+    int fd;
+    while ((fd = accept(g_listen, NULL, NULL)) >= 0) {
+        size_t got = 0, want = sizeof(buf) - 1;
+        char *body = NULL;
+        while (got < want) {
+            ssize_t r = recv(fd, buf + got, want - got, 0);
+            if (r <= 0) break;
+            got += (size_t)r;
+            buf[got] = 0;
+            if (!body && (body = strstr(buf, "\r\n\r\n")) != NULL) {
+                body += 4;
+                want = (size_t)(body - buf) + (size_t)atol(strstr(buf, "Content-Length: ") + 16);
+                snprintf(g_request, sizeof(g_request), "%.*s", (int)(body - buf), buf);
+            }
+        }
+        g_uploads++;
+        FILE *f = body && !strncmp(g_answer, "HTTP/1.1 200", 12) ? fopen(g_slot_file, "wb") : NULL;
+        if (f) {
+            fwrite(body, 1, got - (size_t)(body - buf), f);
+            fclose(f);
+        }
+        if (send(fd, g_answer, strlen(g_answer), 0) < 0) printf("the fake Payload Manager could not answer\n");
+        close(fd);
+    }
+    return NULL;
+}
+
+static void test_upd_replace_in_payload_manager_uploads_over_the_older_copy(void)
+{
+    /* arrange */
+    char local[300], cmd[1200], src[300], p[400], second[400];
+    snprintf(local, sizeof(local), "%s/local", g_root);
+    snprintf(cmd, sizeof(cmd), "mkdir -p '%s/dm' '%s/dm-2' '%s/other'", local, local, local);
+    if (system(cmd) != 0) return;
+    snprintf(src, sizeof(src), "%s/new2.elf", g_root);
+    make_elf(src, "ps5dm-ok", "PS5 Download Manager ps5dm-version:1.4.0");
+    snprintf(g_slot_file, sizeof(g_slot_file), "%s/dm/PS5 DM.elf", local);
+    make_elf(g_slot_file, "ps5dm-ok", "PS5 Download Manager");
+    snprintf(second, sizeof(second), "%s/dm-2/PS5 DM.elf", local);
+    make_elf(second, "ps5dm-ok", "PS5 Download Manager");
+    snprintf(p, sizeof(p), "%s/other/other.elf", local);
+    make_elf(p, "PS5 Download Manager", NULL);
+    struct sockaddr_in a;
+    socklen_t al = sizeof(a);
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    g_listen = socket(AF_INET, SOCK_STREAM, 0);
+    pthread_t th;
+    if (bind(g_listen, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(g_listen, 4) != 0 ||
+        getsockname(g_listen, (struct sockaddr *)&a, &al) != 0) {
+        check(0, "the fake Payload Manager listens");
+        return;
+    }
+    int port = ntohs(a.sin_port);
+    g_answer = "HTTP/1.1 403 Forbidden\r\n\r\n";
+    pthread_create(&th, NULL, fake_payload_manager, NULL);
+    /* act */
+    int refused = upd_replace_in_payload_manager(local, port, src, "1.4.0");
+    g_answer = "HTTP/1.1 200 OK\r\n\r\nOK";
+    int done = upd_replace_in_payload_manager(local, port, src, "1.4.0");
+    int again = upd_replace_in_payload_manager(local, port, src, "1.4.0");
+    shutdown(g_listen, SHUT_RDWR);
+    close(g_listen);
+    pthread_join(th, NULL);
+    /* assert */
+    check(refused == 0, "a refused upload is not counted");
+    check(done == 1, "the older copy is replaced");
+    check(again == 0 && g_uploads == 2, "nothing is sent once the copy is up to date");
+    check(strstr(g_request, "POST /manage:upload?filename=PS5%20DM.elf&mode=replace HTTP/1.1") != NULL, "the same file name, encoded");
+    check(strstr(g_request, "X-PLDMGR-Request: 1") != NULL, "the header Payload Manager asks for");
+    snprintf(cmd, sizeof(cmd), "cmp -s '%s' '%s'", src, g_slot_file);
+    check(system(cmd) == 0, "the whole file arrives");
+    check(upd_replace_in_payload_manager(local, 1, src, "1.5.0") == 0, "without Payload Manager nothing changes");
+}
+
 int main(void)
 {
     char tmpl[] = "/tmp/ps5dm_update_XXXXXX", logp[300], cmd[300];
@@ -190,6 +280,7 @@ int main(void)
     test_upd_parse_release_without_digest_is_refused();
     test_upd_file_ok_checks_magic_size_and_sum();
     test_upd_replace_copies_only_older_copies_of_this_payload();
+    test_upd_replace_in_payload_manager_uploads_over_the_older_copy();
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
     if (system(cmd) != 0) printf("cleanup failed\n");
     printf("test_update: %d checks, %d failures\n", g_checks, g_failures);

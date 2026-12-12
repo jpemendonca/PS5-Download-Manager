@@ -18,6 +18,7 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <unistd.h>
 
 #include <mbedtls/sha256.h>
@@ -25,6 +26,8 @@
 #define RELEASE_API   "https://api.github.com/repos/jpemendonca/PS5-Download-Manager/releases/latest"
 #define ASSET_NAME    "PS5-Download-Manager.elf"
 #define ELFLDR_PORT   9021
+#define PLDMGR_PORT   8084
+#define PLDMGR_LOCAL  "/data/pldmgr/payloads/local"
 #define ANSWER_MAX    (512 * 1024)
 #define ELF_MIN       (100 * 1024)
 #define ELF_MAX       (64 * 1024 * 1024)
@@ -146,39 +149,37 @@ static const unsigned char *find(const unsigned char *h, size_t hn, const char *
     return NULL;
 }
 
-/* 1 when path is a copy of PS5 Download Manager older than version. Every build answers "ps5dm-ok"
- * to /ping and carries its name; builds after 1.3.0 also carry MARK with their version. */
-static int older_copy(const char *path, const char *version)
+/* 1 when path is a copy of PS5 Download Manager, with its version in out: every build answers "ps5dm-ok"
+ * to /ping and carries its name. Builds after 1.3.0 also carry MARK; out is "" for the ones before it. */
+static int copy_version(const char *path, char *out, size_t outn)
 {
     struct stat st;
+    out[0] = 0;
     if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < ELF_MIN || st.st_size > ELF_MAX) return 0;
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
     unsigned char *buf = malloc((size_t)st.st_size);
     size_t n = buf ? fread(buf, 1, (size_t)st.st_size, f) : 0;
     fclose(f);
-    int older = 0;
-    if (n >= 4 && !memcmp(buf, "\x7f" "ELF", 4) && find(buf, n, "ps5dm-ok") && find(buf, n, PSDM_NAME)) {
+    int ours = n >= 4 && !memcmp(buf, "\x7f" "ELF", 4) && find(buf, n, "ps5dm-ok") && find(buf, n, PSDM_NAME);
+    if (ours) {
         /* The prefix is also in the binary on its own, for this search: the mark is the one with a version */
-        size_t pn = strlen(MARK_PREFIX);
+        size_t pn = strlen(MARK_PREFIX), i = 0;
         const unsigned char *m = find(buf, n, MARK_PREFIX);
         while (m && !(m + pn < buf + n && isdigit(m[pn]))) m = find(m + 1, (size_t)(buf + n - m - 1), MARK_PREFIX);
-        if (!m) {
-            older = 1;
-        } else {
-            char v[32];
-            size_t i = 0;
-            m += pn;
-            while (i < sizeof(v) - 1 && m + i < buf + n && (isalnum(m[i]) || m[i] == '.' || m[i] == '-')) {
-                v[i] = (char)m[i];
-                i++;
-            }
-            v[i] = 0;
-            older = upd_version_cmp(v, version) < 0;
-        }
+        for (m = m ? m + pn : NULL; m && i < outn - 1 && m + i < buf + n && (isalnum(m[i]) || m[i] == '.' || m[i] == '-'); i++)
+            out[i] = (char)m[i];
+        out[i] = 0;
     }
     free(buf);
-    return older;
+    return ours;
+}
+
+/* A copy without a mark is from 1.3.0 or before, so older than anything that looks for it */
+static int older_copy(const char *path, const char *version)
+{
+    char v[32];
+    return copy_version(path, v, sizeof(v)) && (!v[0] || upd_version_cmp(v, version) < 0);
 }
 
 static int copy_file(const char *from, const char *to)
@@ -250,8 +251,102 @@ int upd_replace_copies(const char *const *dirs, const int *depths, int n, const 
     return done;
 }
 
+static int send_all(int s, const char *p, size_t n)
+{
+    while (n > 0) {
+        ssize_t w = send(s, p, n, 0);
+        if (w <= 0) return 0;
+        p += w;
+        n -= (size_t)w;
+    }
+    return 1;
+}
+
+/* Hands src to Payload Manager under the name of a payload it already has, as its page does with an upload */
+static int pldmgr_upload(int port, const char *name, const char *src)
+{
+    static char buf[16384];
+    char enc[800], req[1100], answer[64] = "";
+    size_t k = 0, n;
+    for (const unsigned char *c = (const unsigned char *)name; *c && k + 4 < sizeof(enc); c++)
+        k += (size_t)snprintf(enc + k, sizeof(enc) - k, isalnum(*c) || strchr("-_.", *c) ? "%c" : "%%%02X", *c);
+    enc[k] = 0;
+    struct stat st;
+    FILE *f = stat(src, &st) == 0 ? fopen(src, "rb") : NULL;
+    if (!f) return 0;
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    struct timeval tv = { .tv_sec = 30 };
+    struct sockaddr_in a;
+    memset(&a, 0, sizeof(a));
+    a.sin_family = AF_INET;
+    a.sin_port = htons((uint16_t)port);
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    int ok = s >= 0 && setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) == 0 &&
+             setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) == 0 && connect(s, (struct sockaddr *)&a, sizeof(a)) == 0;
+    if (!ok) log_line("update: Payload Manager does not answer on port %d (%s)", port, strerror(errno));
+    int len = snprintf(req, sizeof(req),
+                       "POST /manage:upload?filename=%s&mode=replace HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nX-PLDMGR-Request: 1\r\n"
+                       "Content-Type: application/octet-stream\r\nContent-Length: %lld\r\nConnection: close\r\n\r\n",
+                       enc, port, (long long)st.st_size);
+    ok = ok && send_all(s, req, (size_t)len);
+    while (ok && (n = fread(buf, 1, sizeof(buf), f)) > 0) ok = send_all(s, buf, n);
+    fclose(f);
+    for (k = 0; ok && k < sizeof(answer) - 1;) {
+        ssize_t r = recv(s, answer + k, sizeof(answer) - 1 - k, 0);
+        if (r <= 0) break;
+        k += (size_t)r;
+    }
+    if (s >= 0) close(s);
+    answer[k] = 0;
+    answer[strcspn(answer, "\r\n")] = 0;
+    if (ok) log_line("update: Payload Manager answered \"%s\" for %s", answer, name);
+    return ok && !strncmp(answer, "HTTP/1.", 7) && !strncmp(answer + 8, " 200", 4);
+}
+
+/* 1 for "<slot>-2" beside "<slot>": a second copy of one name, which an upload cannot reach */
+static int second_copy(const char *slot)
+{
+    char first[400];
+    struct stat st;
+    snprintf(first, sizeof(first), "%s", slot);
+    char *dash = strrchr(first, '-');
+    if (!dash || !dash[1] || dash[1 + strspn(dash + 1, "0123456789")]) return 0;
+    *dash = 0;
+    return stat(first, &st) == 0;
+}
+
+int upd_replace_in_payload_manager(const char *local_dir, int port, const char *new_elf, const char *version)
+{
+    DIR *d = opendir(local_dir);
+    if (!d) return 0;
+    int done = 0;
+    struct dirent *e, *f;
+    char slot[400], path[700], name[256];
+    while ((e = readdir(d)) != NULL) {
+        if (e->d_name[0] == '.') continue;
+        snprintf(slot, sizeof(slot), "%s/%s", local_dir, e->d_name);
+        DIR *sd = second_copy(slot) ? NULL : opendir(slot);
+        if (!sd) continue;
+        name[0] = 0;
+        while (!name[0] && (f = readdir(sd)) != NULL) {
+            snprintf(path, sizeof(path), "%s/%s", slot, f->d_name);
+            if (f->d_name[0] != '.' && has_elf_name(f->d_name) && older_copy(path, version)) snprintf(name, sizeof(name), "%s", f->d_name);
+        }
+        closedir(sd);
+        if (!name[0]) continue;
+        if (pldmgr_upload(port, name, new_elf) && !older_copy(path, version)) {
+            log_line("update: %s now holds %s", path, version);
+            done++;
+        } else {
+            log_line("update: %s was not replaced", path);
+        }
+    }
+    closedir(d);
+    return done;
+}
+
 /* Where people keep this payload to start it again: the root of a USB drive, Payload Manager's
- * USB library, and ProsperoMgr's payloads folder or the one chosen in its settings */
+ * USB library and internal storage, and ProsperoMgr's payloads folder or the one chosen in its settings */
 static int replace_known_copies(const char *new_elf, const char *version)
 {
     static char paths[18][300];
@@ -274,7 +369,19 @@ static int replace_known_copies(const char *new_elf, const char *version)
         if (paths[n][0] == '/' && strcmp(paths[n], paths[n - 1]) != 0) depths[n++] = 2;
     }
     for (int i = 0; i < n; i++) dirs[i] = paths[i];
-    return upd_replace_copies(dirs, depths, n, new_elf, version);
+    return upd_replace_copies(dirs, depths, n, new_elf, version) +
+           upd_replace_in_payload_manager(PLDMGR_LOCAL, PLDMGR_PORT, new_elf, version);
+}
+
+/* At start, when this copy is the one an update left in the update folder: replaces what the version before
+ * could not, as 1.3.0 did not do it at all, and a USB drive may have been out */
+static void finish_update(void)
+{
+    char elf[400], v[32];
+    snprintf(elf, sizeof(elf), "%s/%s", g_dir, ASSET_NAME);
+    if (!copy_version(elf, v, sizeof(v)) || strcmp(v, PSDM_VERSION) != 0) return;
+    int copies = replace_known_copies(elf, v);
+    if (copies) log_line("update: %d older copy(ies) replaced after the start", copies);
 }
 
 /* ---------------------------------------------------------------- state */
@@ -445,6 +552,7 @@ static void install(void)
 static void *loop(void *arg)
 {
     (void)arg;
+    finish_update();
     long long next_check = now_ms() + FIRST_CHECK_S * 1000LL;
     while (!__atomic_load_n(&g_stop, __ATOMIC_RELAXED)) {
         sleep_ms(1000);

@@ -31,6 +31,10 @@ int upd_parse_release(const char *json, char *tag, size_t tn, char *url, size_t 
  * depths[i] levels of folders under it. Returns how many it replaced. */
 int upd_replace_copies(const char *const *dirs, const int *depths, int n, const char *new_elf, const char *version);
 
+/* The same for the payloads imported into Payload Manager (local_dir/<slot>/<file>). It is asked to store
+ * the file itself, through the upload of its page on port: its folder is only read. */
+int upd_replace_in_payload_manager(const char *local_dir, int port, const char *new_elf, const char *version);
+
 /* 1 when the file at path is an ELF of a plausible size whose SHA-256 is sha (hex); 0 with err set. */
 int upd_file_ok(const char *path, const char *sha, char *err, size_t errn);
 
