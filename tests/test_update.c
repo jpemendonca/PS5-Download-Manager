@@ -149,6 +149,17 @@ static void test_upd_replace_copies_only_older_copies_of_this_payload(void)
     make_elf(p, old_sig, "PS5 Download Manager ps5dm-version:1.4.0-test");
     snprintf(p, sizeof(p), "%s/marked.elf", usb);
     make_elf(p, old_sig, "PS5 Download Manager ps5dm-version:1.3.5");
+    /* A version mark straddling the 64 KB scan chunk boundary is still read in full */
+    snprintf(p, sizeof(p), "%s/boundary.elf", usb);
+    make_elf(p, old_sig, name);
+    {
+        FILE *bf = fopen(p, "r+b");
+        if (bf) {
+            fseek(bf, 65536 - 10, SEEK_SET);
+            fwrite("ps5dm-version:9.0.0", 1, 19, bf);
+            fclose(bf);
+        }
+    }
     snprintf(p, sizeof(p), "%s/sub/below.elf", usb);
     make_elf(p, old_sig, name);
     snprintf(p, sizeof(p), "%s/dm.ELF", nested);
@@ -173,6 +184,8 @@ static void test_upd_replace_copies_only_older_copies_of_this_payload(void)
     check(starts_with(p, "\x7f" "ELF"), "another payload is left alone");
     snprintf(p, sizeof(p), "%s/newer.elf", usb);
     check(starts_with(p, "\x7f" "ELF"), "a newer copy is left alone");
+    snprintf(p, sizeof(p), "%s/boundary.elf", usb);
+    check(starts_with(p, "\x7f" "ELF"), "a newer copy with its version mark across a chunk boundary is left alone");
     snprintf(p, sizeof(p), "%s/same.elf", usb);
     check(starts_with(p, "\x7f" "ELF"), "the same version is left alone");
     snprintf(p, sizeof(p), "%s/sub/below.elf", usb);
@@ -228,8 +241,11 @@ static void test_upd_replace_in_payload_manager_uploads_over_the_older_copy(void
     if (system(cmd) != 0) return;
     snprintf(src, sizeof(src), "%s/new2.elf", g_root);
     make_elf(src, "ps5dm-ok", "PS5 Download Manager ps5dm-version:1.4.0");
+    char unmarked[300];
+    snprintf(unmarked, sizeof(unmarked), "%s/new_unmarked.elf", g_root);
+    make_elf(unmarked, "ps5dm-ok", "PS5 Download Manager");
     snprintf(g_slot_file, sizeof(g_slot_file), "%s/dm/PS5 DM.elf", local);
-    make_elf(g_slot_file, "ps5dm-ok", "PS5 Download Manager");
+    make_elf(g_slot_file, "ps5dm-ok", "PS5 Download Manager ps5dm-version:1.2.99");
     snprintf(second, sizeof(second), "%s/dm-2/PS5 DM.elf", local);
     make_elf(second, "ps5dm-ok", "PS5 Download Manager");
     snprintf(p, sizeof(p), "%s/other/other.elf", local);
@@ -252,6 +268,7 @@ static void test_upd_replace_in_payload_manager_uploads_over_the_older_copy(void
     /* act */
     int refused = upd_replace_in_payload_manager(local, port, src, "1.4.0");
     g_answer = "HTTP/1.1 200 OK\r\n\r\nOK";
+    int unmarked_done = upd_replace_in_payload_manager(local, port, unmarked, "1.3.0");
     int done = upd_replace_in_payload_manager(local, port, src, "1.4.0");
     int again = upd_replace_in_payload_manager(local, port, src, "1.4.0");
     shutdown(g_listen, SHUT_RDWR);
@@ -259,8 +276,9 @@ static void test_upd_replace_in_payload_manager_uploads_over_the_older_copy(void
     pthread_join(th, NULL);
     /* assert */
     check(refused == 0, "a refused upload is not counted");
+    check(unmarked_done == 1, "an update to an unmarked release (like 1.3.0) still verifies by file match");
     check(done == 1, "the older copy is replaced");
-    check(again == 0 && g_uploads == 2, "nothing is sent once the copy is up to date");
+    check(again == 0 && g_uploads == 3, "nothing is sent once the copy is up to date");
     check(strstr(g_request, "POST /manage:upload?filename=PS5%20DM.elf&mode=replace HTTP/1.1") != NULL, "the same file name, encoded");
     check(strstr(g_request, "X-PLDMGR-Request: 1") != NULL, "the header Payload Manager asks for");
     snprintf(cmd, sizeof(cmd), "cmp -s '%s' '%s'", src, g_slot_file);

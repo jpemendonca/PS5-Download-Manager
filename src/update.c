@@ -153,26 +153,69 @@ static const unsigned char *find(const unsigned char *h, size_t hn, const char *
  * to /ping and carries its name. Builds after 1.3.0 also carry MARK; out is "" for the ones before it. */
 static int copy_version(const char *path, char *out, size_t outn)
 {
+    enum { CHUNK = 65536, OVER = 64 };
     struct stat st;
     out[0] = 0;
     if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size < ELF_MIN || st.st_size > ELF_MAX) return 0;
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
-    unsigned char *buf = malloc((size_t)st.st_size);
-    size_t n = buf ? fread(buf, 1, (size_t)st.st_size, f) : 0;
-    fclose(f);
-    int ours = n >= 4 && !memcmp(buf, "\x7f" "ELF", 4) && find(buf, n, "ps5dm-ok") && find(buf, n, PSDM_NAME);
-    if (ours) {
-        /* The prefix is also in the binary on its own, for this search: the mark is the one with a version */
-        size_t pn = strlen(MARK_PREFIX), i = 0;
-        const unsigned char *m = find(buf, n, MARK_PREFIX);
-        while (m && !(m + pn < buf + n && isdigit(m[pn]))) m = find(m + 1, (size_t)(buf + n - m - 1), MARK_PREFIX);
-        for (m = m ? m + pn : NULL; m && i < outn - 1 && m + i < buf + n && (isalnum(m[i]) || m[i] == '.' || m[i] == '-'); i++)
-            out[i] = (char)m[i];
-        out[i] = 0;
+    unsigned char *buf = malloc(CHUNK);
+    if (!buf) {
+        fclose(f);
+        return 0;
     }
+    size_t pn = strlen(MARK_PREFIX), have = fread(buf, 1, CHUNK, f);
+    int has_sig = 0, has_name = 0, eof = have < CHUNK;
+    if (have >= 4 && !memcmp(buf, "\x7f" "ELF", 4)) {
+        for (;;) {
+            if (!has_sig && find(buf, have, "ps5dm-ok")) has_sig = 1;
+            if (!has_name && find(buf, have, PSDM_NAME)) has_name = 1;
+            if (!out[0]) {
+                /* The prefix is also in the binary on its own, for this search: the mark is the one with a version.
+                 * Wait for the next chunk if a match starts too close to the end, so the version is not cut in half. */
+                const unsigned char *m = find(buf, have, MARK_PREFIX);
+                while (m && !(m + pn < buf + have && isdigit(m[pn])))
+                    m = find(m + 1, (size_t)(buf + have - m - 1), MARK_PREFIX);
+                if (m && (eof || m + pn + outn <= buf + have)) {
+                    size_t i = 0;
+                    for (m += pn; i < outn - 1 && m + i < buf + have && (isalnum(m[i]) || m[i] == '.' || m[i] == '-'); i++)
+                        out[i] = (char)m[i];
+                    out[i] = 0;
+                }
+            }
+            if ((has_sig && has_name && out[0]) || eof) break;
+            size_t keep = have > OVER ? OVER : have;
+            memmove(buf, buf + have - keep, keep);
+            size_t r = fread(buf + keep, 1, CHUNK - keep, f);
+            have = keep + r;
+            eof = r < CHUNK - keep;
+        }
+    }
+    fclose(f);
     free(buf);
-    return ours;
+    if (!(has_sig && has_name)) out[0] = 0;
+    return has_sig && has_name;
+}
+
+static int same_file(const char *a, const char *b)
+{
+    struct stat sa, sb;
+    if (stat(a, &sa) != 0 || stat(b, &sb) != 0 || sa.st_size != sb.st_size) return 0;
+    FILE *fa = fopen(a, "rb"), *fb = fa ? fopen(b, "rb") : NULL;
+    if (!fb) {
+        if (fa) fclose(fa);
+        return 0;
+    }
+    unsigned char *ba = malloc(16384), *bb = ba ? malloc(16384) : NULL;
+    int eq = ba && bb;
+    size_t na;
+    while (eq && (na = fread(ba, 1, 16384, fa)) > 0)
+        if (fread(bb, 1, na, fb) != na || memcmp(ba, bb, na) != 0) eq = 0;
+    free(ba);
+    free(bb);
+    fclose(fa);
+    fclose(fb);
+    return eq;
 }
 
 /* A copy without a mark is from 1.3.0 or before, so older than anything that looks for it */
@@ -207,7 +250,8 @@ static int replace_with(const char *path, const char *src)
 /* Payload Manager asks payloads to leave its own folders and the autoloader's alone (PAYLOAD_API.md) */
 static int left_alone(const char *path)
 {
-    return !strncmp(path, "/data/pldmgr", 12) || strstr(path, "ps5_autoloader") != NULL;
+    return (!strncmp(path, "/data/pldmgr", 12) && (path[12] == 0 || path[12] == '/')) ||
+           strstr(path, "ps5_autoloader") != NULL;
 }
 
 static int has_elf_name(const char *name)
@@ -288,19 +332,21 @@ static int pldmgr_upload(int port, const char *name, const char *src)
                        "POST /manage:upload?filename=%s&mode=replace HTTP/1.1\r\nHost: 127.0.0.1:%d\r\nX-PLDMGR-Request: 1\r\n"
                        "Content-Type: application/octet-stream\r\nContent-Length: %lld\r\nConnection: close\r\n\r\n",
                        enc, port, (long long)st.st_size);
-    ok = ok && send_all(s, req, (size_t)len);
+    ok = ok && len > 0 && (size_t)len < sizeof(req) && send_all(s, req, (size_t)len);
     while (ok && (n = fread(buf, 1, sizeof(buf), f)) > 0) ok = send_all(s, buf, n);
     fclose(f);
     for (k = 0; ok && k < sizeof(answer) - 1;) {
         ssize_t r = recv(s, answer + k, sizeof(answer) - 1 - k, 0);
         if (r <= 0) break;
         k += (size_t)r;
+        if (memchr(answer, '\n', k)) break;
     }
     if (s >= 0) close(s);
     answer[k] = 0;
     answer[strcspn(answer, "\r\n")] = 0;
     if (ok) log_line("update: Payload Manager answered \"%s\" for %s", answer, name);
-    return ok && !strncmp(answer, "HTTP/1.", 7) && !strncmp(answer + 8, " 200", 4);
+    return ok && !strncmp(answer, "HTTP/1.", 7) && answer[8] == ' ' && answer[9] == '2' && isdigit((unsigned char)answer[10]) &&
+           isdigit((unsigned char)answer[11]);
 }
 
 /* 1 for "<slot>-2" beside "<slot>": a second copy of one name, which an upload cannot reach */
@@ -334,7 +380,7 @@ int upd_replace_in_payload_manager(const char *local_dir, int port, const char *
         }
         closedir(sd);
         if (!name[0]) continue;
-        if (pldmgr_upload(port, name, new_elf) && !older_copy(path, version)) {
+        if (pldmgr_upload(port, name, new_elf) && same_file(path, new_elf)) {
             log_line("update: %s now holds %s", path, version);
             done++;
         } else {
@@ -346,18 +392,20 @@ int upd_replace_in_payload_manager(const char *local_dir, int port, const char *
 }
 
 /* Where people keep this payload to start it again: the root of a USB drive, Payload Manager's
- * USB library and internal storage, and ProsperoMgr's payloads folder or the one chosen in its settings */
+ * USB library and internal storage, /data/payloads, and ProsperoMgr's payloads folder or the one in its settings */
 static int replace_known_copies(const char *new_elf, const char *version)
 {
-    static char paths[18][300];
-    const char *dirs[18];
-    int depths[18], n = 0;
+    static char paths[20][300];
+    const char *dirs[20];
+    int depths[20], n = 0;
     for (int i = 0; i < 8; i++) {
         snprintf(paths[n], sizeof(paths[n]), "/mnt/usb%d", i);
         depths[n++] = 0;
         snprintf(paths[n], sizeof(paths[n]), "/mnt/usb%d/pldmgr", i);
         depths[n++] = 2;
     }
+    snprintf(paths[n], sizeof(paths[n]), "/data/payloads");
+    depths[n++] = 2;
     snprintf(paths[n], sizeof(paths[n]), "/data/ProsperoMgr/payloads");
     depths[n++] = 2;
     FILE *f = fopen("/data/ProsperoMgr/payloads_dir.txt", "rb");
@@ -366,7 +414,12 @@ static int replace_known_copies(const char *new_elf, const char *version)
         fclose(f);
         paths[n][k] = 0;
         paths[n][strcspn(paths[n], "\r\n")] = 0;
-        if (paths[n][0] == '/' && strcmp(paths[n], paths[n - 1]) != 0) depths[n++] = 2;
+        k = strlen(paths[n]);
+        while (k > 1 && (paths[n][k - 1] == ' ' || paths[n][k - 1] == '\t' || paths[n][k - 1] == '/')) paths[n][--k] = 0;
+        int dup = 0;
+        for (int i = 0; i < n; i++)
+            if (strcmp(paths[n], paths[i]) == 0) dup = 1;
+        if (paths[n][0] == '/' && !dup) depths[n++] = 2;
     }
     for (int i = 0; i < n; i++) dirs[i] = paths[i];
     return upd_replace_copies(dirs, depths, n, new_elf, version) +
