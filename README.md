@@ -50,8 +50,6 @@ The page and notifications are in English, Portuguese, Spanish, French, German, 
 
 Use **Theme** under the title to switch between Cartucho (the default), Sky, Akira, Arcade, Neko and Turbo. Each browser remembers its own choice. Progress animations follow your device's reduced motion preference.
 
-In Cartucho, use **Art** on the Downloads screen to switch between the robot and the swordsman.
-
 ## Which links work
 
 - Direct HTTP and HTTPS links to a file.
