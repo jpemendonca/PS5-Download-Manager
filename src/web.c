@@ -22,6 +22,8 @@
 #include "art_akira_jpg.h"
 #include "art_arcade_jpg.h"
 #include "art_cartucho_png.h"
+#include "art_horizonte_jpg.h"
+#include "art_pilot_png.h"
 #include "art_neko_jpg.h"
 #include "art_sky_jpg.h"
 #include "art_turbo_jpg.h"
@@ -99,6 +101,8 @@ static void send_art(int fd, const char *name)
         { "akira.jpg", ART_akira, ART_AKIRA_LEN },
         { "arcade.jpg", ART_arcade, ART_ARCADE_LEN },
         { "cartucho.png", ART_cartucho, ART_CARTUCHO_LEN },
+        { "horizonte.jpg", ART_horizonte, ART_HORIZONTE_LEN },
+        { "pilot.png", ART_pilot, ART_PILOT_LEN },
         { "neko.jpg", ART_neko, ART_NEKO_LEN },
         { "sky.jpg", ART_sky, ART_SKY_LEN },
         { "turbo.jpg", ART_turbo, ART_TURBO_LEN },

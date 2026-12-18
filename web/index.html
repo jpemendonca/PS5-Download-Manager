@@ -442,6 +442,11 @@ footer .support-foot { color: #f9a8d4; }
   --bg-deep: #101909; --surface: #1c2a12; --ps-cyan: #d5f66d;
   --poster: #d5f66d; --print: #182709; --radius: 4px; --display: Consolas, monospace;
 }
+[data-theme="horizonte"] {
+  --bg-deep: #02132f; --surface: #0c2647; --ps-cyan: #ff8a19;
+  --poster: #02132f; --print: #f5faff; --display: Consolas, monospace;
+  --bar-bg: #275e92;
+}
 [data-theme="sky"] {
   --bg-deep: #062434; --surface: #0b3c50; --ps-cyan: #67e7ff;
   --poster: #a6edf0; --print: #042b41; --radius: 10px; --display: Arial, sans-serif;
@@ -630,6 +635,35 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
   --effect: radial-gradient(circle at right,#fff 0 4px,transparent 5px);
   --motion: hop .6s steps(3);
 }
+[data-theme="horizonte"] { --trail: #ff8000; --effect: none; }
+[data-theme="horizonte"] .pair .qr { box-shadow: .4vw .4vw #25578a; }
+[data-theme="horizonte"] .pair h2 { text-shadow: 2px 2px #275e92; }
+[data-theme="horizonte"] body:not(.tv) .scene > .scene-art { image-rendering: pixelated; }
+@media (min-width: 761px) {
+  [data-theme="horizonte"] .scene { padding-bottom: 0; }
+  [data-theme="horizonte"] .scene > .scene-art { top: 40%; }
+  [data-theme="horizonte"] .live-strip.dl {
+    width: 100vw; margin: auto 0 0 -4vw; padding: 1vw 4vw 2vw; box-shadow: none;
+  }
+  [data-theme="horizonte"] .scene .or { margin-bottom: 1.5vw; }
+}
+[data-theme="horizonte"] .dl .bar.running {
+  --ship: 52px; height: 16px; margin: 20px 4px 14px; overflow: visible;
+  box-shadow: 0 0 0 2px var(--bg-deep), 0 0 0 4px var(--print);
+}
+[data-theme="horizonte"] .live-strip .bar.running {
+  --ship: clamp(56px, 6vw, 112px); height: max(18px, 1.8vw); margin-top: max(20px, 1.8vw);
+}
+[data-theme="horizonte"] .dl .bar.running::before {
+  content: ""; position: absolute; inset: 0; z-index: 1;
+  background: linear-gradient(90deg,transparent 92%,var(--bg-deep) 92%) 0 0 / 4% 100%;
+}
+[data-theme="horizonte"] .dl .bar.running::after {
+  content: ""; position: absolute; z-index: 2; top: 50%; transform: translateY(-50%);
+  width: var(--ship); height: var(--ship); image-rendering: pixelated;
+  left: clamp(0px, calc(var(--progress) - var(--ship) * .65), calc(100% - var(--ship)));
+  background: var(--pilot) center / contain no-repeat;
+}
 [data-theme="cartucho"] .dl .bar.running { margin-top: 32px; overflow: visible; }
 [data-theme="cartucho"] .dl .bar.running > div { overflow: visible; }
 [data-theme="cartucho"] .dl .bar.running > div::after {
@@ -706,6 +740,7 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
         <h1>PS5 Download Manager<span class="ver" id="ver"></span></h1>
         <label class="theme"><span data-t="theme"></span>
           <select id="theme">
+            <option value="horizonte">Horizonte</option>
             <option value="cartucho">Cartucho</option><option value="sky">Sky</option>
             <option value="akira">Akira</option><option value="arcade">Arcade</option>
             <option value="neko">Neko</option><option value="turbo">Turbo</option>
@@ -1563,8 +1598,8 @@ function browserLang() {
   return I18N[code] ? code : "en";
 }
 const theme = document.getElementById("theme");
-theme.value = store("ps5dm.theme") || "cartucho";
-if (!theme.value) theme.value = "cartucho";
+theme.value = store("ps5dm.theme") || "horizonte";
+if (!theme.value) theme.value = "horizonte";
 document.documentElement.dataset.theme = theme.value;
 theme.onchange = function () {
   document.documentElement.dataset.theme = theme.value;
@@ -2103,8 +2138,8 @@ $("lang").onchange = function () { lang = $("lang").value; langFromUser = true; 
 let state = null;
 /* The themes' pictures, with the build in their address: the server lets the browser keep them (no download at each opening) */
 function artCss(b) {
-  const art = { sky: "sky.jpg", arcade: "arcade.jpg", turbo: "turbo.jpg", akira: "akira.jpg", neko: "neko.jpg", cartucho: "cartucho.png" };
-  let css = "";
+  const art = { horizonte: "horizonte.jpg", sky: "sky.jpg", arcade: "arcade.jpg", turbo: "turbo.jpg", akira: "akira.jpg", neko: "neko.jpg", cartucho: "cartucho.png" };
+  let css = '[data-theme="horizonte"] { --pilot: url(/art/pilot.png?b=' + b + '); }\n';
   for (const t in art) css += '[data-theme="' + t + '"] .scene > .scene-art { background-image: url(/art/' + art[t] + "?b=" + b + "); }\n";
   const el = document.createElement("style");
   el.textContent = css;
@@ -2290,6 +2325,7 @@ async function act(fn) { try { await fn(); } catch (e) { await modal({ title: t(
 function progressBar(status, pct) {
   const bar = el("div", "bar " + status), fill = el("div");
   fill.style.width = pct + "%";
+  bar.style.setProperty("--progress", fill.style.width);
   bar.appendChild(fill);
   // Polling rebuilds the lists. 3600 ms is a multiple of every animation period.
   bar.style.setProperty("--phase", -(Date.now() % 3600) + "ms");
