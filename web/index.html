@@ -575,6 +575,30 @@ main > .card, main > section:not(#page-dl), .dl-grid, footer { max-width: 1440px
 .pair li { font-size: max(14px,1.19vw); line-height: 1.25; position: relative; padding-left: 2.3em; margin: .7em 0; }
 .pair li::before { counter-increment: step; content: "0" counter(step); font: bold 1em monospace; position: absolute; left: 0; top: .1em; border-bottom: 2px solid; }
 .scene p { margin: 0; }
+/* The PS5's browser shows no scroll bar: a small arrow says the page goes on below */
+.scroll-more { position: absolute; left: 50%; bottom: 1.2vw; z-index: 2; margin-left: -22px; width: 44px; height: 44px; border-radius: 50%;
+  display: grid; place-items: center; border: 1px solid currentColor; background: rgba(0, 0, 0, .35); color: var(--print); opacity: .75; cursor: pointer;
+  animation: scroll-bob 2.4s ease-in-out infinite; transition: opacity .3s; }
+#dl-grid { scroll-margin-top: 110px; }
+.card h3.sub { margin: 18px 0 8px; font-size: .95em; color: var(--ink-dim); }
+.rest-hint { margin: -4px 0 12px; font-size: .88em; color: #fde68a; }
+.help { max-width: 820px; margin-inline: auto; }
+.faq { border: 1px solid var(--line); border-radius: 12px; background: var(--surface-soft); margin: 0 0 8px; }
+.faq summary { cursor: pointer; padding: 12px 14px; font-weight: 600; }
+.faq p { margin: 0; padding: 0 14px 12px; color: var(--ink-dim); }
+.faq.warn { border-color: rgba(251, 191, 36, .5); background: rgba(251, 191, 36, .1); }
+.faq.warn summary { color: #fde68a; }
+.modal .dest { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--line-bright); color: var(--ink); }
+.modal .dest span { display: block; font-size: .85em; color: var(--ink-dim); }
+.modal .dest b { word-break: break-all; }
+.scroll-more svg { width: 22px; height: 22px; }
+.scroll-more.gone { opacity: 0; pointer-events: none; }
+@keyframes scroll-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .scroll-more { animation: none; } }
+/* Only the PS5's browser hides that the page scrolls; phones and computers show it */
+body:not(.tv) .scroll-more { display: none; }
+body.tv .scene { padding-bottom: max(3vw, 64px); }
+@media (max-width: 520px) { #tab-help { flex: 0 0 auto; } #tab-help span { display: none; } }
 .scene .or { font: 700 max(14px,1.05vw) var(--display); text-transform: uppercase; }
 .scene .addr { display: block; font: 900 4vw/1.18 Consolas,monospace; letter-spacing: -.055em; }
 #phone-on { font-weight: 800; margin-top: 1em; }
@@ -840,6 +864,10 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 3 7.5v9L12 21l9-4.5v-9z"/><path d="M3 7.5 12 12l9-4.5"/><path d="M12 12v9"/></svg>
         <span data-t="tab_pkg"></span>
       </button>
+      <button id="tab-help" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.8 1c0 1.7-2.4 2.2-2.4 3.7"/><path d="M12 17.2h.01"/></svg>
+        <span data-t="tab_help"></span>
+      </button>
     </nav>
 
     <div class="head-right">
@@ -907,6 +935,7 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
       <div class="dl-main">
         <div class="card">
           <h2 data-t="downloads"></h2>
+          <p class="rest-hint" id="rest-hint" data-t="rest_hint" hidden></p>
           <div id="tb-list"></div>
           <div id="dl-list"></div>
         </div>
@@ -990,6 +1019,13 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
     </div>
   </section>
 
+  <section id="page-help" hidden>
+    <div class="card help">
+      <h2 data-t="tab_help"></h2>
+      <div id="faq"></div>
+    </div>
+  </section>
+
   <section id="page-log" hidden>
     <div class="card">
       <div class="row" style="margin-bottom:12px"><h2 class="grow" style="margin:0" data-t="log"></h2>
@@ -1062,7 +1098,7 @@ const I18N = {
     curl_post: "This command sends a form (POST). Copy the one of the download itself.",
     limit: "Speed limit", no_limit: "No limit", fav_add: "Add to favourites", fav_remove: "Remove from favourites",
     page_error: "This link opens a web page, not the file.",
-    tab_pkg: "Install PKG", install: "Install", pkg_installs: "Installations", no_installs: "Nothing installed from here yet.",
+    tab_pkg: "Install PKG", tab_help: "Help", rest_hint: "Don't put the PS5 in rest mode until it finishes.", faq_q1: "Can it download in rest mode?", faq_a1: "No. The PS5 cuts the network and freezes the app within seconds, and it may crash when it wakes up.", faq_q2: "Can I play while it downloads?", faq_a2: "Yes.", faq_q3: "Can I play while it extracts?", faq_a3: "Yes, but both share the SSD. The game may load more slowly and the extraction takes longer.", faq_q4: "Can I play while a PKG installs?", faq_a4: "Yes, the PS5 itself does the installing.", faq_q5: "Can I close the browser or leave the page?", faq_a5: "Yes. The PS5 does the downloading; the page only controls it.", faq_q6: "I turned off or restarted the PS5. Now what?", faq_a6: "The download should carry on from where it was, unless something is wrong with the link.", faq_q7: "How much space do I need to extract?", faq_a7: "The archive plus what comes out of it, both at once. Tick \"Delete the archive\" to free the space at the end.", faq_q8: "Can I delete the PKG after installing it?", faq_a8: "Yes. The game stays.", faq_q9: "Can I download to an external drive?", faq_a9: "Yes, but a PKG has to be installed on the console's internal storage. And the external drive must be exFAT.", install: "Install", pkg_installs: "Installations", no_installs: "Nothing installed from here yet.",
     pkg_found: "PKGs on the PS5 and drives", pkg_scan: "Search again", pkg_other: "Choose another file", pkg_scanning: "Searching…", pkg_space: "To save space, you can delete the PKG of games that are already installed. The game stays installed.", pkg_delete: "Delete PKG",
     no_found: "No PKG found. Copy one to the PS5 or a drive, or download it.", pkg_kind_game: "game", pkg_kind_update: "update", pkg_kind_dlc: "DLC", rv_one: "1 package", rv_many: "{n} packages", rv_warn: "Before installing", rv_no_base: "{name}: this file looks like an update or DLC. It may not work without the base game.", rv_installed: "{name} is already installed on the PS5{version}. The PS5 may refuse to install it again.",
     pkg_waiting: "in line", pkg_installing: "installing", pkg_done: "installed", pkg_failed: "not installed", pkg_unknown: "unknown",
@@ -1154,7 +1190,7 @@ const I18N = {
     curl_post: "Este comando envia um formulário (POST). Copie o do download em si.",
     limit: "Limite de velocidade", no_limit: "Sem limite", fav_add: "Favoritar pasta", fav_remove: "Tirar das favoritas",
     page_error: "Este link abre uma página, não o arquivo.",
-    tab_pkg: "Instalar PKG", install: "Instalar", pkg_installs: "Instalações", no_installs: "Nada foi instalado por aqui ainda.",
+    tab_pkg: "Instalar PKG", tab_help: "Ajuda", rest_hint: "Não coloque o PS5 em repouso até terminar.", faq_q1: "Pode baixar em repouso?", faq_a1: "Não. O PS5 corta a rede e congela o app em segundos, e ao acordar pode travar.", faq_q2: "Pode jogar enquanto baixa?", faq_a2: "Pode.", faq_q3: "Pode jogar enquanto extrai?", faq_a3: "Pode, mas os dois disputam o SSD. O jogo pode carregar mais devagar e a extração demora mais.", faq_q4: "Pode jogar enquanto instala um PKG?", faq_a4: "Pode, quem instala é o próprio PS5.", faq_q5: "Posso fechar o navegador ou sair da página?", faq_a5: "Pode. Quem baixa é o PS5, a página só controla.", faq_q6: "Desliguei ou reiniciei o PS5, e agora?", faq_a6: "O download deve continuar de onde estava, a menos que haja algum problema com o link.", faq_q7: "Quanto espaço preciso pra extrair?", faq_a7: "O compactado mais o conteúdo extraído, ao mesmo tempo. Marque \"Apagar o compactado\" pra liberar espaço no fim.", faq_q8: "Posso apagar o PKG depois de instalar?", faq_a8: "Pode. O jogo fica.", faq_q9: "Posso baixar em um HD externo?", faq_a9: "Sim, mas o PKG precisa ser instalado na memória interna do console. E o HD externo precisa estar em exFAT.", install: "Instalar", pkg_installs: "Instalações", no_installs: "Nada foi instalado por aqui ainda.",
     pkg_found: "PKGs no PS5 e nos HDs", pkg_scan: "Procurar de novo", pkg_other: "Escolher outro arquivo", pkg_scanning: "Procurando…", pkg_space: "Para economizar espaço, você pode excluir o PKG de jogos já instalados. O jogo continua instalado.", pkg_delete: "Excluir PKG",
     no_found: "Nenhum PKG encontrado. Copie um para o PS5 ou para um HD, ou baixe.", pkg_kind_game: "jogo", pkg_kind_update: "atualização", pkg_kind_dlc: "DLC", rv_one: "1 pacote", rv_many: "{n} pacotes", rv_warn: "Antes de instalar", rv_no_base: "{name}: este arquivo parece ser uma atualização ou DLC. Pode não funcionar sem o jogo base.", rv_installed: "{name} já está instalado no PS5{version}. O PS5 pode recusar instalar de novo.",
     pkg_waiting: "na fila", pkg_installing: "instalando", pkg_done: "instalado", pkg_failed: "não instalado", pkg_unknown: "sem resposta",
@@ -1246,7 +1282,7 @@ const I18N = {
     curl_post: "Este comando envía un formulario (POST). Copia el de la descarga en sí.",
     limit: "Límite de velocidad", no_limit: "Sin límite", fav_add: "Añadir a favoritos", fav_remove: "Quitar de favoritos",
     page_error: "Este enlace abre una página web, no el archivo.",
-    tab_pkg: "Instalar PKG", install: "Instalar", pkg_installs: "Instalaciones", no_installs: "Aún no se instaló nada desde aquí.",
+    tab_pkg: "Instalar PKG", tab_help: "Ayuda", rest_hint: "No pongas la PS5 en reposo hasta que termine.", faq_q1: "¿Se puede descargar en modo reposo?", faq_a1: "No. La PS5 corta la red y congela la app en segundos, y al despertar puede colgarse.", faq_q2: "¿Puedo jugar mientras descarga?", faq_a2: "Sí.", faq_q3: "¿Puedo jugar mientras extrae?", faq_a3: "Sí, pero los dos comparten el SSD. El juego puede cargar más lento y la extracción tarda más.", faq_q4: "¿Puedo jugar mientras se instala un PKG?", faq_a4: "Sí, quien instala es la propia PS5.", faq_q5: "¿Puedo cerrar el navegador o salir de la página?", faq_a5: "Sí. Quien descarga es la PS5; la página solo la controla.", faq_q6: "Apagué o reinicié la PS5, ¿y ahora?", faq_a6: "La descarga debería seguir desde donde estaba, salvo que haya algún problema con el enlace.", faq_q7: "¿Cuánto espacio necesito para extraer?", faq_a7: "El comprimido más lo que sale de él, al mismo tiempo. Marca \"Borrar el archivo comprimido\" para liberar espacio al final.", faq_q8: "¿Puedo borrar el PKG después de instalarlo?", faq_a8: "Sí. El juego se queda.", faq_q9: "¿Puedo descargar en un disco externo?", faq_a9: "Sí, pero el PKG tiene que instalarse en la memoria interna de la consola. Y el disco externo tiene que estar en exFAT.", install: "Instalar", pkg_installs: "Instalaciones", no_installs: "Aún no se instaló nada desde aquí.",
     pkg_found: "PKG en la PS5 y en las unidades", pkg_scan: "Buscar de nuevo", pkg_other: "Elegir otro archivo", pkg_scanning: "Buscando…", pkg_space: "Para ahorrar espacio, puedes borrar el PKG de los juegos ya instalados. El juego sigue instalado.", pkg_delete: "Borrar PKG",
     no_found: "No se encontró ningún PKG. Copia uno a la PS5 o a una unidad, o descárgalo.", pkg_kind_game: "juego", pkg_kind_update: "actualización", pkg_kind_dlc: "DLC", rv_one: "1 paquete", rv_many: "{n} paquetes", rv_warn: "Antes de instalar", rv_no_base: "{name}: este archivo parece una actualización o un DLC. Puede no funcionar sin el juego base.", rv_installed: "{name} ya está instalado en la PS5{version}. La PS5 puede negarse a instalarlo otra vez.",
     pkg_waiting: "en cola", pkg_installing: "instalando", pkg_done: "instalado", pkg_failed: "no instalado", pkg_unknown: "desconocido",
@@ -1338,7 +1374,7 @@ const I18N = {
     curl_post: "Cette commande envoie un formulaire (POST). Copiez celle du téléchargement lui-même.",
     limit: "Limite de vitesse", no_limit: "Sans limite", fav_add: "Ajouter aux favoris", fav_remove: "Retirer des favoris",
     page_error: "Ce lien ouvre une page web, pas le fichier.",
-    tab_pkg: "Installer un PKG", install: "Installer", pkg_installs: "Installations", no_installs: "Rien n'a encore été installé d'ici.",
+    tab_pkg: "Installer un PKG", tab_help: "Aide", rest_hint: "Ne mettez pas la PS5 en mode repos avant la fin.", faq_q1: "Peut-on télécharger en mode repos ?", faq_a1: "Non. La PS5 coupe le réseau et fige l'application en quelques secondes, et elle peut planter au réveil.", faq_q2: "Puis-je jouer pendant un téléchargement ?", faq_a2: "Oui.", faq_q3: "Puis-je jouer pendant une extraction ?", faq_a3: "Oui, mais les deux se partagent le SSD. Le jeu peut charger plus lentement et l'extraction prend plus de temps.", faq_q4: "Puis-je jouer pendant l'installation d'un PKG ?", faq_a4: "Oui, c'est la PS5 elle-même qui installe.", faq_q5: "Puis-je fermer le navigateur ou quitter la page ?", faq_a5: "Oui. C'est la PS5 qui télécharge ; la page ne fait que la piloter.", faq_q6: "J'ai éteint ou redémarré la PS5, et maintenant ?", faq_a6: "Le téléchargement devrait reprendre là où il en était, sauf si le lien pose problème.", faq_q7: "Combien d'espace faut-il pour extraire ?", faq_a7: "L'archive plus ce qui en sort, en même temps. Cochez « Supprimer l'archive » pour libérer l'espace à la fin.", faq_q8: "Puis-je supprimer le PKG après l'installation ?", faq_a8: "Oui. Le jeu reste.", faq_q9: "Puis-je télécharger sur un disque externe ?", faq_a9: "Oui, mais un PKG doit être installé sur le stockage interne de la console. Et le disque externe doit être en exFAT.", install: "Installer", pkg_installs: "Installations", no_installs: "Rien n'a encore été installé d'ici.",
     pkg_found: "PKG sur la PS5 et les disques", pkg_scan: "Chercher à nouveau", pkg_other: "Choisir un autre fichier", pkg_scanning: "Recherche…", pkg_space: "Pour gagner de la place, vous pouvez supprimer le PKG des jeux déjà installés. Le jeu reste installé.", pkg_delete: "Supprimer le PKG",
     no_found: "Aucun PKG trouvé. Copiez-en un sur la PS5 ou un disque, ou téléchargez-le.", pkg_kind_game: "jeu", pkg_kind_update: "mise à jour", pkg_kind_dlc: "DLC", rv_one: "1 paquet", rv_many: "{n} paquets", rv_warn: "Avant d'installer", rv_no_base: "{name} : ce fichier semble être une mise à jour ou un DLC. Il peut ne pas fonctionner sans le jeu de base.", rv_installed: "{name} est déjà installé sur la PS5{version}. La PS5 peut refuser de l'installer à nouveau.",
     pkg_waiting: "en attente", pkg_installing: "installation", pkg_done: "installé", pkg_failed: "non installé", pkg_unknown: "inconnu",
@@ -1430,7 +1466,7 @@ const I18N = {
     curl_post: "Dieser Befehl sendet ein Formular (POST). Kopiere den des eigentlichen Downloads.",
     limit: "Geschwindigkeitslimit", no_limit: "Kein Limit", fav_add: "Zu Favoriten hinzufügen", fav_remove: "Aus Favoriten entfernen",
     page_error: "Dieser Link öffnet eine Webseite, nicht die Datei.",
-    tab_pkg: "PKG installieren", install: "Installieren", pkg_installs: "Installationen", no_installs: "Von hier wurde noch nichts installiert.",
+    tab_pkg: "PKG installieren", tab_help: "Hilfe", rest_hint: "Versetze die PS5 nicht in den Ruhemodus, bis alles fertig ist.", faq_q1: "Kann im Ruhemodus heruntergeladen werden?", faq_a1: "Nein. Die PS5 trennt das Netzwerk und friert die App in Sekunden ein, und beim Aufwachen kann sie abstürzen.", faq_q2: "Kann ich spielen, während heruntergeladen wird?", faq_a2: "Ja.", faq_q3: "Kann ich spielen, während entpackt wird?", faq_a3: "Ja, aber beide teilen sich die SSD. Das Spiel lädt eventuell langsamer und das Entpacken dauert länger.", faq_q4: "Kann ich spielen, während ein PKG installiert wird?", faq_a4: "Ja, die Installation übernimmt die PS5 selbst.", faq_q5: "Kann ich den Browser schließen oder die Seite verlassen?", faq_a5: "Ja. Die PS5 lädt herunter, die Seite steuert nur.", faq_q6: "Ich habe die PS5 ausgeschaltet oder neu gestartet. Und jetzt?", faq_a6: "Der Download sollte dort weitermachen, wo er war, außer es gibt ein Problem mit dem Link.", faq_q7: "Wie viel Platz brauche ich zum Entpacken?", faq_a7: "Das Archiv plus den entpackten Inhalt, beides gleichzeitig. Wähle „Archiv löschen“, um den Platz am Ende freizugeben.", faq_q8: "Kann ich das PKG nach der Installation löschen?", faq_a8: "Ja. Das Spiel bleibt.", faq_q9: "Kann ich auf eine externe Festplatte herunterladen?", faq_a9: "Ja, aber ein PKG muss auf dem internen Speicher der Konsole installiert werden. Und die externe Festplatte muss exFAT sein.", install: "Installieren", pkg_installs: "Installationen", no_installs: "Von hier wurde noch nichts installiert.",
     pkg_found: "PKG auf der PS5 und den Laufwerken", pkg_scan: "Erneut suchen", pkg_other: "Andere Datei wählen", pkg_scanning: "Suche…", pkg_space: "Um Platz zu sparen, kannst du das PKG bereits installierter Spiele löschen. Das Spiel bleibt installiert.", pkg_delete: "PKG löschen",
     no_found: "Kein PKG gefunden. Kopiere eins auf die PS5 oder ein Laufwerk, oder lade es herunter.", pkg_kind_game: "Spiel", pkg_kind_update: "Update", pkg_kind_dlc: "DLC", rv_one: "1 Paket", rv_many: "{n} Pakete", rv_warn: "Vor der Installation", rv_no_base: "{name}: Diese Datei scheint ein Update oder DLC zu sein. Ohne das Hauptspiel funktioniert sie eventuell nicht.", rv_installed: "{name} ist bereits auf der PS5 installiert{version}. Die PS5 lehnt eine erneute Installation eventuell ab.",
     pkg_waiting: "wartet", pkg_installing: "wird installiert", pkg_done: "installiert", pkg_failed: "nicht installiert", pkg_unknown: "unbekannt",
@@ -1522,7 +1558,7 @@ const I18N = {
     curl_post: "Эта команда отправляет форму (POST). Скопируйте команду самой загрузки.",
     limit: "Ограничение скорости", no_limit: "Без лимита", fav_add: "Добавить в избранное", fav_remove: "Убрать из избранного",
     page_error: "Эта ссылка открывает веб-страницу, а не файл.",
-    tab_pkg: "Установить PKG", install: "Установить", pkg_installs: "Установки", no_installs: "Отсюда ещё ничего не устанавливали.",
+    tab_pkg: "Установить PKG", tab_help: "Помощь", rest_hint: "Не переводите PS5 в режим покоя, пока всё не закончится.", faq_q1: "Можно ли скачивать в режиме покоя?", faq_a1: "Нет. PS5 за секунды отключает сеть и замораживает приложение, а при пробуждении может зависнуть.", faq_q2: "Можно играть во время загрузки?", faq_a2: "Да.", faq_q3: "Можно играть во время распаковки?", faq_a3: "Да, но они делят SSD. Игра может загружаться медленнее, а распаковка займёт больше времени.", faq_q4: "Можно играть во время установки PKG?", faq_a4: "Да, устанавливает сама PS5.", faq_q5: "Можно закрыть браузер или уйти со страницы?", faq_a5: "Да. Скачивает PS5, страница только управляет.", faq_q6: "PS5 выключили или перезапустили. Что теперь?", faq_a6: "Загрузка должна продолжиться с того же места, если со ссылкой всё в порядке.", faq_q7: "Сколько места нужно для распаковки?", faq_a7: "Архив плюс распакованное содержимое одновременно. Отметьте «Удалить архив», чтобы освободить место в конце.", faq_q8: "Можно удалить PKG после установки?", faq_a8: "Да. Игра останется.", faq_q9: "Можно скачивать на внешний диск?", faq_a9: "Да, но PKG нужно устанавливать во внутреннюю память консоли. И внешний диск должен быть в exFAT.", install: "Установить", pkg_installs: "Установки", no_installs: "Отсюда ещё ничего не устанавливали.",
     pkg_found: "PKG на PS5 и дисках", pkg_scan: "Искать снова", pkg_other: "Выбрать другой файл", pkg_scanning: "Поиск…", pkg_space: "Чтобы сэкономить место, можно удалить PKG уже установленных игр. Игра останется установленной.", pkg_delete: "Удалить PKG",
     no_found: "PKG не найдены. Скопируйте файл на PS5 или диск, или скачайте его.", pkg_kind_game: "игра", pkg_kind_update: "обновление", pkg_kind_dlc: "DLC", rv_one: "1 пакет", rv_many: "Пакетов: {n}", rv_warn: "Перед установкой", rv_no_base: "{name}: похоже, это обновление или DLC. Без основной игры оно может не работать.", rv_installed: "{name} уже установлена на PS5{version}. PS5 может отказаться устанавливать её снова.",
     pkg_waiting: "в очереди", pkg_installing: "устанавливается", pkg_done: "установлено", pkg_failed: "не установлено", pkg_unknown: "неизвестно",
@@ -1614,7 +1650,7 @@ const I18N = {
     curl_post: "このコマンドはフォームを送信します（POST）。ダウンロード本体のコマンドをコピーしてください。",
     limit: "速度制限", no_limit: "制限なし", fav_add: "お気に入りに追加", fav_remove: "お気に入りから削除",
     page_error: "このリンクはファイルではなくウェブページを開きます。",
-    tab_pkg: "PKG をインストール", install: "インストール", pkg_installs: "インストール", no_installs: "ここからはまだ何もインストールしていません。",
+    tab_pkg: "PKG をインストール", tab_help: "ヘルプ", rest_hint: "終わるまで PS5 をレストモードにしないでください。", faq_q1: "レストモード中にダウンロードできますか?", faq_a1: "いいえ。PS5 は数秒でネットワークを切ってアプリを止めます。復帰時にフリーズすることもあります。", faq_q2: "ダウンロード中にゲームをプレイできますか?", faq_a2: "はい。", faq_q3: "展開中にゲームをプレイできますか?", faq_a3: "はい。ただし両方で SSD を使うため、ゲームの読み込みが遅くなり、展開にも時間がかかります。", faq_q4: "PKG のインストール中にゲームをプレイできますか?", faq_a4: "はい。インストールは PS5 自身が行います。", faq_q5: "ブラウザーを閉じたりページを離れたりしてもいいですか?", faq_a5: "はい。ダウンロードするのは PS5 で、ページは操作するだけです。", faq_q6: "PS5 の電源を切った、または再起動しました。どうなりますか?", faq_a6: "リンクに問題がなければ、ダウンロードは途中から続きます。", faq_q7: "展開にはどれくらいの空き容量が必要ですか?", faq_a7: "アーカイブと展開後の中身の両方が同時に必要です。「アーカイブを削除する」にチェックすると、最後に空き容量が戻ります。", faq_q8: "インストール後に PKG を削除してもいいですか?", faq_a8: "はい。ゲームは残ります。", faq_q9: "外付けドライブにダウンロードできますか?", faq_a9: "はい。ただし PKG は本体の内蔵ストレージにインストールする必要があります。また、外付けドライブは exFAT である必要があります。", install: "インストール", pkg_installs: "インストール", no_installs: "ここからはまだ何もインストールしていません。",
     pkg_found: "PS5 とドライブ上の PKG", pkg_scan: "再検索", pkg_other: "別のファイルを選ぶ", pkg_scanning: "検索中…", pkg_space: "容量を節約するため、インストール済みゲームの PKG は削除できます。ゲームはインストールされたままです。", pkg_delete: "PKG を削除",
     no_found: "PKG が見つかりません。PS5 かドライブにコピーするか、ダウンロードしてください。", pkg_kind_game: "ゲーム", pkg_kind_update: "アップデート", pkg_kind_dlc: "DLC", rv_one: "1 個のパッケージ", rv_many: "{n} 個のパッケージ", rv_warn: "インストール前に", rv_no_base: "{name}: このファイルはアップデートまたは DLC のようです。本編ゲームがないと動作しない場合があります。", rv_installed: "{name} はすでに PS5 にインストールされています{version}。PS5 が再インストールを拒否する場合があります。",
     pkg_waiting: "待機中", pkg_installing: "インストール中", pkg_done: "インストール済み", pkg_failed: "インストール失敗", pkg_unknown: "不明",
@@ -1699,7 +1735,7 @@ function applyLang() {
   document.documentElement.lang = lang === "pt" ? "pt-BR" : lang;
   $("lang").value = lang;
   document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
-  renderDownloads(); renderHistory(); renderExtractions(); renderFs(); renderPkg(); renderCatch(); renderSaved(); settingsShown = ""; renderSettings();
+  renderDownloads(); renderHistory(); renderExtractions(); renderFaq(); renderFs(); renderPkg(); renderCatch(); renderSaved(); settingsShown = ""; renderSettings();
   tbKeyShown = tbListShown = ""; renderTorbox();
 }
 
@@ -2214,7 +2250,7 @@ document.addEventListener("keydown", function (e) { if (modalDone && e.key === "
 let tab = "dl";
 function showTab(name) {
   tab = name;
-  ["dl", "saved", "fs", "pkg", "log"].forEach(function (n) { $("page-" + n).hidden = n !== name; if ($("tab-" + n)) $("tab-" + n).classList.toggle("sel", n === name); });
+  ["dl", "saved", "fs", "pkg", "help", "log"].forEach(function (n) { $("page-" + n).hidden = n !== name; if ($("tab-" + n)) $("tab-" + n).classList.toggle("sel", n === name); });
   $("foot").hidden = name === "log";
   if (name === "fs") openFolder(fsPath || store("ps5dm.fs") || "");
   if (name === "pkg") { scanPkg(); }
@@ -2228,6 +2264,7 @@ window.addEventListener("scroll", function () { $("scroll-more").classList.toggl
 $("tab-saved").onclick = function () { showTab("saved"); };
 $("tab-fs").onclick = function () { showTab("fs"); };
 $("tab-pkg").onclick = function () { showTab("pkg"); };
+$("tab-help").onclick = function () { showTab("help"); };
 $("show-log").onclick = function () { showTab("log"); window.scrollTo(0, 0); };
 $("lang").onchange = function () { lang = $("lang").value; langFromUser = true; store("ps5dm.lang", lang); applyLang(); };
 
@@ -2609,6 +2646,54 @@ async function loadExtractions() {
   try { exData = (await api("GET", "/api/extractions")).extractions; } catch (e) { return; }
   const now = JSON.stringify(exData);
   if (now !== exShown) { exShown = now; renderExtractions(); }
+}
+/* The extraction running now, shown like a download; its speed is worked out here from the job's progress */
+let exSpeed = { path: "", done: 0, at: 0, rate: 0 };
+function renderExNow() {
+  const box = $("ex-now"); if (!box) return;
+  const j = state && state.job;
+  box.innerHTML = "";
+  if (!j || j.op !== "extract" || j.state !== "running") { exSpeed = { path: "", done: 0, at: 0, rate: 0 }; return; }
+  const now = Date.now();
+  if (exSpeed.path !== j.path || j.done < exSpeed.done) exSpeed = { path: j.path, done: j.done, at: now, rate: 0 };
+  else if (now - exSpeed.at >= 900) {
+    const r = (j.done - exSpeed.done) * 1000 / (now - exSpeed.at);
+    exSpeed.rate = exSpeed.rate ? exSpeed.rate * .6 + r * .4 : r;
+    exSpeed.done = j.done; exSpeed.at = now;
+  }
+  const row = el("div", "dl"), title = el("div", "name", baseName(j.path));
+  title.appendChild(el("span", "badge running", t("ex_running")));
+  row.appendChild(title);
+  const pct = j.total > 0 ? Math.min(100, j.done * 100 / j.total) : 0;
+  row.appendChild(progressBar("running", pct));
+  const stats = el("div", "stats");
+  if (j.total > 0) stats.appendChild(stat(pct.toFixed(1) + "%", t("of", { done: fmtBytes(j.done), size: fmtBytes(j.total) })));
+  const sp = stat(t("speed"), fmtSpeed(exSpeed.rate)); sp.lastChild.className = "speed"; stats.appendChild(sp);
+  if (exSpeed.rate > 0 && j.total > j.done) stats.appendChild(stat(t("left"), fmtTime((j.total - j.done) / exSpeed.rate)));
+  stats.appendChild(stat(t("saved_in"), j.to));
+  if (j.current && j.current !== j.path) stats.appendChild(stat(t("ex_file"), baseName(j.current)));
+  row.appendChild(stats);
+  const a = el("div", "actions");
+  a.appendChild(actionBtn(t("cancel"), function () { api("POST", "/api/fs/job/cancel").catch(function () {}); }, "danger"));
+  row.appendChild(a);
+  box.appendChild(row);
+}
+/* Rest mode freezes the payload: said under the downloads while something runs, and first in Help */
+function renderRestHint() {
+  const busy = state && ((state.downloads || []).some(function (d) { return d.state === "running" || d.state === "queued"; }) ||
+    (state.job && state.job.op === "extract" && state.job.state === "running"));
+  $("rest-hint").hidden = !busy;
+}
+const FAQ_N = 9;
+function renderFaq() {
+  const box = $("faq"); if (!box) return;
+  box.innerHTML = "";
+  for (let i = 1; i <= FAQ_N; i++) {
+    const d = el("details", "faq" + (i === 1 ? " warn" : "")), q = el("summary", "", t("faq_q" + i));
+    d.appendChild(q); d.appendChild(el("p", "", t("faq_a" + i)));
+    if (i === 1) d.open = true;
+    box.appendChild(d);
+  }
 }
 function renderExtractions() {
   const list = $("ex-history"); list.innerHTML = "";

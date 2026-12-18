@@ -32,7 +32,7 @@ Archives:
 
 - Extracts zip, rar, 7z, tar, tar.gz and tar.xz on the console, also with a password or split in parts.
 - Extracts into a new subfolder or straight into the folder you pick. It checks first that everything fits and never replaces a file.
-- A history of extractions, with the PKGs that came out of each archive.
+- An Extractions section on the Downloads tab: the extraction running now, with its speed, and the history of extractions, with the PKGs that came out of each archive.
 - Solid archives in the old RAR4 format are not supported.
 
 PKGs:
@@ -45,7 +45,9 @@ PKGs:
 Files:
 
 - Browse, create folders, rename, copy, move and delete on `/data`, USB drives (`/mnt/usb0` to `/mnt/usb7`), `/mnt/ext0` and `/mnt/ext1`.
-- Deleting always asks first. The PS5 has no recycle bin.
+- Deleting always asks first, and cannot be undone.
+
+A Help tab answers the common questions: rest mode (don't: the console freezes the download and can crash on waking), playing while it downloads, extracts or installs, and external drives.
 
 The page and notifications are in English, Portuguese, Spanish, French, German, Russian and Japanese. They follow the console's language, and the page has a selector at the top.
 
