@@ -336,6 +336,19 @@ select option { background: #0f172a; color: #f1f5ff; }
 .item .nm small { display: block; color: var(--ink-dim); font-size: .82em; }
 .pkg-head { display: flex; align-items: center; gap: 12px; }
 .pkg-head .name { flex: 1; min-width: 0; }
+/* The review before installing: one card a game, its packages numbered in install order */
+.review { display: grid; gap: 10px; }
+.rv-game { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); }
+.rv-game .name b { display: block; overflow-wrap: anywhere; }
+.rv-pkgs { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; font-size: .9em; }
+.rv-pkgs li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.rv-n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: .8em; background: var(--line); }
+.kind { padding: 1px 8px; border-radius: 999px; font-size: .8em; font-weight: 600; text-transform: capitalize; flex: none; }
+.kind-game { background: rgba(52, 211, 153, .18); color: #6ee7b7; }
+.kind-update { background: rgba(96, 165, 250, .18); color: #93c5fd; }
+.kind-dlc { background: rgba(167, 139, 250, .2); color: #c4b5fd; }
+.rv-warn { border: 1px solid rgba(251, 191, 36, .45); background: rgba(251, 191, 36, .1); border-radius: 12px; padding: 10px 12px; font-size: .9em; }
+.modal .rv-warn ul { margin: 6px 0 0; padding-left: 18px; word-break: normal; overflow-wrap: break-word; color: #fde68a; }
 .item .nm { flex: 1; min-width: 0; word-break: break-all; font-weight: 500; }
 .item .sz, .item .dt { color: var(--ink-dim); font-size: .84em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .item .go { color: var(--ink-mute); flex: none; font-size: 1.2em; }
@@ -995,7 +1008,7 @@ const I18N = {
     page_error: "This link opens a web page, not the file.",
     tab_pkg: "Install PKG", install: "Install", pkg_installs: "Installations", no_installs: "Nothing installed from here yet.",
     pkg_found: "PKGs on the PS5 and drives", pkg_scan: "Search again", pkg_other: "Choose another file", pkg_scanning: "Searching…", pkg_space: "To save space, you can delete the PKG of games that are already installed. The game stays installed.", pkg_delete: "Delete PKG",
-    no_found: "No PKG found. Copy one to the PS5 or a drive, or download it.", pkg_kind_game: "game", pkg_kind_update: "update", pkg_kind_dlc: "DLC",
+    no_found: "No PKG found. Copy one to the PS5 or a drive, or download it.", pkg_kind_game: "game", pkg_kind_update: "update", pkg_kind_dlc: "DLC", rv_one: "1 package", rv_many: "{n} packages", rv_warn: "Before installing", rv_no_base: "{name}: the base game is not on the PS5 or in this list. The update or DLC may not install without it.", rv_installed: "{name} is already installed on the PS5{version}. The PS5 may refuse to install it again.",
     pkg_waiting: "in line", pkg_installing: "installing", pkg_done: "installed", pkg_failed: "not installed", pkg_unknown: "unknown",
     pkg_take_off: "Take off the list", pkg_again: "Install again",
     pkg_e_space: "There is no room on the PS5. Free some space and install again.",
@@ -1087,7 +1100,7 @@ const I18N = {
     page_error: "Este link abre uma página, não o arquivo.",
     tab_pkg: "Instalar PKG", install: "Instalar", pkg_installs: "Instalações", no_installs: "Nada foi instalado por aqui ainda.",
     pkg_found: "PKGs no PS5 e nos HDs", pkg_scan: "Procurar de novo", pkg_other: "Escolher outro arquivo", pkg_scanning: "Procurando…", pkg_space: "Para economizar espaço, você pode excluir o PKG de jogos já instalados. O jogo continua instalado.", pkg_delete: "Excluir PKG",
-    no_found: "Nenhum PKG encontrado. Copie um para o PS5 ou para um HD, ou baixe.", pkg_kind_game: "jogo", pkg_kind_update: "atualização", pkg_kind_dlc: "DLC",
+    no_found: "Nenhum PKG encontrado. Copie um para o PS5 ou para um HD, ou baixe.", pkg_kind_game: "jogo", pkg_kind_update: "atualização", pkg_kind_dlc: "DLC", rv_one: "1 pacote", rv_many: "{n} pacotes", rv_warn: "Antes de instalar", rv_no_base: "{name}: o jogo base não está no PS5 nem nesta lista. A atualização ou DLC pode não instalar sem ele.", rv_installed: "{name} já está instalado no PS5{version}. O PS5 pode recusar instalar de novo.",
     pkg_waiting: "na fila", pkg_installing: "instalando", pkg_done: "instalado", pkg_failed: "não instalado", pkg_unknown: "sem resposta",
     pkg_take_off: "Tirar da lista", pkg_again: "Instalar de novo",
     pkg_e_space: "Não há espaço no PS5. Libere espaço e instale de novo.",
@@ -1179,7 +1192,7 @@ const I18N = {
     page_error: "Este enlace abre una página web, no el archivo.",
     tab_pkg: "Instalar PKG", install: "Instalar", pkg_installs: "Instalaciones", no_installs: "Aún no se instaló nada desde aquí.",
     pkg_found: "PKG en la PS5 y en las unidades", pkg_scan: "Buscar de nuevo", pkg_other: "Elegir otro archivo", pkg_scanning: "Buscando…", pkg_space: "Para ahorrar espacio, puedes borrar el PKG de los juegos ya instalados. El juego sigue instalado.", pkg_delete: "Borrar PKG",
-    no_found: "No se encontró ningún PKG. Copia uno a la PS5 o a una unidad, o descárgalo.", pkg_kind_game: "juego", pkg_kind_update: "actualización", pkg_kind_dlc: "DLC",
+    no_found: "No se encontró ningún PKG. Copia uno a la PS5 o a una unidad, o descárgalo.", pkg_kind_game: "juego", pkg_kind_update: "actualización", pkg_kind_dlc: "DLC", rv_one: "1 paquete", rv_many: "{n} paquetes", rv_warn: "Antes de instalar", rv_no_base: "{name}: el juego base no está en la PS5 ni en esta lista. La actualización o el DLC puede no instalarse sin él.", rv_installed: "{name} ya está instalado en la PS5{version}. La PS5 puede negarse a instalarlo otra vez.",
     pkg_waiting: "en cola", pkg_installing: "instalando", pkg_done: "instalado", pkg_failed: "no instalado", pkg_unknown: "desconocido",
     pkg_take_off: "Quitar de la lista", pkg_again: "Instalar de nuevo",
     pkg_e_space: "No hay espacio en la PS5. Libera espacio e instala de nuevo.",
@@ -1271,7 +1284,7 @@ const I18N = {
     page_error: "Ce lien ouvre une page web, pas le fichier.",
     tab_pkg: "Installer un PKG", install: "Installer", pkg_installs: "Installations", no_installs: "Rien n'a encore été installé d'ici.",
     pkg_found: "PKG sur la PS5 et les disques", pkg_scan: "Chercher à nouveau", pkg_other: "Choisir un autre fichier", pkg_scanning: "Recherche…", pkg_space: "Pour gagner de la place, vous pouvez supprimer le PKG des jeux déjà installés. Le jeu reste installé.", pkg_delete: "Supprimer le PKG",
-    no_found: "Aucun PKG trouvé. Copiez-en un sur la PS5 ou un disque, ou téléchargez-le.", pkg_kind_game: "jeu", pkg_kind_update: "mise à jour", pkg_kind_dlc: "DLC",
+    no_found: "Aucun PKG trouvé. Copiez-en un sur la PS5 ou un disque, ou téléchargez-le.", pkg_kind_game: "jeu", pkg_kind_update: "mise à jour", pkg_kind_dlc: "DLC", rv_one: "1 paquet", rv_many: "{n} paquets", rv_warn: "Avant d'installer", rv_no_base: "{name} : le jeu de base n'est ni sur la PS5 ni dans cette liste. La mise à jour ou le DLC risque de ne pas s'installer sans lui.", rv_installed: "{name} est déjà installé sur la PS5{version}. La PS5 peut refuser de l'installer à nouveau.",
     pkg_waiting: "en attente", pkg_installing: "installation", pkg_done: "installé", pkg_failed: "non installé", pkg_unknown: "inconnu",
     pkg_take_off: "Retirer de la liste", pkg_again: "Réinstaller",
     pkg_e_space: "Il n'y a pas de place sur la PS5. Libérez de l'espace et réinstallez.",
@@ -1363,7 +1376,7 @@ const I18N = {
     page_error: "Dieser Link öffnet eine Webseite, nicht die Datei.",
     tab_pkg: "PKG installieren", install: "Installieren", pkg_installs: "Installationen", no_installs: "Von hier wurde noch nichts installiert.",
     pkg_found: "PKG auf der PS5 und den Laufwerken", pkg_scan: "Erneut suchen", pkg_other: "Andere Datei wählen", pkg_scanning: "Suche…", pkg_space: "Um Platz zu sparen, kannst du das PKG bereits installierter Spiele löschen. Das Spiel bleibt installiert.", pkg_delete: "PKG löschen",
-    no_found: "Kein PKG gefunden. Kopiere eins auf die PS5 oder ein Laufwerk, oder lade es herunter.", pkg_kind_game: "Spiel", pkg_kind_update: "Update", pkg_kind_dlc: "DLC",
+    no_found: "Kein PKG gefunden. Kopiere eins auf die PS5 oder ein Laufwerk, oder lade es herunter.", pkg_kind_game: "Spiel", pkg_kind_update: "Update", pkg_kind_dlc: "DLC", rv_one: "1 Paket", rv_many: "{n} Pakete", rv_warn: "Vor der Installation", rv_no_base: "{name}: Das Hauptspiel ist weder auf der PS5 noch in dieser Liste. Das Update oder der DLC wird ohne es eventuell nicht installiert.", rv_installed: "{name} ist bereits auf der PS5 installiert{version}. Die PS5 lehnt eine erneute Installation eventuell ab.",
     pkg_waiting: "wartet", pkg_installing: "wird installiert", pkg_done: "installiert", pkg_failed: "nicht installiert", pkg_unknown: "unbekannt",
     pkg_take_off: "Aus der Liste entfernen", pkg_again: "Erneut installieren",
     pkg_e_space: "Auf der PS5 ist kein Platz. Gib Speicher frei und installiere erneut.",
@@ -1455,7 +1468,7 @@ const I18N = {
     page_error: "Эта ссылка открывает веб-страницу, а не файл.",
     tab_pkg: "Установить PKG", install: "Установить", pkg_installs: "Установки", no_installs: "Отсюда ещё ничего не устанавливали.",
     pkg_found: "PKG на PS5 и дисках", pkg_scan: "Искать снова", pkg_other: "Выбрать другой файл", pkg_scanning: "Поиск…", pkg_space: "Чтобы сэкономить место, можно удалить PKG уже установленных игр. Игра останется установленной.", pkg_delete: "Удалить PKG",
-    no_found: "PKG не найдены. Скопируйте файл на PS5 или диск, или скачайте его.", pkg_kind_game: "игра", pkg_kind_update: "обновление", pkg_kind_dlc: "DLC",
+    no_found: "PKG не найдены. Скопируйте файл на PS5 или диск, или скачайте его.", pkg_kind_game: "игра", pkg_kind_update: "обновление", pkg_kind_dlc: "DLC", rv_one: "1 пакет", rv_many: "Пакетов: {n}", rv_warn: "Перед установкой", rv_no_base: "{name}: основной игры нет ни на PS5, ни в этом списке. Без неё обновление или DLC может не установиться.", rv_installed: "{name} уже установлена на PS5{version}. PS5 может отказаться устанавливать её снова.",
     pkg_waiting: "в очереди", pkg_installing: "устанавливается", pkg_done: "установлено", pkg_failed: "не установлено", pkg_unknown: "неизвестно",
     pkg_take_off: "Убрать из списка", pkg_again: "Установить снова",
     pkg_e_space: "На PS5 нет места. Освободите место и установите снова.",
@@ -1547,7 +1560,7 @@ const I18N = {
     page_error: "このリンクはファイルではなくウェブページを開きます。",
     tab_pkg: "PKG をインストール", install: "インストール", pkg_installs: "インストール", no_installs: "ここからはまだ何もインストールしていません。",
     pkg_found: "PS5 とドライブ上の PKG", pkg_scan: "再検索", pkg_other: "別のファイルを選ぶ", pkg_scanning: "検索中…", pkg_space: "容量を節約するため、インストール済みゲームの PKG は削除できます。ゲームはインストールされたままです。", pkg_delete: "PKG を削除",
-    no_found: "PKG が見つかりません。PS5 かドライブにコピーするか、ダウンロードしてください。", pkg_kind_game: "ゲーム", pkg_kind_update: "アップデート", pkg_kind_dlc: "DLC",
+    no_found: "PKG が見つかりません。PS5 かドライブにコピーするか、ダウンロードしてください。", pkg_kind_game: "ゲーム", pkg_kind_update: "アップデート", pkg_kind_dlc: "DLC", rv_one: "1 個のパッケージ", rv_many: "{n} 個のパッケージ", rv_warn: "インストール前に", rv_no_base: "{name}: 本編ゲームが PS5 にもこのリストにもありません。本編なしではアップデートや DLC をインストールできない場合があります。", rv_installed: "{name} はすでに PS5 にインストールされています{version}。PS5 が再インストールを拒否する場合があります。",
     pkg_waiting: "待機中", pkg_installing: "インストール中", pkg_done: "インストール済み", pkg_failed: "インストール失敗", pkg_unknown: "不明",
     pkg_take_off: "リストから削除", pkg_again: "再インストール",
     pkg_e_space: "PS5 に空き容量がありません。容量を空けてから再インストールしてください。",
@@ -2597,13 +2610,54 @@ async function confirmInstall(paths) {
     box.appendChild(grid);
     if (!fits) box.appendChild(el("p", "msg bad", t("pkg_no_room", { need: fmtBytes(need), free: fmtBytes(free), short: fmtBytes(need + margin - free) })));
   } else box.appendChild(el("p", "hint", t("pkg_room_unknown")));
-  errors.forEach(function (e) { box.appendChild(el("p", "msg bad", e)); });
+  const review = reviewPkgs(pkgs, errors);
+  review.node.appendChild(box);
   const ok = await modal({
     title: pkgs.length === 1 ? t("pkg_confirm_one") : t("pkg_confirm_many", { n: pkgs.length }),
-    items: pkgs.map(function (c) { return [c.name || baseName(c.path), t("pkg_kind_" + c.kind), c.version ? "v" + c.version : "", fmtBytes(c.size)].filter(Boolean).join(" · "); }),
-    node: box, yes: fits ? t("install") : t("back"), no: fits ? undefined : null
+    node: review.node, yes: fits ? t("install") : t("back"), no: fits ? undefined : null
   });
-  return ok && fits ? pkgs.map(function (c) { return c.path; }) : [];
+  return ok && fits ? review.order : [];
+}
+/* The packages by game, in the order they install (a game before its updates, these before its DLC),
+ * with what to know before: a base game missing, a game already on the PS5, a file that could not be read */
+function reviewPkgs(pkgs, errors) {
+  const rank = { game: 0, update: 1, dlc: 2 }, groups = [], byId = {}, order = [], warns = errors.slice();
+  pkgs.forEach(function (c) {
+    const key = c.title_id || c.path;
+    if (!byId[key]) { byId[key] = { pkgs: [], size: 0 }; groups.push(byId[key]); }
+    byId[key].pkgs.push(c); byId[key].size += c.size;
+  });
+  const node = el("div", "review");
+  let n = 0;
+  groups.forEach(function (g) {
+    g.pkgs.sort(function (a, b) { return (rank[a.kind] || 0) - (rank[b.kind] || 0); });
+    const first = g.pkgs[0], hasGame = g.pkgs.some(function (c) { return c.kind === "game"; });
+    const name = (g.pkgs.find(function (c) { return c.name; }) || first).name || baseName(first.path);
+    const card = el("div", "rv-game"), head = el("div", "pkg-head"), who = el("div", "name");
+    if (g.pkgs.some(function (c) { return c.icon; })) head.appendChild(coverImg((g.pkgs.find(function (c) { return c.icon; })).path, first.size));
+    who.appendChild(el("b", "", name));
+    who.appendChild(el("small", "hint", [first.title_id, g.pkgs.length === 1 ? t("rv_one") : t("rv_many", { n: g.pkgs.length }), fmtBytes(g.size)].filter(Boolean).join(" · ")));
+    head.appendChild(who); card.appendChild(head);
+    const ol = el("ol", "rv-pkgs");
+    g.pkgs.forEach(function (c) {
+      const li = el("li");
+      li.appendChild(el("span", "rv-n", String(++n)));
+      li.appendChild(el("span", "kind kind-" + c.kind, t("pkg_kind_" + c.kind)));
+      li.appendChild(el("span", "", [c.version ? "v" + c.version : "", fmtBytes(c.size), baseName(c.path)].filter(Boolean).join(" · ")));
+      ol.appendChild(li);
+      order.push(c.path);
+      if (c.kind === "game" && c.installed) warns.push(t("rv_installed", { name: name, version: c.installed_version ? " (v" + c.installed_version + ")" : "" }));
+    });
+    if (!hasGame && !first.installed && first.kind !== "game") warns.push(t("rv_no_base", { name: name }));
+    card.appendChild(ol); node.appendChild(card);
+  });
+  if (warns.length) {
+    const w = el("div", "rv-warn"), ul = el("ul");
+    w.appendChild(el("b", "", t("rv_warn")));
+    warns.forEach(function (x) { ul.appendChild(el("li", "", x)); });
+    w.appendChild(ul); node.appendChild(w);
+  }
+  return { node: node, order: order };
 }
 async function installPkgs(asked) {
   const errors = [], paths = await confirmInstall(asked);
