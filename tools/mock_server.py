@@ -138,7 +138,11 @@ def tick():
                                                          {"id": 2, "size": 1200, "name": "readme.txt"}])
     global JOB
     if JOB and JOB["state"] == "running":
-        JOB["done"] = min(JOB["total"], JOB["done"] + max(1, JOB["total"] // 6))
+        # An extraction goes slower, as on the console, so its section on the page can be looked at
+        step = JOB["total"] // 40 if JOB["op"] == "extract" else JOB["total"] // 6
+        JOB["done"] = min(JOB["total"], JOB["done"] + max(1, step))
+        if JOB["op"] == "extract":
+            JOB["current"] = "Image0/sce_module/libc.prx"
         if JOB["done"] >= JOB["total"]:
             JOB["state"] = "done"
             finish_job(JOB)

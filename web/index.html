@@ -910,13 +910,15 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
           <div id="tb-list"></div>
           <div id="dl-list"></div>
         </div>
+        <div class="card" id="ex-card">
+          <h2 data-t="extractions"></h2>
+          <div id="ex-now"></div>
+          <h3 class="sub" data-t="ex_history"></h3>
+          <div id="ex-history"></div>
+        </div>
         <div class="card">
           <h2 data-t="history"></h2>
           <div id="history"></div>
-        </div>
-        <div class="card">
-          <h2 data-t="ex_history"></h2>
-          <div id="ex-history"></div>
         </div>
       </div>
     </div>
@@ -1076,7 +1078,7 @@ const I18N = {
     pkg_e_installer: "The PS5's installer refused it (code {code}).",
     pkg_e_gone: "The file is no longer there.",
     pkg_e_unknown: "The PS5 stopped saying how it goes. See in the PS5's notifications whether it installed.",
-    ex_history: "Extraction history", no_ex: "Extracted archives show up here.",
+    ex_history: "Extraction history", extractions: "Extractions", ex_running: "extracting", ex_file: "Now", no_ex: "Extracted archives show up here.",
     ex_done: "extracted", ex_failed: "failed", ex_cancelled: "cancelled", ex_missing: "folder not found", ex_deleted: "deleted",
     open_page: "Open the page on the PS5",
     catch_opening: "Opening the page of {host} on the PS5…", catch_watching: "Press the download button of {host} on the TV. {left}",
@@ -1168,7 +1170,7 @@ const I18N = {
     pkg_e_installer: "O instalador do PS5 recusou (código {code}).",
     pkg_e_gone: "O arquivo não está mais lá.",
     pkg_e_unknown: "O PS5 parou de dizer como vai a instalação. Veja nas notificações do PS5 se instalou.",
-    ex_history: "Histórico de extração", no_ex: "Os arquivos extraídos aparecem aqui.",
+    ex_history: "Histórico de extração", extractions: "Extrações", ex_running: "extraindo", ex_file: "Agora", no_ex: "Os arquivos extraídos aparecem aqui.",
     ex_done: "extraído", ex_failed: "falhou", ex_cancelled: "cancelado", ex_missing: "pasta não encontrada", ex_deleted: "excluído",
     open_page: "Abrir a página no PS5",
     catch_opening: "Abrindo a página de {host} no PS5…", catch_watching: "Aperte o botão de baixar de {host} na TV. {left}",
@@ -1260,7 +1262,7 @@ const I18N = {
     pkg_e_installer: "El instalador de la PS5 lo rechazó (código {code}).",
     pkg_e_gone: "El archivo ya no está.",
     pkg_e_unknown: "La PS5 dejó de informar cómo va. Mira en las notificaciones de la PS5 si se instaló.",
-    ex_history: "Historial de extracciones", no_ex: "Los archivos extraídos aparecen aquí.",
+    ex_history: "Historial de extracciones", extractions: "Extracciones", ex_running: "extrayendo", ex_file: "Ahora", no_ex: "Los archivos extraídos aparecen aquí.",
     ex_done: "extraído", ex_failed: "falló", ex_cancelled: "cancelado", ex_missing: "carpeta no encontrada", ex_deleted: "borrado",
     open_page: "Abrir la página en la PS5",
     catch_opening: "Abriendo la página de {host} en la PS5…", catch_watching: "Pulsa el botón de descarga de {host} en la TV. {left}",
@@ -1352,7 +1354,7 @@ const I18N = {
     pkg_e_installer: "L'installateur de la PS5 l'a refusé (code {code}).",
     pkg_e_gone: "Le fichier n'est plus là.",
     pkg_e_unknown: "La PS5 ne dit plus où elle en est. Regardez dans les notifications de la PS5 s'il s'est installé.",
-    ex_history: "Historique des extractions", no_ex: "Les archives extraites apparaissent ici.",
+    ex_history: "Historique des extractions", extractions: "Extractions", ex_running: "extraction", ex_file: "En cours", no_ex: "Les archives extraites apparaissent ici.",
     ex_done: "extrait", ex_failed: "échec", ex_cancelled: "annulé", ex_missing: "dossier introuvable", ex_deleted: "supprimé",
     open_page: "Ouvrir la page sur la PS5",
     catch_opening: "Ouverture de la page de {host} sur la PS5…", catch_watching: "Appuyez sur le bouton de téléchargement de {host} sur la TV. {left}",
@@ -1444,7 +1446,7 @@ const I18N = {
     pkg_e_installer: "Der Installer der PS5 hat es abgelehnt (Code {code}).",
     pkg_e_gone: "Die Datei ist nicht mehr da.",
     pkg_e_unknown: "Die PS5 meldet den Fortschritt nicht mehr. Sieh in den Benachrichtigungen der PS5 nach, ob es installiert wurde.",
-    ex_history: "Entpack-Verlauf", no_ex: "Entpackte Archive erscheinen hier.",
+    ex_history: "Entpack-Verlauf", extractions: "Entpacken", ex_running: "wird entpackt", ex_file: "Gerade", no_ex: "Entpackte Archive erscheinen hier.",
     ex_done: "entpackt", ex_failed: "fehlgeschlagen", ex_cancelled: "abgebrochen", ex_missing: "Ordner nicht gefunden", ex_deleted: "gelöscht",
     open_page: "Seite auf der PS5 öffnen",
     catch_opening: "Seite von {host} wird auf der PS5 geöffnet…", catch_watching: "Drücke auf dem TV den Download-Knopf von {host}. {left}",
@@ -1536,7 +1538,7 @@ const I18N = {
     pkg_e_installer: "Установщик PS5 отказал (код {code}).",
     pkg_e_gone: "Файла больше нет.",
     pkg_e_unknown: "PS5 перестала сообщать о ходе установки. Проверьте в уведомлениях PS5, установилось ли.",
-    ex_history: "История распаковки", no_ex: "Здесь появятся распакованные архивы.",
+    ex_history: "История распаковки", extractions: "Распаковка", ex_running: "распаковка", ex_file: "Сейчас", no_ex: "Здесь появятся распакованные архивы.",
     ex_done: "распакован", ex_failed: "ошибка", ex_cancelled: "отменено", ex_missing: "папка не найдена", ex_deleted: "удалено",
     open_page: "Открыть страницу на PS5",
     catch_opening: "Открываю страницу {host} на PS5…", catch_watching: "Нажмите кнопку загрузки {host} на ТВ. {left}",
@@ -1628,7 +1630,7 @@ const I18N = {
     pkg_e_installer: "PS5 のインストーラーに拒否されました（コード {code}）。",
     pkg_e_gone: "ファイルがもうありません。",
     pkg_e_unknown: "PS5 から進行状況が届かなくなりました。インストールされたか PS5 の通知を確認してください。",
-    ex_history: "展開履歴", no_ex: "展開したアーカイブがここに表示されます。",
+    ex_history: "展開履歴", extractions: "展開", ex_running: "展開中", ex_file: "処理中", no_ex: "展開したアーカイブがここに表示されます。",
     ex_done: "展開済み", ex_failed: "失敗", ex_cancelled: "キャンセル済み", ex_missing: "フォルダーが見つかりません", ex_deleted: "削除済み",
     open_page: "PS5 でページを開く",
     catch_opening: "PS5 で {host} のページを開いています…", catch_watching: "TV で {host} のダウンロードボタンを押してください。{left}",
@@ -2253,7 +2255,7 @@ async function poll() {
     if (!langFromUser && I18N[state.lang] && state.lang !== lang) { lang = state.lang; applyLang(); }
     $("ver").textContent = "v" + state.version;
     renderPhone();
-    renderDownloads(); renderJob(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderUpdate(); renderSupportAsk();
+    renderDownloads(); renderJob(); renderExNow(); renderRestHint(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderUpdate(); renderSupportAsk();
     if (tab === "dl") { loadHistory(); loadExtractions(); }
     if (tab === "pkg") loadPkg();
   } catch (e) { /* offline: the next poll tries again */ }
