@@ -879,6 +879,8 @@ static void run(dl_t *d)
      * with as many connections as the server took */
     long long done_at_start = d->done, last_save = now_ms();
     d->recv = d->done;
+    /* The speed of each minute goes to the log: the average at the end hides a slow stretch */
+    long long minute_t = last_save, minute_b = d->recv;
     long long samples_t[8], samples_b[8];
     int ns = 0, rounds_idle = 0, refreshed = 0, nworkers = ranges ? d->conns : 1;
     for (;;) {
@@ -914,7 +916,20 @@ static void run(dl_t *d)
             if (ns > 1 && samples_t[ns - 1] > samples_t[0])
                 d->speed = (double)(samples_b[ns - 1] - samples_b[0]) * 1000.0 / (double)(samples_t[ns - 1] - samples_t[0]);
             if (now > t_start) d->avg = (double)(d->recv - done_at_start) * 1000.0 / (double)(now - t_start);
+            long long recv = d->recv, done = d->done, size = d->size;
             pthread_mutex_unlock(&g_lock);
+            if (now - minute_t >= 60000) {
+                double mbs = (double)(recv - minute_b) * 1000.0 / (double)(now - minute_t) / (1024.0 * 1024.0);
+                const double gb = 1024.0 * 1024.0 * 1024.0;
+                if (size > 0)
+                    log_line("dl %d: %.2f MB/s over the last minute, %.2f of %.2f GB (%lld%%), %d connection(s)", d->id, mbs,
+                             (double)done / gb, (double)size / gb, done * 100 / size, alive);
+                else
+                    log_line("dl %d: %.2f MB/s over the last minute, %.2f GB so far, %d connection(s)", d->id, mbs,
+                             (double)done / gb, alive);
+                minute_t = now;
+                minute_b = recv;
+            }
             if (now - last_save >= 2000) {
                 save_part(d);
                 last_save = now;
