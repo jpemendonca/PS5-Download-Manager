@@ -48,7 +48,7 @@ Files:
 
 The page and notifications are in English, Portuguese, Spanish, French, German, Russian and Japanese. They follow the console's language, and the page has a selector at the top.
 
-Use **Theme** under the title to switch between Cartucho (the default), Ronin, Arcade, Turbo, Akira and Campfire. Each browser remembers its own choice. Progress animations follow your device's reduced motion preference.
+Use **Theme** under the title to switch between Cartucho (the default), Sky, Arcade, Turbo, Akira and Neko Café. Each browser remembers its own choice. Progress animations follow your device's reduced motion preference.
 
 ## Which links work
 
