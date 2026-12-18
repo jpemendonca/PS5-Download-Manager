@@ -436,7 +436,7 @@ footer .support-foot { color: #f9a8d4; }
   .roots { grid-template-columns: 1fr; }
 }
 [hidden] { display: none !important; }
-/* The art is one sprite sheet, three columns by two rows, served as /art.jpg: as a data URI in the CSS it never showed on the PS5 (PS5, 18 Dec). */
+/* Each theme's art is a file, /art/<theme>.jpg: as a data URI in the CSS it never showed on the PS5 (PS5, 18 Dec). */
 :root {
   --bg-deep: #101909; --surface: #1c2a12; --ps-cyan: #d5f66d;
   --poster: #d5f66d; --print: #182709; --radius: 4px; --display: Consolas, monospace;
@@ -522,8 +522,7 @@ main > .card, main > section:not(#page-dl), .dl-grid, footer { max-width: 1440px
 .scene > .scene-art {
   position: absolute; z-index: 0; width: 56vw; height: 56vw;
   top: 50%; -webkit-transform: translateY(-50%); transform: translateY(-50%); right: 0;
-  background-color: transparent; background-image: url(/art.jpg); background-repeat: no-repeat;
-  background-size: 300% 200%; background-position: 0 0;
+  background-color: transparent; background-repeat: no-repeat; background-size: cover; background-position: center;
   -webkit-mask-image: linear-gradient(90deg,transparent 1%,rgba(0,0,0,.08) 13%,black 34%);
   mask-image: linear-gradient(90deg,transparent 1%,rgba(0,0,0,.08) 13%,black 34%);
 }
@@ -531,11 +530,11 @@ main > .card, main > section:not(#page-dl), .dl-grid, footer { max-width: 1440px
   content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 0;
   background: var(--texture,none);
 }
-[data-theme="sky"] .scene > .scene-art { background-position: 50% 0; }
-[data-theme="arcade"] .scene > .scene-art { background-position: 100% 0; }
-[data-theme="turbo"] .scene > .scene-art { background-position: 0 100%; }
-[data-theme="akira"] .scene > .scene-art { background-position: 50% 100%; }
-[data-theme="neko"] .scene > .scene-art { background-position: 100% 100%; }
+[data-theme="sky"] .scene > .scene-art { background-image: url(/art/sky.jpg); }
+[data-theme="arcade"] .scene > .scene-art { background-image: url(/art/arcade.jpg); }
+[data-theme="turbo"] .scene > .scene-art { background-image: url(/art/turbo.jpg); }
+[data-theme="akira"] .scene > .scene-art { background-image: url(/art/akira.jpg); }
+[data-theme="neko"] .scene > .scene-art { background-image: url(/art/neko.jpg); }
 .pair { display: flex; align-items: center; gap: 2vw; width: 46vw; margin: 1.7vw 0 1vw; }
 .pair .qr { width: 19vw; flex: none; background: white; box-shadow: .45vw .45vw var(--print); }
 .pair svg { display: block; width: 100%; }
@@ -620,7 +619,7 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
   .dl-main .card > h2, #new-card h2 { font-size: 1.15em; }
   #fs-list .item { padding: 10px; }
 }
-[data-theme='cartucho'] .scene > .scene-art { background-image: url(/art-cartucho.png); background-position: center; background-size: cover; image-rendering: pixelated; }
+[data-theme='cartucho'] .scene > .scene-art { background-image: url(/art/cartucho.png); image-rendering: -webkit-optimize-contrast; image-rendering: pixelated; }
 /* The fill tracks bytes. Only the decoration moves independently. */
 .bar.running, .bar.active { height: 14px; border-radius: 2px; background: var(--bar-bg); }
 .bar.running > div, .bar.active > div {

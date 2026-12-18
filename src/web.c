@@ -18,8 +18,13 @@
 #include "version.h"
 #include "web_index.h"  /* generated from web/index.html by tools/embed_web.py */
 #include "web_start.h"  /* generated from web/start.html */
-#include "web_art.h"    /* the themes' sprite sheet, web/art.jpg */
-#include "web_art_cartucho.h"  /* web/art-cartucho.png */
+/* The themes' art, generated from web/art/ */
+#include "art_akira_jpg.h"
+#include "art_arcade_jpg.h"
+#include "art_cartucho_png.h"
+#include "art_neko_jpg.h"
+#include "art_sky_jpg.h"
+#include "art_turbo_jpg.h"
 
 #include <errno.h>
 #include <netinet/in.h>
@@ -79,6 +84,31 @@ static void send_manifest(int fd)
     int n = snprintf(m, sizeof(m), "CACHE MANIFEST\n# PS5 Download Manager %s build %d start page %08x\n\nCACHE:\n/start\n\nNETWORK:\n*\n",
                      PSDM_VERSION, PSDM_BUILD, (unsigned)h);
     respond_cacheable(fd, "text/cache-manifest", m, (size_t)n);
+}
+
+static void respond(int fd, int code, const char *type, const char *extra, const void *body, size_t len);
+
+/* One theme's picture. Logged: in CSS as data URIs the themes' art never showed on the PS5 (PS5, 18 Dec). */
+static void send_art(int fd, const char *name)
+{
+    static const struct {
+        const char *name, *data;
+        size_t len;
+    } art[] = {
+        { "akira.jpg", ART_akira, ART_AKIRA_LEN },
+        { "arcade.jpg", ART_arcade, ART_ARCADE_LEN },
+        { "cartucho.png", ART_cartucho, ART_CARTUCHO_LEN },
+        { "neko.jpg", ART_neko, ART_NEKO_LEN },
+        { "sky.jpg", ART_sky, ART_SKY_LEN },
+        { "turbo.jpg", ART_turbo, ART_TURBO_LEN },
+    };
+    for (size_t i = 0; i < sizeof(art) / sizeof(art[0]); i++)
+        if (!strcmp(name, art[i].name)) {
+            log_line("web: art %s asked", name);
+            respond_cacheable(fd, strstr(name, ".png") ? "image/png" : "image/jpeg", art[i].data, art[i].len);
+            return;
+        }
+    respond(fd, 404, "text/plain", NULL, "not found", 9);
 }
 
 static void respond(int fd, int code, const char *type, const char *extra, const void *body, size_t len)
@@ -553,12 +583,8 @@ static void handle(int fd)
         respond(fd, 200, "text/html; charset=utf-8", NULL, HTML_INDEX, HTML_INDEX_LEN);
     } else if (!strcmp(target, "/start")) {
         respond_cacheable(fd, "text/html; charset=utf-8", HTML_START, HTML_START_LEN);
-    } else if (!strcmp(target, "/art.jpg") || !strcmp(target, "/art-cartucho.png")) {
-        /* Logged: in CSS as data URIs the themes' art never showed on the PS5 (PS5, 18 Dec), so a run tells whether it was asked */
-        int jpg = target[4] == '.';
-        log_line("web: %s asked", target);
-        respond_cacheable(fd, jpg ? "image/jpeg" : "image/png", jpg ? WEB_ART : WEB_ART_CARTUCHO,
-                          jpg ? WEB_ART_LEN : WEB_ART_CARTUCHO_LEN);
+    } else if (!strncmp(target, "/art/", 5)) {
+        send_art(fd, target + 5);
     } else if (!strcmp(target, "/ps5dm.appcache")) {
         send_manifest(fd);
     } else if (!strcmp(target, "/ping")) {

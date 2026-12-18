@@ -42,13 +42,15 @@ $(GEN)/web_index.h: web/index.html tools/embed_web.py
 $(GEN)/web_start.h: web/start.html tools/embed_web.py
 	@mkdir -p $(GEN)
 	python3 tools/embed_web.py $< $@ HTML_START
-$(GEN)/web_art.h: web/art.jpg tools/embed_web.py
+# The themes' art, one picture each: web/art/sky.jpg gives art_sky_jpg.h with ART_sky and ART_SKY_LEN
+ART_H := $(patsubst web/art/%,$(GEN)/art_%.h,$(subst .,_,$(wildcard web/art/*)))
+$(GEN)/art_%_jpg.h: web/art/%.jpg tools/embed_web.py
 	@mkdir -p $(GEN)
-	python3 tools/embed_web.py $< $@ WEB_ART
-$(GEN)/web_art_cartucho.h: web/art-cartucho.png tools/embed_web.py
+	python3 tools/embed_web.py $< $@ ART_$*
+$(GEN)/art_%_png.h: web/art/%.png tools/embed_web.py
 	@mkdir -p $(GEN)
-	python3 tools/embed_web.py $< $@ WEB_ART_CARTUCHO
-$(BUILD)/web.o: $(GEN)/web_index.h $(GEN)/web_start.h $(GEN)/web_art.h $(GEN)/web_art_cartucho.h
+	python3 tools/embed_web.py $< $@ ART_$*
+$(BUILD)/web.o: $(GEN)/web_index.h $(GEN)/web_start.h $(ART_H)
 
 $(GEN)/launcher_icon.h: assets/launcher/icon0.png tools/embed_web.py
 	@mkdir -p $(GEN)

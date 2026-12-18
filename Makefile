@@ -29,8 +29,7 @@ test: $(DEPS_O)
 	@mkdir -p $(GEN)
 	python3 tools/embed_web.py web/index.html $(GEN)/web_index.h HTML_INDEX
 	python3 tools/embed_web.py web/start.html $(GEN)/web_start.h HTML_START
-	python3 tools/embed_web.py web/art.jpg $(GEN)/web_art.h WEB_ART
-	python3 tools/embed_web.py web/art-cartucho.png $(GEN)/web_art_cartucho.h WEB_ART_CARTUCHO
+	for f in web/art/*; do n=$$(basename $$f); python3 tools/embed_web.py $$f $(GEN)/art_$${n%.*}_$${n##*.}.h ART_$${n%.*}; done
 	$(CC_HOST) $(HFLAGS) src/json.c src/http.c src/log.c tests/test_parse.c -lpthread -o $(BUILD)/test_parse
 	./$(BUILD)/test_parse
 	$(CC_HOST) $(HFLAGS) src/http.c src/log.c src/resolve.c tests/test_resolve.c -lpthread -o $(BUILD)/test_resolve
