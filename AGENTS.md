@@ -113,6 +113,6 @@ Only rules you can check by reading a diff.
 | `src/launcher.c` | Media tab tile (`PSDM00001`) |
 | `src/log.c`, `src/ui_text.c`, `src/util.c` | Log file, notifications and their texts, clock and threads |
 | `certs/mozilla-roots.pem` | Mozilla root certificates, embedded in the ELF |
-| `assets/launcher/icon0.png` | Tile icon, drawn by `tools/make_icon.py` |
+| `assets/launcher/icon0.png` | Tile icon, a finished 512x512 picture from the maintainer: replace it, never redraw it |
 | `tests/` | Host tests (`make test`) |
-| `tools/` | Embedder, i18n check, mock page server (`python tools/mock_server.py`), icon drawer |
+| `tools/` | Embedder, i18n check, mock page server (`python tools/mock_server.py`) |

@@ -8,7 +8,7 @@ From BlueBird, the maintainer's sibling project, which took them from OmniPad CE
 
 - `src/log.c`, `src/log.h`: unchanged but for the kernel log tag.
 - `src/util.c`, `src/launcher.c`, `src/ui_text.c`, `src/web.c`, `src/main.c`: adapted (names, paths, texts, routes).
-- `tools/embed_web.py`, `tools/check_i18n.py`, `tools/make_icon.py`, `ps5.mk`, `Makefile`: adapted.
+- `tools/embed_web.py`, `tools/check_i18n.py`, `ps5.mk`, `Makefile`: adapted.
 
 ## Mozilla root certificates (MPL-2.0)
 
