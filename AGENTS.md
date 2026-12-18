@@ -53,6 +53,7 @@ The gate never runs on a PS5. It does not prove that a download is fast on the c
 ## Test builds and releases
 
 - Test build: `make -f ps5.mk VERSION=<x.y.z-label> BUILD_NUM=<n>`. Rename the output to `dist/PS5-Download-Manager-b<n>-test-<topic>.elf` and remove copies it supersedes.
+- `dist/` holds one ELF: the test build handed over last. After every gate run or build, delete every other `.elf` there without being asked: older test builds, builds left by other sessions, the gate's `PS5-Download-Manager.elf` and its versioned copy. The maintainer should never have to ask for this. Only during a release does `PS5-Download-Manager.elf` stay, until it is uploaded. Files that are not ELFs are left alone.
 - Release: only when the maintainer asks for one in the chat. Bump `src/version.h`, run the full gate after `make -f ps5.mk clean`, tag `vX.Y.Z` on `main`, and run `gh release create` with `dist/PS5-Download-Manager.elf`. Never mark it as a pre-release. Release notes in English and positive, listing as tested only what was tested on the PS5. Anything left open goes to the maintainer in the chat.
 
 ## Reading the PS5
