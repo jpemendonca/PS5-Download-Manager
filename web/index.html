@@ -436,7 +436,8 @@ footer .support-foot { color: #f9a8d4; }
   .roots { grid-template-columns: 1fr; }
 }
 [hidden] { display: none !important; }
-/* Each theme's art is a file, /art/<theme>.jpg: as a data URI in the CSS it never showed on the PS5 (PS5, 18 Dec). */
+/* Each theme's art is a file, /art/<theme>.jpg: as a data URI in the CSS it never showed on the PS5 (PS5, 18 Dec).
+   artCss() names it with the build, so the browser keeps it until the next build. */
 :root {
   --bg-deep: #101909; --surface: #1c2a12; --ps-cyan: #d5f66d;
   --poster: #d5f66d; --print: #182709; --radius: 4px; --display: Consolas, monospace;
@@ -530,11 +531,6 @@ main > .card, main > section:not(#page-dl), .dl-grid, footer { max-width: 1440px
   content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 0;
   background: var(--texture,none);
 }
-[data-theme="sky"] .scene > .scene-art { background-image: url(/art/sky.jpg); }
-[data-theme="arcade"] .scene > .scene-art { background-image: url(/art/arcade.jpg); }
-[data-theme="turbo"] .scene > .scene-art { background-image: url(/art/turbo.jpg); }
-[data-theme="akira"] .scene > .scene-art { background-image: url(/art/akira.jpg); }
-[data-theme="neko"] .scene > .scene-art { background-image: url(/art/neko.jpg); }
 .pair { display: flex; align-items: center; gap: 2vw; width: 46vw; margin: 1.7vw 0 1vw; }
 .pair .qr { width: 19vw; flex: none; background: white; box-shadow: .45vw .45vw var(--print); }
 .pair svg { display: block; width: 100%; }
@@ -619,7 +615,7 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
   .dl-main .card > h2, #new-card h2 { font-size: 1.15em; }
   #fs-list .item { padding: 10px; }
 }
-[data-theme='cartucho'] .scene > .scene-art { background-image: url(/art/cartucho.png); image-rendering: -webkit-optimize-contrast; image-rendering: pixelated; }
+[data-theme='cartucho'] .scene > .scene-art { image-rendering: -webkit-optimize-contrast; image-rendering: pixelated; }
 /* The fill tracks bytes. Only the decoration moves independently. */
 .bar.running, .bar.active { height: 14px; border-radius: 2px; background: var(--bar-bg); }
 .bar.running > div, .bar.active > div {
@@ -2105,6 +2101,15 @@ $("lang").onchange = function () { lang = $("lang").value; langFromUser = true; 
 
 /* ---------- state ---------- */
 let state = null;
+/* The themes' pictures, with the build in their address: the server lets the browser keep them (no download at each opening) */
+function artCss(b) {
+  const art = { sky: "sky.jpg", arcade: "arcade.jpg", turbo: "turbo.jpg", akira: "akira.jpg", neko: "neko.jpg", cartucho: "cartucho.png" };
+  let css = "";
+  for (const t in art) css += '[data-theme="' + t + '"] .scene > .scene-art { background-image: url(/art/' + art[t] + "?b=" + b + "); }\n";
+  const el = document.createElement("style");
+  el.textContent = css;
+  document.head.appendChild(el);
+}
 /* After an update the new copy answers with another version: reload to get its page (PS5, 10 Dec) */
 let pageBuild = "";
 async function poll() {
@@ -2113,6 +2118,7 @@ async function poll() {
     state = await r.json();
     const build = state.version + "/" + state.build;
     if (pageBuild && build !== pageBuild) { location.reload(); return; }
+    if (!pageBuild) artCss(state.build);
     pageBuild = build;
     if (!langFromUser && I18N[state.lang] && state.lang !== lang) { lang = state.lang; applyLang(); }
     $("ver").textContent = "v" + state.version;

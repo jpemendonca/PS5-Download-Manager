@@ -65,12 +65,12 @@ static void write_all(int fd, const void *buf, size_t len)
 }
 
 /* Answers the browser may keep: the tile's start page and its AppCache manifest. A no-store answer
- * can stop WebKit caching them (BlueBird, after HearBridge). */
-static void respond_cacheable(int fd, const char *type, const void *body, size_t len)
+ * can stop WebKit caching them (BlueBird, after HearBridge). extra is more header lines, or NULL. */
+static void respond_cacheable(int fd, const char *type, const char *extra, const void *body, size_t len)
 {
-    char hdr[256];
-    int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n",
-                     type, len);
+    char hdr[320];
+    int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %zu\r\n%sConnection: close\r\n\r\n",
+                     type, len, extra ? extra : "");
     write_all(fd, hdr, (size_t)n);
     write_all(fd, body, len);
 }
@@ -83,12 +83,13 @@ static void send_manifest(int fd)
     char m[200];
     int n = snprintf(m, sizeof(m), "CACHE MANIFEST\n# PS5 Download Manager %s build %d start page %08x\n\nCACHE:\n/start\n\nNETWORK:\n*\n",
                      PSDM_VERSION, PSDM_BUILD, (unsigned)h);
-    respond_cacheable(fd, "text/cache-manifest", m, (size_t)n);
+    respond_cacheable(fd, "text/cache-manifest", NULL, m, (size_t)n);
 }
 
 static void respond(int fd, int code, const char *type, const char *extra, const void *body, size_t len);
 
-/* One theme's picture. Logged: in CSS as data URIs the themes' art never showed on the PS5 (PS5, 18 Dec). */
+/* One theme's picture. Logged: in CSS as data URIs the themes' art never showed on the PS5 (PS5, 18 Dec).
+ * The page asks for it with the build in the address, so the browser may keep it for a year. */
 static void send_art(int fd, const char *name)
 {
     static const struct {
@@ -105,7 +106,8 @@ static void send_art(int fd, const char *name)
     for (size_t i = 0; i < sizeof(art) / sizeof(art[0]); i++)
         if (!strcmp(name, art[i].name)) {
             log_line("web: art %s asked", name);
-            respond_cacheable(fd, strstr(name, ".png") ? "image/png" : "image/jpeg", art[i].data, art[i].len);
+            respond_cacheable(fd, strstr(name, ".png") ? "image/png" : "image/jpeg", "Cache-Control: max-age=31536000\r\n",
+                              art[i].data, art[i].len);
             return;
         }
     respond(fd, 404, "text/plain", NULL, "not found", 9);
@@ -582,7 +584,7 @@ static void handle(int fd)
     } else if (!strcmp(target, "/") || !strcmp(target, "/index.html")) {
         respond(fd, 200, "text/html; charset=utf-8", NULL, HTML_INDEX, HTML_INDEX_LEN);
     } else if (!strcmp(target, "/start")) {
-        respond_cacheable(fd, "text/html; charset=utf-8", HTML_START, HTML_START_LEN);
+        respond_cacheable(fd, "text/html; charset=utf-8", NULL, HTML_START, HTML_START_LEN);
     } else if (!strncmp(target, "/art/", 5)) {
         send_art(fd, target + 5);
     } else if (!strcmp(target, "/ps5dm.appcache")) {
