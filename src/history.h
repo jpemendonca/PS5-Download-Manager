@@ -21,4 +21,7 @@ void history_json(jb_t *b);
 /* 1 when a download with this name and size is in the history. */
 int history_has_file(const char *name, long long size);
 
+/* How many records are finished downloads (the file kept or deleted since), not cancelled ones. */
+int history_done_count(void);
+
 #endif /* HISTORY_H */

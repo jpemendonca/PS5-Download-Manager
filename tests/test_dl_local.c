@@ -499,6 +499,7 @@ static void test_history_move_delete_cancel_follow_the_file(void)
     sleep_ms(300);
     hist_state(id, state, path);
     check(!strcmp(state, "deleted"), "history: a deleted file is shown as deleted");
+    int finished = history_done_count();
     server(1, 0, 0, 4000);
     int id2 = add("/files/game.bin", 2);
     wait_for(id2, 1024 * 1024);
@@ -506,12 +507,14 @@ static void test_history_move_delete_cancel_follow_the_file(void)
     for (int i = 0; i < 500 && view(id2).found; i++) sleep_ms(10);
     hist_state(id2, state, path);
     check(!strcmp(state, "cancelled"), "history: a cancelled download is shown as cancelled");
+    check(history_done_count() == finished, "history: a cancelled download is not counted as finished");
     server(1, 0, 0, 0);
     int id3 = add("/files/game.bin", 4);
     wait_for(id3, 0);
     remove_file("game.bin");
     hist_state(id3, state, path);
     check(!strcmp(state, "missing"), "history: a file removed by something else is missing");
+    check(history_done_count() == finished + 1, "history: a finished download is counted, whatever became of its file");
     check(history_remove(id3) && !history_remove(id3), "history: a record is dropped once");
 }
 

@@ -39,6 +39,7 @@
 #include <strings.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #define LOG_TAIL  32768
@@ -207,7 +208,7 @@ static void send_state(int fd, const char *head)
     tb_json(&b);
     jb_printf(&b, ",");
     upd_json(&b);
-    jb_printf(&b, "}");
+    jb_printf(&b, ",\"support\":%s}", settings_support_due(history_done_count(), (long long)time(NULL)) ? "true" : "false");
     respond_json(fd, 200, &b);
     jb_free(&b);
 }
@@ -638,6 +639,12 @@ static void handle(int fd)
         int ok = json_get(body, "limit") != NULL;
         if (ok) settings_set_limit(json_num(body, "limit", 0));
         respond_result(fd, ok, "limit is required");
+    } else if (!strcmp(target, "/api/support") && !strcmp(method, "POST")) {
+        char action[16] = "";
+        json_str(body, "action", action, sizeof(action));
+        int ok = !strcmp(action, "closed") || !strcmp(action, "opened");
+        if (ok) settings_support_answered(!strcmp(action, "opened"), (long long)time(NULL));
+        respond_result(fd, ok, "action must be closed or opened");
     } else if (!strcmp(target, "/api/update") && !strcmp(method, "POST")) {
         char err[128] = "";
         respond_result(fd, upd_start(err, sizeof(err)), err);

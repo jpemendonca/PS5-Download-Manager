@@ -86,6 +86,9 @@ header .ver { color: var(--ink-dim); font-size: .72em; font-weight: 400; }
 .upd-toast .btn { flex: none; }
 .upd-toast .x { border: 0; background: none; color: inherit; opacity: .7; font-size: 1.2em; cursor: pointer; padding: 4px 8px; }
 @media (max-width: 900px) { .upd-toast { top: 112px; } }
+/* The support balloon: the same place, now and then (from the second finished download; closed, a week later) */
+.upd-toast.love { background: #2a1022; color: #fce7f3; border-color: rgba(244, 114, 182, .5); border-radius: 16px; width: calc(100vw - 24px); max-width: 560px; }
+.upd-toast.love p { white-space: normal; }
 
 nav {
   display: inline-flex; gap: 4px; padding: 4px;
@@ -777,6 +780,7 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
   </div>
 </header>
 <div class="upd-toast" id="upd-bar" role="status" hidden><p id="upd-text"></p><button class="btn primary small" id="upd-go" data-t="upd_now"></button><button class="x" id="upd-x" type="button" aria-label="Close">×</button></div>
+<div class="upd-toast love" id="sup-bar" role="status" hidden><p data-t="sup_text"></p><button class="btn primary small" id="sup-go" data-t="support_btn"></button><button class="x" id="sup-x" type="button" aria-label="Close">×</button></div>
 <main>
   <div class="card" id="job" hidden>
     <div class="row"><div class="grow" id="job-text"></div><button class="btn small danger" id="job-cancel" data-t="cancel"></button></div>
@@ -953,7 +957,7 @@ const I18N = {
     yes_cancel: "Cancel and delete", keep: "Keep downloading", back: "Back",
     new_link_t: "New link for \"{name}\"", new_link_hint: "Paste a fresh direct link to the same file. It resumes where it stopped if the file is the same.",
     save: "Save", ok: "OK",
-    support_btn: "Support", support_foot: "Like the project? Support my work", support_t: "Like the project? Support my work",
+    support_btn: "Support", support_foot: "Like the project? Support my work", support_t: "Like the project? Support my work", sup_text: "Enjoying PS5 Download Manager? If it helped you, consider supporting the project.",
     support_text: "PS5 Download Manager is free. Any amount helps keep it going.", support_scan: "Point your phone's camera at one of the codes.",
     support_livepix: "Pix, from Brazil", support_kofi: "Card or PayPal, from anywhere", support_open: "Open {name}", support_close: "Close",
     up: "Up", new_folder: "New folder", rename: "Rename", copy: "Copy",
@@ -1045,7 +1049,7 @@ const I18N = {
     yes_cancel: "Cancelar e apagar", keep: "Continuar baixando", back: "Voltar",
     new_link_t: "Novo link para \"{name}\"", new_link_hint: "Cole um link direto novo do mesmo arquivo. Ele continua de onde parou se o arquivo for o mesmo.",
     save: "Salvar", ok: "OK",
-    support_btn: "Apoiar", support_foot: "Curtiu o projeto? Apoie meu trabalho", support_t: "Curtiu o projeto? Apoie meu trabalho",
+    support_btn: "Apoiar", support_foot: "Curtiu o projeto? Apoie meu trabalho", support_t: "Curtiu o projeto? Apoie meu trabalho", sup_text: "Curtindo o PS5 Download Manager? Se ele te ajudou, considere apoiar o projeto.",
     support_text: "O PS5 Download Manager é grátis. Qualquer valor ajuda a manter o projeto.", support_scan: "Aponte a câmera do celular para um dos códigos.",
     support_livepix: "Pix, do Brasil", support_kofi: "Cartão ou PayPal, de qualquer país", support_open: "Abrir {name}", support_close: "Fechar",
     up: "Subir", new_folder: "Nova pasta", rename: "Renomear", copy: "Copiar",
@@ -1137,7 +1141,7 @@ const I18N = {
     yes_cancel: "Cancelar y borrar", keep: "Seguir descargando", back: "Volver",
     new_link_t: "Nuevo enlace para \"{name}\"", new_link_hint: "Pega un enlace directo nuevo al mismo archivo. Sigue donde se detuvo si el archivo es el mismo.",
     save: "Guardar", ok: "OK",
-    support_btn: "Apoyar", support_foot: "¿Te gusta el proyecto? Apoya mi trabajo", support_t: "¿Te gusta el proyecto? Apoya mi trabajo",
+    support_btn: "Apoyar", support_foot: "¿Te gusta el proyecto? Apoya mi trabajo", support_t: "¿Te gusta el proyecto? Apoya mi trabajo", sup_text: "¿Te gusta PS5 Download Manager? Si te ha ayudado, considera apoyar el proyecto.",
     support_text: "PS5 Download Manager es gratis. Cualquier cantidad ayuda a mantenerlo.", support_scan: "Apunta la cámara del móvil a uno de los códigos.",
     support_livepix: "Pix, desde Brasil", support_kofi: "Tarjeta o PayPal, desde cualquier lugar", support_open: "Abrir {name}", support_close: "Cerrar",
     up: "Subir", new_folder: "Nueva carpeta", rename: "Renombrar", copy: "Copiar",
@@ -1229,7 +1233,7 @@ const I18N = {
     yes_cancel: "Annuler et supprimer", keep: "Continuer", back: "Retour",
     new_link_t: "Nouveau lien pour \"{name}\"", new_link_hint: "Collez un nouveau lien direct vers le même fichier. Il reprend là où il s'est arrêté si le fichier est le même.",
     save: "Enregistrer", ok: "OK",
-    support_btn: "Soutenir", support_foot: "Vous aimez le projet ? Soutenez mon travail", support_t: "Vous aimez le projet ? Soutenez mon travail",
+    support_btn: "Soutenir", support_foot: "Vous aimez le projet ? Soutenez mon travail", support_t: "Vous aimez le projet ? Soutenez mon travail", sup_text: "Vous appréciez PS5 Download Manager ? S'il vous a aidé, pensez à soutenir le projet.",
     support_text: "PS5 Download Manager est gratuit. Chaque don aide à le faire vivre.", support_scan: "Visez l'un des codes avec l'appareil photo du téléphone.",
     support_livepix: "Pix, depuis le Brésil", support_kofi: "Carte ou PayPal, de partout", support_open: "Ouvrir {name}", support_close: "Fermer",
     up: "Remonter", new_folder: "Nouveau dossier", rename: "Renommer", copy: "Copier",
@@ -1321,7 +1325,7 @@ const I18N = {
     yes_cancel: "Abbrechen und löschen", keep: "Weiterladen", back: "Zurück",
     new_link_t: "Neuer Link für \"{name}\"", new_link_hint: "Füge einen neuen direkten Link zur selben Datei ein. Es geht dort weiter, wo es aufgehört hat, wenn die Datei dieselbe ist.",
     save: "Speichern", ok: "OK",
-    support_btn: "Unterstützen", support_foot: "Gefällt dir das Projekt? Unterstütze meine Arbeit", support_t: "Gefällt dir das Projekt? Unterstütze meine Arbeit",
+    support_btn: "Unterstützen", support_foot: "Gefällt dir das Projekt? Unterstütze meine Arbeit", support_t: "Gefällt dir das Projekt? Unterstütze meine Arbeit", sup_text: "Gefällt dir PS5 Download Manager? Wenn er dir geholfen hat, unterstütze doch das Projekt.",
     support_text: "PS5 Download Manager ist kostenlos. Jeder Betrag hilft, es am Leben zu halten.", support_scan: "Richte die Handykamera auf einen der Codes.",
     support_livepix: "Pix, aus Brasilien", support_kofi: "Karte oder PayPal, von überall", support_open: "{name} öffnen", support_close: "Schließen",
     up: "Nach oben", new_folder: "Neuer Ordner", rename: "Umbenennen", copy: "Kopieren",
@@ -1413,7 +1417,7 @@ const I18N = {
     yes_cancel: "Отменить и удалить", keep: "Продолжить загрузку", back: "Назад",
     new_link_t: "Новая ссылка для \"{name}\"", new_link_hint: "Вставьте новую прямую ссылку на тот же файл. Загрузка продолжится с места остановки, если файл тот же.",
     save: "Сохранить", ok: "OK",
-    support_btn: "Поддержать", support_foot: "Нравится проект? Поддержите мою работу", support_t: "Нравится проект? Поддержите мою работу",
+    support_btn: "Поддержать", support_foot: "Нравится проект? Поддержите мою работу", support_t: "Нравится проект? Поддержите мою работу", sup_text: "Нравится PS5 Download Manager? Если он вам помог, поддержите проект.",
     support_text: "PS5 Download Manager бесплатен. Любая сумма помогает его развивать.", support_scan: "Наведите камеру телефона на один из кодов.",
     support_livepix: "Pix, из Бразилии", support_kofi: "Карта или PayPal, из любой страны", support_open: "Открыть {name}", support_close: "Закрыть",
     up: "Вверх", new_folder: "Новая папка", rename: "Переименовать", copy: "Копировать",
@@ -1505,7 +1509,7 @@ const I18N = {
     yes_cancel: "キャンセルして削除", keep: "ダウンロードを続ける", back: "戻る",
     new_link_t: "\"{name}\" の新しいリンク", new_link_hint: "同じファイルへの新しい直接リンクを貼り付けてください。同じファイルなら止まったところから再開します。",
     save: "保存", ok: "OK",
-    support_btn: "支援する", support_foot: "気に入りましたか？ 開発を支援してください", support_t: "気に入りましたか？ 開発を支援してください",
+    support_btn: "支援する", support_foot: "気に入りましたか？ 開発を支援してください", support_t: "気に入りましたか？ 開発を支援してください", sup_text: "PS5 Download Manager は役に立っていますか？よろしければ、プロジェクトの支援をご検討ください。",
     support_text: "PS5 Download Manager は無料です。少額でも開発の継続に役立ちます。", support_scan: "スマホのカメラでどれかのコードを読み取ってください。",
     support_livepix: "Pix（ブラジルから）", support_kofi: "カードまたは PayPal（どこからでも）", support_open: "{name} を開く", support_close: "閉じる",
     up: "上へ", new_folder: "新しいフォルダー", rename: "名前を変更", copy: "コピー",
@@ -1882,7 +1886,20 @@ $("upd-go").onclick = async function () {
   catch (e) { await modal({ title: e.message === "busy" ? t("upd_busy") : t("job_failed", { error: errText(e.message) }), no: null }); }
   poll();
 };
-$("upd-x").onclick = function () { updClosed = state && state.update ? state.update.latest : ""; renderUpdate(); };
+$("upd-x").onclick = function () { updClosed = state && state.update ? state.update.latest : ""; renderUpdate(); renderSupportAsk(); };
+
+/* ---------- the support balloon: the PS5 says when, and keeps the answer for every device ---------- */
+let supAnswered = false;
+function renderSupportAsk() {
+  $("sup-bar").hidden = !(state && state.support) || supAnswered || !$("upd-bar").hidden;
+}
+function answerSupport(action) {
+  supAnswered = true;
+  renderSupportAsk();
+  api("POST", "/api/support", { action: action }).catch(function () { /* asked again at the next opening */ });
+}
+$("sup-go").onclick = function () { answerSupport("opened"); showSupport(); };
+$("sup-x").onclick = function () { answerSupport("closed"); };
 
 /* ---------- saved links (SPECS "Saved links") ---------- */
 let savedData = [], savedShown = "";
@@ -2158,7 +2175,7 @@ async function poll() {
     if (!langFromUser && I18N[state.lang] && state.lang !== lang) { lang = state.lang; applyLang(); }
     $("ver").textContent = "v" + state.version;
     renderPhone();
-    renderDownloads(); renderJob(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderUpdate();
+    renderDownloads(); renderJob(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderUpdate(); renderSupportAsk();
     if (tab === "dl") { loadHistory(); loadExtractions(); }
     if (tab === "pkg") loadPkg();
   } catch (e) { /* offline: the next poll tries again */ }

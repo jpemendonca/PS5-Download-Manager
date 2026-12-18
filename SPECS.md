@@ -258,6 +258,7 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `POST /api/fs/extract` | `{path, to, password?, subfolder?, delete?}` (`subfolder` defaults to true). Starts a job; `path` may be any part. The job's `code` says why it failed: `need_password`, `wrong_password`, `missing` (a part), `space`, `damaged`, `unsupported`, `unsafe`, `busy`, `write`, `exists` (without `subfolder`: a name is taken, and `error` is that name). |
 | `POST /api/fs/job/cancel` | Cancel the running job |
 | `POST /api/settings` | `{limit}` in bytes a second, 0 for none. `/api/state` has it in `settings`. |
+| `POST /api/support` | `{action}`: `closed` (the user closed the support balloon) or `opened` (the user opened the ways to support from it). `/api/state` has `support`: true while the balloon is due. |
 | `POST /api/update` | Download the newer release now and start it. `400` with `error` `busy` while the console works, or when there is none. `/api/state` has `update`: `current`, `latest`, `available`, `state` (`idle`, `checking`, `downloading`, `launching`, `manual`, `error`), `error`, `loaded`, `total` |
 | `POST /api/favorites` | `{path, on}`. `/api/state` lists them in `settings`. |
 | `GET /api/log[?since=N]` | Up to 32 KB of the log: the end, or from `since` on. `X-Log-Offset` says where the next read starts. |
@@ -295,6 +296,7 @@ GitHub releases on `jpemendonca/PS5-Download-Manager`. Asset: `PS5-Download-Mana
 
 ## Decisions
 
+- **2026-12-18: a support balloon now and then** (maintainer). At the top of the page, where the update balloon goes, and never with it: "Enjoying PS5 Download Manager? If it helped you, consider supporting the project.", with Support (the same window) and a close button. It comes from the second finished download in the history. Closed, it comes back 7 days later; after Support, 30 days later. The PS5 keeps the date in `settings.json` (`support_after`), so an answer on the phone also holds on the TV. The maintainer first heard "after the 5th download" and found it too rare.
 - **2026-12-05: magnet links through TorBox, not torrent code** (maintainer). A torrent library needs Boost and OpenSSL ported to the PS5; TorBox needs only the HTTP client. `api.torbox.app` is the one host the payload asks on its own, and only with the user's key. A file found on a page is no longer taken for another page's file, and one like a download from before is asked about.
 
 - **2026-12-04: a Support button on the page** (maintainer). It opens a window with LivePix (Pix, from Brazil) and Ko-fi (card or PayPal), each with a QR code drawn by the page itself and, off the TV, a link. Nothing is fetched: the user's phone opens the site. Ko-fi replaces Buy Me a Coffee, which keeps 5% of each gift.

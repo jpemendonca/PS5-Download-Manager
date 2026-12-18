@@ -10,6 +10,9 @@
 #include <sys/stat.h>
 
 #define FAV_MAX 16
+#define SUPPORT_DOWNLOADS 2               /* finished downloads before the page asks for support */
+#define SUPPORT_CLOSED_S  (7 * 86400LL)   /* closed: asked again a week later (maintainer, 18 Dec) */
+#define SUPPORT_OPENED_S  (30 * 86400LL)  /* opened the ways to support: a month later */
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_file[FS_PATH_MAX];
@@ -17,6 +20,7 @@ static char g_fav[FAV_MAX][FS_PATH_MAX];
 static int g_nfav;
 static long long g_limit;
 static char g_key[SETTINGS_KEY_MAX];  /* the TorBox key: saved, never sent to the page */
+static long long g_support_after;     /* seconds: the support balloon waits until then */
 
 /* secret: the file, with the key; otherwise /api/state, which only says whether there is one */
 static void body_locked(jb_t *b, int secret)
@@ -30,7 +34,10 @@ static void body_locked(jb_t *b, int secret)
     if (secret && g_key[0]) {
         jb_printf(b, ",\"torbox_key\":");
         jb_str(b, g_key);
-    } else if (!secret) {
+    }
+    if (secret) {
+        jb_printf(b, ",\"support_after\":%lld", g_support_after);
+    } else {
         jb_printf(b, ",\"torbox\":%s", g_key[0] ? "true" : "false");
     }
     jb_printf(b, "}");
@@ -65,6 +72,7 @@ void settings_init(const char *state_dir)
     g_nfav = 0;
     g_limit = 0;
     g_key[0] = 0;
+    g_support_after = 0;
     FILE *f = fopen(g_file, "rb");
     if (f) {
         size_t n = fread(buf, 1, sizeof(buf) - 1, f);
@@ -73,6 +81,7 @@ void settings_init(const char *state_dir)
         g_limit = json_num(buf, "limit", 0);
         if (g_limit < 0) g_limit = 0;
         json_str(buf, "torbox_key", g_key, sizeof(g_key));
+        g_support_after = json_num(buf, "support_after", 0);
         for (p = json_get(buf, "favorites"); p && g_nfav < FAV_MAX && (p = json_next(p, &item)) != NULL;)
             if (json_str_at(item, g_fav[g_nfav], FS_PATH_MAX)) g_nfav++;
     }
@@ -155,6 +164,23 @@ void settings_set_torbox_key(const char *key)
     save_locked();
     pthread_mutex_unlock(&g_lock);
     log_line("settings: TorBox key %s", key[0] ? "saved" : "removed");
+}
+
+int settings_support_due(int downloads, long long now)
+{
+    pthread_mutex_lock(&g_lock);
+    int due = downloads >= SUPPORT_DOWNLOADS && now >= g_support_after;
+    pthread_mutex_unlock(&g_lock);
+    return due;
+}
+
+void settings_support_answered(int supported, long long now)
+{
+    pthread_mutex_lock(&g_lock);
+    g_support_after = now + (supported ? SUPPORT_OPENED_S : SUPPORT_CLOSED_S);
+    save_locked();
+    pthread_mutex_unlock(&g_lock);
+    log_line("settings: support balloon %s, back in %d days", supported ? "opened" : "closed", supported ? 30 : 7);
 }
 
 void settings_json(jb_t *b)

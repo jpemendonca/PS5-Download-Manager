@@ -82,6 +82,7 @@ SETTINGS = {"limit": 0, "favorites": ["/data/games"], "torbox": False}
 UPDATE = {"current": VERSION, "latest": "1.3.0", "available": True, "state": "idle", "error": "",
           "loaded": 0, "total": -1}
 UPDATE_AT = 0
+SUPPORT = True              # the support balloon is due until the page answers it
 TORBOX = []  # magnet links waiting for TorBox: adding, waiting (progress grows), then choose
 NEXT_ID = 4
 LOG = [f"[12:00:00.000] main | PS5 Download Manager {VERSION} (mock)"]
@@ -214,7 +215,7 @@ class H(BaseHTTPRequestHandler):
                 if any(x in (self.headers.get("User-Agent") or "") for x in ("iPhone", "Android", "Mobile")):
                     PHONE = time.time()
                 return self.send(200, {"version": VERSION, "build": BUILD, "firmware": "9.60", "lang": "pt", "uptime": int(time.time() - START),
-                                       "roots_loaded": 121, "phone": time.time() - PHONE < 6, "address": f"http://192.168.100.14:{self.server.server_port}", "downloads": DOWNLOADS, "settings": SETTINGS, "catch": CATCH, "torbox": TORBOX, "update": update_state(), "job": JOB and {k: v for k, v in JOB.items() if k != "paths"}})
+                                       "roots_loaded": 121, "phone": time.time() - PHONE < 6, "address": f"http://192.168.100.14:{self.server.server_port}", "downloads": DOWNLOADS, "settings": SETTINGS, "catch": CATCH, "torbox": TORBOX, "update": update_state(), "support": SUPPORT, "job": JOB and {k: v for k, v in JOB.items() if k != "paths"}})
             if u.path == "/api/log":
                 text = "\n".join(LOG) + "\n"
                 return self.send(200, text, "text/plain", {"X-Log-Offset": str(len(text))})
@@ -241,7 +242,7 @@ class H(BaseHTTPRequestHandler):
         self.send(200, {"ok": True})
 
     def do_POST(self):
-        global NEXT_ID, JOB, SCANNED, CATCH, SAVED_NEXT, UPDATE_AT
+        global NEXT_ID, JOB, SCANNED, CATCH, SAVED_NEXT, UPDATE_AT, SUPPORT
         u = urlparse(self.path)
         b = self.body()
         with LOCK:
@@ -356,6 +357,11 @@ class H(BaseHTTPRequestHandler):
                                           "active": 0, "accepted": 0, "refused": 0, "ranges": True, "insecure": True, "cert_error": False, "error": ""})
                         NEXT_ID += 1
                 TORBOX[:] = [x for x in TORBOX if x is not j]
+                return self.send(200, {"ok": True})
+            if u.path == "/api/support":
+                if b.get("action") not in ("closed", "opened"):
+                    return self.send(400, {"ok": False, "error": "action must be closed or opened"})
+                SUPPORT = False
                 return self.send(200, {"ok": True})
             if u.path == "/api/settings":
                 SETTINGS["limit"] = b["limit"]

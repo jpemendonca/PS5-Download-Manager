@@ -31,4 +31,10 @@ int settings_torbox_key(char *out, size_t n);
 /* Saves the TorBox key; "" removes it. */
 void settings_set_torbox_key(const char *key);
 
+/* 1 when the page should ask for support: after `downloads` finished downloads, and not before the date last set. now in seconds. */
+int settings_support_due(int downloads, long long now);
+
+/* The user closed the support balloon (supported = 0) or opened the ways to support (1): it waits 7 or 30 days. */
+void settings_support_answered(int supported, long long now);
+
 #endif /* SETTINGS_H */

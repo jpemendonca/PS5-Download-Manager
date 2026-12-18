@@ -169,6 +169,15 @@ int history_has_file(const char *name, long long size)
     return found;
 }
 
+int history_done_count(void)
+{
+    int n = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_n; i++) n += g_hist[i].state != H_CANCELLED;
+    pthread_mutex_unlock(&g_lock);
+    return n;
+}
+
 void history_json(jb_t *b)
 {
     pthread_mutex_lock(&g_lock);
