@@ -12,6 +12,7 @@ typedef struct {
     char version[16];
     char kind[8];        /* "game", "update" or "dlc" */
     long long size;
+    int icon;            /* 1 when the package holds its icon0.png */
 } pkg_info_t;
 
 /* Reads what a package says about itself. Returns 0 with err set when it is not a package. */
@@ -23,7 +24,15 @@ int pkg_init(const char *state_dir);
 /* Stops that thread. */
 void pkg_stop(void);
 
-/* Writes what the package at path is and the free space for it, for the page to confirm. Returns 0 with err set. */
+/* The picture of a package or of a game folder (its sce_sys/icon0.png), or else the installed game's own.
+ * path must be in the allowed drives. A malloc'd PNG the caller frees, or NULL. */
+unsigned char *pkg_icon(const char *path, size_t *len);
+
+/* {"games":[{path,name,title_id,version,icon}]}: the folders in dir that hold a game or an app (sce_sys/param.*). */
+void pkg_games_json(const char *dir, jb_t *b);
+
+/* Writes what the package at path is, whether its game is on the PS5 already, and the free space for it, for the
+ * page to confirm. Returns 0 with err set. */
 int pkg_check(const char *path, jb_t *b, char *err, size_t errn);
 
 /* Queues a package for the PS5's own installer. Returns 0 with err set. */

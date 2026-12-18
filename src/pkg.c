@@ -25,6 +25,8 @@
 #define SCAN_ENTRIES   30000
 #define JOBS_MAX_BYTES (512 * 1024)
 #define PARAM_MAX      (256 * 1024)
+#define ICON_MAX       (4 * 1024 * 1024)
+#define GAMES_MAX      500       /* game folders said in one folder */
 #define POLL_MS        3000
 #define SILENT_POLLS   20        /* this many without an answer, and how it went is not known */
 #define PLAYABLE_MS    30000     /* "playable" with everything copied for this long is the end */
@@ -137,12 +139,14 @@ static void read_param_json(const char *s, pkg_info_t *info)
     json_str(p, "contentVersion", info->version, sizeof(info->version));
 }
 
-int pkg_read(const char *path, pkg_info_t *info, char *err, size_t errn)
+/* pkg_read, and where the package keeps its icon0.png (*icon_len 0 for nowhere) */
+static int read_pkg(const char *path, pkg_info_t *info, long long *icon_at, long long *icon_len, char *err, size_t errn)
 {
     unsigned char h[0x100];
     char category[8] = "";
     struct stat st;
     memset(info, 0, sizeof(*info));
+    *icon_at = *icon_len = 0;
     snprintf(info->kind, sizeof(info->kind), "game");
     FILE *f = fopen(path, "rb");
     if (!f || fstat(fileno(f), &st) != 0) {
@@ -181,6 +185,11 @@ int pkg_read(const char *path, pkg_info_t *info, char *err, size_t errn)
             }
             const char *nm = at < names_len ? names + at : "";
             if (id == 0x407 || id == 0x408 || !strcmp(nm, "target-deltainfo.dat") || !strcmp(nm, "origin-deltainfo.dat")) delta = 1;
+            if ((id == 0x1200 || !strcmp(nm, "icon0.png")) && size > 8 && size <= ICON_MAX && !*icon_len) {
+                *icon_at = cnt + off;
+                *icon_len = size;
+                info->icon = 1;
+            }
             int sfo = id == 0x1000 || !strcmp(nm, "param.sfo"), js = id == 0x2000 || !strcmp(nm, "param.json");
             if ((!sfo && !js) || size == 0 || size > PARAM_MAX) continue;
             unsigned char *b = calloc(1, (size_t)size + 1);
@@ -203,6 +212,161 @@ int pkg_read(const char *path, pkg_info_t *info, char *err, size_t errn)
     else if (!strncmp(category, "ac", 2) || !strncmp(category, "al", 2) || (!category[0] && cnt > 0 && !base_meta && h[7] == 1))
         snprintf(info->kind, sizeof(info->kind), "dlc");
     return 1;
+}
+
+int pkg_read(const char *path, pkg_info_t *info, char *err, size_t errn)
+{
+    long long at, len;
+    return read_pkg(path, info, &at, &len, err, errn);
+}
+
+/* ---------- pictures and games on the drives ---------- */
+
+static void info_json(jb_t *b, const char *path, const pkg_info_t *i);
+
+/* PPSA01234, CUSA01234: four capitals and five digits */
+static int title_id_ok(const char *id)
+{
+    for (int i = 0; i < 9; i++)
+        if (i < 4 ? id[i] < 'A' || id[i] > 'Z' : id[i] < '0' || id[i] > '9') return 0;
+    return id[9] == 0;
+}
+
+/* len bytes at `at` of a file, when they are a PNG. malloc'd, or NULL. */
+static unsigned char *read_png(const char *path, long long at, long long len)
+{
+    if (len <= 8 || len > ICON_MAX) return NULL;
+    FILE *f = fopen(path, "rb");
+    unsigned char *b = f ? malloc((size_t)len) : NULL;
+    int ok = b && read_at(f, at, b, (size_t)len) && !memcmp(b, "\x89PNG\r\n\x1a\n", 8);
+    if (f) fclose(f);
+    if (!ok) {
+        free(b);
+        return NULL;
+    }
+    return b;
+}
+
+static unsigned char *read_png_file(const char *path, size_t *len)
+{
+    struct stat st;
+    if (stat(path, &st) != 0 || !S_ISREG(st.st_mode)) return NULL;
+    unsigned char *b = read_png(path, 0, (long long)st.st_size);
+    if (b) *len = (size_t)st.st_size;
+    return b;
+}
+
+/* Where the PS5 keeps the picture of an installed game or app. 0 when it has none. */
+static int title_icon_path(const char *title_id, char *out, size_t n)
+{
+    static const char *const places[] = { "/user/appmeta/%s/icon0.png", "/user/appmeta/external/%s/icon0.png",
+                                          "/system_data/priv/appmeta/%s/icon0.png", "/user/app/%s/sce_sys/icon0.png" };
+    struct stat st;
+    if (!title_id_ok(title_id)) return 0;
+    for (size_t i = 0; i < sizeof(places) / sizeof(places[0]); i++) {
+        snprintf(out, n, places[i], title_id);
+        if (stat(out, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 8) return 1;
+    }
+    return 0;
+}
+
+static unsigned char *title_icon(const char *title_id, size_t *len)
+{
+    char path[96];
+    return title_icon_path(title_id, path, sizeof(path)) ? read_png_file(path, len) : NULL;
+}
+
+/* What a game folder says about itself in sce_sys/param.json (PS5) or param.sfo (PS4). 0 when it is no game. */
+static int read_game_dir(const char *dir, pkg_info_t *info)
+{
+    static const char *const names[] = { "param.json", "param.sfo" };
+    char path[FS_PATH_MAX + 32], category[8];
+    struct stat st;
+    memset(info, 0, sizeof(*info));
+    for (int i = 0; i < 2; i++) {
+        snprintf(path, sizeof(path), "%s/sce_sys/%s", dir, names[i]);
+        if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > PARAM_MAX) continue;
+        FILE *f = fopen(path, "rb");
+        unsigned char *b = f ? calloc(1, (size_t)st.st_size + 1) : NULL;
+        if (b && read_at(f, 0, b, (size_t)st.st_size)) {
+            if (i == 0) read_param_json((const char *)b, info);
+            else read_sfo(b, (size_t)st.st_size, info, category, sizeof(category));
+        }
+        free(b);
+        if (f) fclose(f);
+        if (info->title_id[0]) break;
+    }
+    if (!info->title_id[0]) return 0;
+    snprintf(path, sizeof(path), "%s/sce_sys/icon0.png", dir);
+    info->icon = stat(path, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 8;
+    return 1;
+}
+
+/* 1 when the game is installed on the PS5 (its own storage or an extended drive), with its version when it says */
+static int installed_title(const char *title_id, char *version, size_t n)
+{
+    static const char *const bases[] = { "/user/app/", "/system_ex/app/", "/mnt/ext0/user/app/", "/mnt/ext1/user/app/" };
+    char dir[64], path[96];
+    struct stat st;
+    version[0] = 0;
+    if (!title_id_ok(title_id)) return 0;
+    for (size_t i = 0; i < sizeof(bases) / sizeof(bases[0]); i++) {
+        pkg_info_t info;
+        snprintf(dir, sizeof(dir), "%s%s", bases[i], title_id);
+        snprintf(path, sizeof(path), "%s/eboot.bin", dir);
+        if (read_game_dir(dir, &info)) {
+            snprintf(version, n, "%s", info.version);
+            return 1;
+        }
+        if (stat(path, &st) == 0) return 1;
+    }
+    return 0;
+}
+
+unsigned char *pkg_icon(const char *path, size_t *len)
+{
+    char real[FS_PATH_MAX], icon[FS_PATH_MAX + 32], err[160];
+    pkg_info_t info;
+    long long at, n;
+    struct stat st;
+    *len = 0;
+    if (!fs_resolve(path, real, sizeof(real)) || stat(real, &st) != 0) return NULL;
+    unsigned char *b = NULL;
+    if (S_ISDIR(st.st_mode)) {
+        if (!read_game_dir(real, &info)) return NULL;
+        snprintf(icon, sizeof(icon), "%s/sce_sys/icon0.png", real);
+        b = read_png_file(icon, len);
+    } else if (S_ISREG(st.st_mode) && read_pkg(real, &info, &at, &n, err, sizeof(err))) {
+        b = read_png(real, at, n);
+        if (b) *len = (size_t)n;
+    } else {
+        return NULL;
+    }
+    return b ? b : title_icon(info.title_id, len);
+}
+
+void pkg_games_json(const char *dir, jb_t *b)
+{
+    char real[FS_PATH_MAX], path[FS_PATH_MAX];
+    struct stat st;
+    int n = 0;
+    jb_printf(b, "{\"games\":[");
+    DIR *d = fs_resolve(dir, real, sizeof(real)) ? opendir(real) : NULL;
+    struct dirent *e;
+    while (d && n < GAMES_MAX && (e = readdir(d)) != NULL) {
+        pkg_info_t info;
+        if (e->d_name[0] == '.') continue;
+        int k = snprintf(path, sizeof(path), "%s/%s", real, e->d_name);
+        if (k < 0 || (size_t)k >= sizeof(path) || stat(path, &st) != 0 || !S_ISDIR(st.st_mode) || !read_game_dir(path, &info)) continue;
+        /* A folder without its own picture shows the installed game's, when there is one */
+        char icon[96];
+        if (!info.icon) info.icon = title_icon_path(info.title_id, icon, sizeof(icon));
+        jb_printf(b, "%s{", n++ ? "," : "");
+        info_json(b, path, &info);
+        jb_printf(b, "}");
+    }
+    if (d) closedir(d);
+    jb_printf(b, "]}");
 }
 
 /* ---------- the PS5's installer ---------- */
@@ -377,7 +541,7 @@ static void info_json(jb_t *b, const char *path, const pkg_info_t *i)
     jb_str(b, i->content_id);
     jb_printf(b, ",\"version\":");
     jb_str(b, i->version);
-    jb_printf(b, ",\"kind\":\"%s\",\"size\":%lld", i->kind, i->size);
+    jb_printf(b, ",\"kind\":\"%s\",\"size\":%lld,\"icon\":%s", i->kind, i->size, i->icon ? "true" : "false");
 }
 
 /* Free bytes where games are installed: the console's own storage. -1 when it is not known. */
@@ -450,6 +614,7 @@ static void load_locked(void)
             json_str(item, "version", j->info.version, sizeof(j->info.version));
             json_str(item, "kind", j->info.kind, sizeof(j->info.kind));
             j->info.size = json_num(item, "size", 0);
+            j->info.icon = json_bool(item, "icon", 0);
             j->time = json_num(item, "time", 0);
             j->got = json_num(item, "got", 0);
             j->total = json_num(item, "total", 0);
@@ -629,8 +794,13 @@ int pkg_check(const char *path, jb_t *b, char *err, size_t errn)
         return 0;
     }
     if (!pkg_read(real, &info, err, errn)) return 0;
+    char version[16], icon[96];
+    int there = installed_title(info.title_id, version, sizeof(version));
+    if (!info.icon) info.icon = title_icon_path(info.title_id, icon, sizeof(icon));
     jb_printf(b, "{");
     info_json(b, real, &info);
+    jb_printf(b, ",\"installed\":%s,\"installed_version\":", there ? "true" : "false");
+    jb_str(b, version);
     jb_printf(b, ",\"free\":%lld,\"margin\":%lld}", install_free(), ROOM_MARGIN);
     return 1;
 }

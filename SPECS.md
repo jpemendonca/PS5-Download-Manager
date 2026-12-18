@@ -240,7 +240,9 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `DELETE /api/extractions/<id>` | Drop a record; the files stay |
 | `GET /api/pkg` | `installs` (state `waiting`, `installing`, `done`, `failed`, `unknown`; `error` `space`, `refused`, `installer`, `gone`, `unknown`, with the installer's `code`) and the packages `found` by the last scan |
 | `POST /api/pkg/scan` | Look for packages in the roots |
-| `POST /api/pkg/check` | `{path}`. What the package is (`name`, `kind`, `version`, `size`) and the console's `free` and `margin`, for the page to confirm |
+| `POST /api/pkg/check` | `{path}`. What the package is (`name`, `title_id`, `kind`, `version`, `size`, `icon`), whether its game is on the PS5 already (`installed`, `installed_version`, from `/user/app/<title ID>` and the extended drives), and the console's `free` and `margin`, for the page to confirm |
+| `GET /api/pkg/icon?path=` | The picture of a package (its `icon0.png` entry), or of a game folder (`sce_sys/icon0.png`), or else of the installed game (`/user/appmeta/<title ID>/icon0.png`). Only in the allowed roots; `404` when there is none. The page adds the size to the address and the browser keeps it a day |
+| `GET /api/pkg/games?dir=` | The folders in `dir` that hold a game or an app: `sce_sys/param.json` or `param.sfo` with a title ID, such as `/data/homebrew/<app>` or a game dump. `games`: `path`, `name`, `title_id`, `version`, `icon` |
 | `POST /api/pkg/install` | `{path}`. Puts a package in line. |
 | `DELETE /api/pkg/<id>` | Takes one off the list, unless the PS5 is installing it |
 | `POST /api/catch` | `{download}`: open the page of a failed download on the PS5 again and look for the link |

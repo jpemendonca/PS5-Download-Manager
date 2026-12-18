@@ -330,6 +330,12 @@ select option { background: #0f172a; color: #f1f5ff; }
 .item .ic.ic-pkg { color: #a78bfa; }
 .item .ic.ic-arc { color: #fbbf24; }
 .item .ic svg { width: 20px; height: 20px; }
+/* Pictures of packages and game folders: from inside the package, sce_sys/icon0.png, or the installed game */
+.cover { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; background: var(--surface); }
+.item .cover { width: 40px; height: 40px; margin: -8px 0; }
+.item .nm small { display: block; color: var(--ink-dim); font-size: .82em; }
+.pkg-head { display: flex; align-items: center; gap: 12px; }
+.pkg-head .name { flex: 1; min-width: 0; }
 .item .nm { flex: 1; min-width: 0; word-break: break-all; font-weight: 500; }
 .item .sz, .item .dt { color: var(--ink-dim); font-size: .84em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .item .go { color: var(--ink-mute); flex: none; font-size: 1.2em; }
@@ -2679,6 +2685,14 @@ async function deletePkg(path) {
 function pkgFacts(p) {
   return [t("pkg_kind_" + p.kind), p.size > 0 ? fmtBytes(p.size) : "", p.title_id, p.version ? "v" + p.version : "", p.path].filter(Boolean).join(" · ");
 }
+/* A package's name, with its picture when it has one */
+function pkgHead(p, title) {
+  if (!p.icon) return title;
+  const head = el("div", "pkg-head");
+  head.appendChild(coverImg(p.path, p.size));
+  head.appendChild(title);
+  return head;
+}
 function renderPkg() {
   const jobs = $("pkg-installs"), found = $("pkg-found");
   jobs.innerHTML = ""; found.innerHTML = "";
@@ -2690,7 +2704,7 @@ function renderPkg() {
     if (p.state === "waiting" || p.state === "installing") busy[p.path] = true;
     if (p.state === "done") installed[p.path] = true;
     title.appendChild(el("span", "badge " + p.state, t("pkg_" + p.state)));
-    box.appendChild(title);
+    box.appendChild(pkgHead(p, title));
     if (p.state === "installing") {
       const pct = p.total > 0 ? Math.min(100, p.got * 100 / p.total) : 0;
       box.appendChild(progressBar("running", pct));
@@ -2716,7 +2730,7 @@ function renderPkg() {
     const box = el("div", "dl"), a = el("div", "actions");
     const title = el("div", "name", p.name || baseName(p.path));
     if (installed[p.path]) title.appendChild(el("span", "badge done", t("pkg_done")));
-    box.appendChild(title);
+    box.appendChild(pkgHead(p, title));
     box.appendChild(el("p", "hint", pkgFacts(p)));
     const room = installed[p.path] || busy[p.path] ? null : pkgRoom(p);
     if (installed[p.path]) box.appendChild(el("p", "msg ok", t("pkg_can_delete", { size: fmtBytes(p.size) })));
@@ -2814,7 +2828,26 @@ async function askPassword(j) {
 }
 
 /* ---------- files ---------- */
-let fsPath = "", fsData = null, roots = [], selected = {}, fsMsgTimer = null;
+let fsPath = "", fsData = null, roots = [], selected = {}, fsMsgTimer = null, fsGames = {};
+/* The picture of a package or game folder; its size names it, so a new file is fetched again */
+function coverImg(path, size) {
+  const img = el("img", "cover");
+  img.alt = "";
+  img.setAttribute("loading", "lazy");
+  img.src = "/api/pkg/icon?path=" + encodeURIComponent(path) + "&s=" + (size || 0);
+  img.onerror = function () { img.remove(); };
+  return img;
+}
+/* The game folders of the folder shown: a picture and the game's name instead of a plain folder */
+async function loadGames(path) {
+  try {
+    const g = await api("GET", "/api/pkg/games?dir=" + encodeURIComponent(path));
+    if (!fsData || fsData.path !== path) return;
+    fsGames = {};
+    g.games.forEach(function (x) { fsGames[x.path] = x; });
+    if (g.games.length) renderFs();
+  } catch (e) { /* the plain folders stay */ }
+}
 function fsMsg(text, bad) {
   const m = $("fs-msg"); m.hidden = !text; m.textContent = bad ? errText(text) : text || ""; m.className = "msg " + (bad ? "bad" : "ok");
   clearTimeout(fsMsgTimer); if (text) fsMsgTimer = setTimeout(function () { fsMsg(""); }, bad ? 10000 : 5000);
@@ -2832,7 +2865,8 @@ async function openFolder(path) {
   if (!path) { fsData = null; renderFs(); return; }
   try {
     fsData = await api("GET", "/api/fs/list?path=" + encodeURIComponent(path));
-    fsPath = fsData.path; store("ps5dm.fs", fsPath); selected = {};
+    fsPath = fsData.path; store("ps5dm.fs", fsPath); selected = {}; fsGames = {};
+    loadGames(fsPath);
   } catch (e) {
     fsMsg(e.message, true);
     if (path !== (roots[0] && roots[0].path) && roots.length) return openFolder(roots[0].path);
@@ -2921,9 +2955,12 @@ function renderFs() {
     const pick = function () { selected[full] = cb.checked; row.classList.toggle("sel", cb.checked); renderActions(); };
     row.appendChild(cb);
     const kind = e.dir ? "folder" : PKG.test(e.name) ? "pkg" : ARCHIVE.test(e.name) ? "arc" : "file";
+    const game = e.dir && fsGames[full];
     const ic = el("span", "ic ic-" + kind); ic.innerHTML = SVG_ICONS[kind];
-    row.appendChild(ic);
-    row.appendChild(el("span", "nm", e.name));
+    row.appendChild(game && game.icon ? coverImg(full, game.title_id) : ic);
+    const nm = el("span", "nm", e.name);
+    if (game) nm.appendChild(el("small", "", [game.name !== e.name ? game.name : "", game.title_id, game.version ? "v" + game.version : ""].filter(Boolean).join(" · ")));
+    row.appendChild(nm);
     row.appendChild(el("span", "sz", e.dir ? "" : fmtBytes(e.size)));
     row.appendChild(el("span", "dt", fmtDate(e.mtime)));
     if (e.dir) row.appendChild(el("span", "go", "›"));

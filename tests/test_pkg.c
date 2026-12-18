@@ -69,7 +69,10 @@ static void make_ps4(const char *path, const char *title, const char *category)
     }
 }
 
-/* A PS5 package: the wrapper, then the header with a param.json */
+/* A small PNG: its signature and some bytes */
+static const unsigned char k_png[] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 1, 2, 3 };
+
+/* A PS5 package: the wrapper, then the header with a param.json and an icon0.png */
 static void make_ps5(const char *path)
 {
     static unsigned char f[0x2000];
@@ -80,13 +83,17 @@ static void make_ps5(const char *path)
     le(f + 0x58, 0x1000, 4);
     unsigned char *c = f + 0x1000;
     memcpy(c, "\x7f" "CNT", 4);
-    be32(c + 0x10, 1);
+    be32(c + 0x10, 2);
     be32(c + 0x18, 0x100);
     memcpy(c + 0x40, "UP0000-PPSA00001_00-TESTTESTTESTTEST", 36);
     be32(c + 0x100, 0x2000);
     be32(c + 0x110, 0x200);
     be32(c + 0x114, (unsigned)strlen(json));
     memcpy(c + 0x200, json, strlen(json));
+    be32(c + 0x120, 0x1200);
+    be32(c + 0x130, 0x800);
+    be32(c + 0x134, sizeof(k_png));
+    memcpy(c + 0x800, k_png, sizeof(k_png));
     FILE *o = fopen(path, "wb");
     if (o) {
         fwrite(f, 1, sizeof(f), o);
@@ -231,6 +238,64 @@ static void test_pkg_check_tells_size_and_free_space(void)
     unlink(path);
 }
 
+static void write_file(const char *path, const void *data, size_t n)
+{
+    FILE *f = fopen(path, "wb");
+    if (f) {
+        fwrite(data, 1, n, f);
+        fclose(f);
+    }
+}
+
+static void test_pkg_icon_from_package_and_game_folder_shown(void)
+{
+    /* arrange: a PS5 package with its picture, a PS4 one without, and a folder with a game in it */
+    char ps5[400], ps4[400], games[400], game[500], sys[600], file[700], plain[500];
+    snprintf(ps5, sizeof(ps5), "%s/cover.pkg", g_root);
+    snprintf(ps4, sizeof(ps4), "%s/plain.pkg", g_root);
+    make_ps5(ps5);
+    make_ps4(ps4, "No Cover", "gd");
+    snprintf(games, sizeof(games), "%s/homebrew", g_root);
+    snprintf(game, sizeof(game), "%s/My App", games);
+    snprintf(sys, sizeof(sys), "%s/sce_sys", game);
+    snprintf(plain, sizeof(plain), "%s/just a folder", games);
+    mkdir(games, 0777);
+    mkdir(game, 0777);
+    mkdir(sys, 0777);
+    mkdir(plain, 0777);
+    const char *param = "{\"titleId\":\"LAPY20001\",\"contentVersion\":\"01.000.000\","
+                        "\"localizedParameters\":{\"en-US\":{\"titleName\":\"Homebrew App\"}}}";
+    snprintf(file, sizeof(file), "%s/param.json", sys);
+    write_file(file, param, strlen(param));
+    snprintf(file, sizeof(file), "%s/icon0.png", sys);
+    write_file(file, k_png, sizeof(k_png));
+    /* act */
+    size_t n5 = 0, n4 = 0, nd = 0;
+    unsigned char *i5 = pkg_icon(ps5, &n5), *i4 = pkg_icon(ps4, &n4), *id = pkg_icon(game, &nd), *out = pkg_icon("/etc", &nd);
+    jb_t b;
+    jb_init(&b);
+    pkg_games_json(games, &b);
+    char err[200] = "";
+    jb_t c;
+    jb_init(&c);
+    int checked = pkg_check(ps5, &c, err, sizeof(err));
+    /* assert */
+    check(i5 && n5 == sizeof(k_png) && !memcmp(i5, k_png, sizeof(k_png)), "icon: the picture inside a package");
+    check(!i4, "icon: a package without one has none");
+    check(id != NULL, "icon: a game folder's sce_sys/icon0.png");
+    check(!out, "icon: a folder outside the drives is refused");
+    check(strstr(b.buf, "\"name\":\"Homebrew App\"") && strstr(b.buf, "\"title_id\":\"LAPY20001\"") && strstr(b.buf, "\"icon\":true") &&
+              !strstr(b.buf, "just a folder"), "games: a folder with sce_sys is a game, a plain one is not");
+    check(checked && strstr(c.buf, "\"icon\":true") && strstr(c.buf, "\"installed\":false"), "check: says the picture and whether the game is on the PS5");
+    free(i5);
+    free(i4);
+    free(id);
+    jb_free(&b);
+    jb_free(&c);
+    unlink(ps5);
+    unlink(ps4);
+}
+
 int main(void)
 {
     char tmpl[] = "/tmp/ps5dm-pkg-XXXXXX", cmd[300];
@@ -242,6 +307,7 @@ int main(void)
     test_pkg_install_game_goes_before_its_update();
     test_pkg_install_bigger_than_free_space_refused();
     test_pkg_check_tells_size_and_free_space();
+    test_pkg_icon_from_package_and_game_folder_shown();
     test_exhistory_follows_the_files();
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_root);
     int r = system(cmd);

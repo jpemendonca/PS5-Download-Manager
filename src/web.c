@@ -436,6 +436,17 @@ static void api_fs(int fd, const char *method, const char *rest, const char *que
     jb_free(&b);
 }
 
+/* The picture of a package or a game folder. The page names it with the file's size, so the browser keeps it a day. */
+static void send_icon(int fd, const char *query)
+{
+    char path[FS_PATH_MAX];
+    size_t len = 0;
+    unsigned char *png = query_get(query, "path", path, sizeof(path)) ? pkg_icon(path, &len) : NULL;
+    if (png) respond_cacheable(fd, "image/png", "Cache-Control: max-age=86400\r\n", png, len);
+    else respond(fd, 404, "text/plain", NULL, "no picture", 10);
+    free(png);
+}
+
 static void api_pkg(int fd, const char *method, const char *rest, const char *body)
 {
     char err[192] = "", path[FS_PATH_MAX];
@@ -627,6 +638,16 @@ static void handle(int fd)
         jb_free(&b);
     } else if (!strncmp(target, "/api/extractions/", 17) && !strcmp(method, "DELETE")) {
         respond_result(fd, exhist_remove(atoi(target + 17)), "no such record");
+    } else if (!strcmp(target, "/api/pkg/icon") && !strcmp(method, "GET")) {
+        send_icon(fd, query);
+    } else if (!strcmp(target, "/api/pkg/games") && !strcmp(method, "GET")) {
+        char dir[FS_PATH_MAX] = "";
+        jb_t b;
+        jb_init(&b);
+        query_get(query, "dir", dir, sizeof(dir));
+        pkg_games_json(dir, &b);
+        respond_json(fd, 200, &b);
+        jb_free(&b);
     } else if (!strncmp(target, "/api/pkg", 8) && (target[8] == 0 || target[8] == '/')) {
         api_pkg(fd, method, target[8] ? target + 9 : "", body);
     } else if (!strncmp(target, "/api/catch", 10) && !strcmp(method, "POST")) {

@@ -31,6 +31,9 @@ TREE = {
     "/data/homebrew": {"dir": True},
     "/data/homebrew/store.pkg": {"dir": False, "size": 48 * 1024 ** 2},
     "/data/homebrew/store-update.pkg": {"dir": False, "size": 12 * 1024 ** 2},
+    "/data/homebrew/Homebrew Store": {"dir": True},
+    "/data/homebrew/Homebrew Store/sce_sys": {"dir": True},
+    "/data/homebrew/extra-levels.pkg": {"dir": False, "size": 2 * GB},
     "/data/readme.txt": {"dir": False, "size": 2048},
     "/mnt/usb0": {"dir": True},
     "/mnt/usb0/backup": {"dir": True},
@@ -51,14 +54,19 @@ DOWNLOADS = [
 JOB = None
 
 
-def pkg(path, name, kind, size):
-    return {"path": path, "name": name, "title_id": "CUSA00000", "content_id": "UP0000-CUSA00000_00-0000000000000000", "version": "01.00",
-            "kind": kind, "size": size}
+def pkg(path, name, kind, size, title_id="CUSA00000", icon=True, installed=False):
+    return {"path": path, "name": name, "title_id": title_id, "content_id": "UP0000-%s_00-0000000000000000" % title_id, "version": "01.00",
+            "kind": kind, "size": size, "icon": icon, "installed": installed, "installed_version": "01.000.000" if installed else ""}
 
 
 FOUND = [pkg("/data/homebrew/store.pkg", "Homebrew Store", "game", 48 * 1024 ** 2),
          pkg("/data/homebrew/store-update.pkg", "Homebrew Store", "update", 12 * 1024 ** 2),
-         pkg("/mnt/usb0/games/big-game.pkg", "Big Game", "game", int(60.1 * GB))]
+         pkg("/data/homebrew/extra-levels.pkg", "Space Racer", "dlc", 2 * GB, "PPSA09999", icon=False),
+         pkg("/mnt/usb0/games/big-game.pkg", "Big Game", "game", int(60.1 * GB), "PPSA01234", icon=False, installed=True)]
+# Game folders, as /api/pkg/games tells them
+GAMES = {"/data/homebrew": [{"path": "/data/homebrew/Homebrew Store", "name": "Homebrew Store", "title_id": "LAPY20001",
+                             "content_id": "", "version": "01.000.000", "kind": "game", "size": 0, "icon": True}]}
+ICON = ROOT / "assets" / "launcher" / "icon0.png"
 PKG_FREE = 42 * GB  # free on the console, for the installations
 INSTALLS = [dict(pkg("/mnt/usb0/backup/old.pkg", "Old Homebrew", "game", 3 * GB), id=1, state="failed", time=int(START), got=0, total=0,
                  code=0x80b21104, error="space"),
@@ -225,6 +233,13 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, {"saved": SAVED})
             if u.path == "/api/extractions":
                 return self.send(200, {"extractions": EXTRACTIONS})
+            if u.path == "/api/pkg/games":
+                return self.send(200, {"games": GAMES.get(q.get("dir", [""])[0], [])})
+            if u.path == "/api/pkg/icon":
+                path = q.get("path", [""])[0]
+                if any(f["path"] == path and f["icon"] for f in FOUND) or any(g["path"] == path for gs in GAMES.values() for g in gs):
+                    return self.send(200, ICON.read_bytes(), "image/png")
+                return self.send(404, "no picture", "text/plain")
             if u.path == "/api/pkg":
                 return self.send(200, {"installs": INSTALLS, "free": PKG_FREE, "margin": 512 * 1024 ** 2, "scanning": False, "scanned": SCANNED, "found": FOUND if SCANNED else []})
             if u.path == "/api/fs/roots":
