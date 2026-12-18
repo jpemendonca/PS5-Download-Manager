@@ -90,7 +90,6 @@ python tools/mock_server.py
 
 - [ProsperoMgr](https://github.com/notmaj0r/ProsperoMgr) by notmaj0r: the reference for how a PS5 file manager behaves, for updating the payload from GitHub, and for showing game pictures and reviewing packages by game before installing. No code was copied from it.
 - [OmniPad CE](https://github.com/jpemendonca/OmniPad-CE) and BlueBird, sibling projects: the payload's shell (log, notifications, page server, Media tab tile and build) comes from them.
-- [jorgealexandrejr-lab](https://github.com/jorgealexandrejr-lab), whose [pull request](https://github.com/jpemendonca/PS5-Download-Manager/pull/1) brought the first ideas for extracting archives and installing PKGs on the console.
 - The [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk), which builds the payload.
 - [libarchive](https://github.com/libarchive/libarchive), [mbedTLS](https://github.com/Mbed-TLS/mbedtls), [zlib](https://github.com/madler/zlib), [XZ Utils](https://github.com/tukaani-project/xz) and [zstd](https://github.com/facebook/zstd) for extraction, and Mozilla's root certificates for HTTPS.
 
