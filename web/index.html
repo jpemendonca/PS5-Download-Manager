@@ -2574,7 +2574,7 @@ const ERR_RULES = [
 const ERR_EXACT = [
   [/^the connection (failed while reading|was closed early)$|^the server stopped sending$|^the download stopped$/, "e_cut"],
   [/^the server ignored the range/, "e_no_ranges"],
-  [/^more than \d+ redirects$|^redirect to an unusable address$/, "e_redirects"],
+  [/^more than \d+ redirects$|^redirect to an unusable address$|^the redirects go round in a loop$/, "e_redirects"],
   [/^the link must start with http|^only http, https and magnet links/, "e_link_scheme"],
   [/^the link is too long$/, "e_link_long"],
   [/^cannot create the file\b/, "e_create"],

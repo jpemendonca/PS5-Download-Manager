@@ -162,6 +162,7 @@ The tile opens `/start` (`web/start.html`), not the page. Its AppCache manifest 
 ### Headers of a link
 
 - The cookie and Authorization go only to the pasted link's own host and port, never from HTTPS to plain HTTP. A redirect to another host gets the User-Agent and, as in a browser, only the site of the Referer.
+- Redirects are followed up to 10 times. A chain that comes back to an address it already went through stops there with its own error: with no cookies kept between hops, the same address answers the same again.
 - They are in `queue.json`, as resuming needs them. They are never in the log or in `/api/state`, and are erased when the file is complete. A new link on another host drops them.
 - The page reads cURL commands itself (cmd and bash forms). A form (POST) is refused.
 

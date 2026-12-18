@@ -40,6 +40,7 @@ static struct {
     int open;            /* connections being answered */
     long long sent;      /* body bytes sent in total */
     int leaked, right;   /* requests to the other host with the login, and as they should be */
+    int loops;           /* requests to /loop-a and /loop-b, which redirect to each other */
 } S = { .lock = PTHREAD_MUTEX_INITIALIZER, .ranges = 1 };
 
 static void check(int ok, const char *what)
@@ -116,7 +117,14 @@ static void *serve_one(void *arg)
         close(fd);
         return NULL;
     }
-    if (!strncmp(path, "/redirect", 9)) {
+    if (!strncmp(path, "/loop-", 6)) {
+        pthread_mutex_lock(&S.lock);
+        S.loops++;
+        pthread_mutex_unlock(&S.lock);
+        int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 302 Found\r\nLocation: /loop-%c\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                         path[6] == 'a' ? 'b' : 'a');
+        send_all(fd, hdr, (size_t)n);
+    } else if (!strncmp(path, "/redirect", 9)) {
         int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 302 Found\r\nLocation: /files/game.bin?sig=abc\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
         send_all(fd, hdr, (size_t)n);
     } else if (!strncmp(path, "/page", 5) || !strncmp(path, "/untyped", 8) || !strncmp(path, "/blocked", 8)) {
@@ -371,6 +379,23 @@ static void test_dl_redirect_followed_file_matches(void)
     check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "redirect: followed, bytes match");
     dl_remove(id);
     remove_file("game.bin");
+}
+
+static void test_http_get_redirect_loop_stops_at_first_return(void)
+{
+    /* arrange */
+    char url[128];
+    http_info_t info;
+    snprintf(url, sizeof(url), "http://127.0.0.1:%d/loop-a", g_port);
+    pthread_mutex_lock(&S.lock);
+    S.loops = 0;
+    pthread_mutex_unlock(&S.lock);
+    /* act */
+    http_conn_t *c = http_get(url, 0, 0, 0, NULL, url, &info, NULL, 0);
+    /* assert */
+    check(c == NULL && !strcmp(info.error, "the redirects go round in a loop"), "loop: stopped with its own error");
+    check(S.loops == 2, "loop: asked for each address once, not until the hops ran out");
+    if (c) http_close(c);
 }
 
 static void test_dl_pause_restart_resume_keeps_what_was_done(void)
@@ -739,6 +764,7 @@ int main(void)
     test_dl_server_limits_connections_goes_on_with_accepted();
     test_dl_cut_connections_retry_file_matches();
     test_dl_redirect_followed_file_matches();
+    test_http_get_redirect_loop_stops_at_first_return();
     test_dl_pause_restart_resume_keeps_what_was_done();
     test_dl_file_changed_on_server_starts_over();
     test_dl_cancel_deletes_temporary_files();

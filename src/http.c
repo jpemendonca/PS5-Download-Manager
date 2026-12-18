@@ -847,6 +847,13 @@ static int retry_with_der(void)
 
 /* ---------------------------------------------------------------- redirects (both builds) */
 
+static uint64_t url_hash(const char *s)
+{
+    uint64_t h = 1469598103934665603ULL;
+    for (; *s; s++) h = (h ^ (unsigned char)*s) * 1099511628211ULL;
+    return h;
+}
+
 http_conn_t *http_get(const char *url, long long start, long long end, int insecure, const http_opts_t *opts,
                       const char *site, http_info_t *info, char *final_url, size_t final_n)
 {
@@ -865,6 +872,11 @@ http_conn_t *http_get(const char *url, long long start, long long end, int insec
         else snprintf(range, sizeof(range), "bytes=%lld-", start);
     }
     snprintf(cur, HTTP_URL_MAX, "%s", url);
+    /* The addresses of this chain: one that comes back answers the same again, and only spent the hops
+     * while a link of an open page was looked for (PS5, 17 Dec) */
+    uint64_t seen[MAX_HOPS + 2];
+    int nseen = 0;
+    seen[nseen++] = url_hash(cur);
     int retried = 0, hop = 0;
     for (;;) {
         if (hop++ > MAX_HOPS) {
@@ -892,6 +904,15 @@ http_conn_t *http_get(const char *url, long long start, long long end, int insec
                 break;
             }
             http_url_for_log(next, where, sizeof(where));
+            uint64_t h = url_hash(next);
+            int again = 0;
+            for (int i = 0; i < nseen; i++) again |= seen[i] == h;
+            if (again) {
+                log_line("http: %d redirect back to %s, a loop: stopped", info->status, where);
+                snprintf(info->error, sizeof(info->error), "the redirects go round in a loop");
+                break;
+            }
+            if (nseen < MAX_HOPS + 2) seen[nseen++] = h;
             log_line("http: %d redirect to %s", info->status, where);
             memmove(cur, next, HTTP_URL_MAX);
             continue;
