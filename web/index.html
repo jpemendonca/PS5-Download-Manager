@@ -746,6 +746,45 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
 }
 [data-theme="neko"] .bar.running { height: 18px; border-radius: 12px; }
 @keyframes hearts { to { background-position: 24px 50%; } }
+.electric-mark { display: none; }
+[data-theme="electric"] {
+  --bg-deep: #080f32; --surface: #111e49; --poster: #101b62; --print: #f6faff;
+  --ps-cyan: #52ebfd; --ink-dim: #c8d4f2; --ink-mute: #a2b6dc;
+  --line: #ffffff24; --radius: 10px; --display: Arial, sans-serif;
+  --bar-bg: #32477b; --trail: var(--ps-cyan); --effect: none;
+}
+[data-theme="electric"] .logo { background: none; transform: none; }
+[data-theme="electric"] .logo svg:first-child { display: none; }
+[data-theme="electric"] .electric-mark {
+  display: block; width: 100%; height: 100%; color: var(--ps-cyan);
+}
+[data-theme="electric"] .card { border: 1px solid var(--line); }
+[data-theme="electric"] .scene { min-height: 0; padding: 3vw 5vw; }
+[data-theme="electric"] .scene > .scene-art {
+  width: 26vw; height: 26vw; right: 12vw; -webkit-mask-image: none; mask-image: none;
+}
+[data-theme="electric"] .pair { width: 54vw; margin: 0 0 2vw; }
+[data-theme="electric"] .pair .qr { box-shadow: none; border-radius: 8px; overflow: hidden; }
+[data-theme="electric"] .pair li::before { color: var(--ps-cyan); border: 0; }
+[data-theme="electric"] .scene .addr {
+  color: var(--ps-cyan); font: bold 3vw/1.4 var(--display); letter-spacing: 0;
+}
+[data-theme="electric"] .live-strip.dl {
+  width: 100%; margin-top: 2vw; padding: 1.4vw 2vw; border-radius: var(--radius); box-shadow: none;
+}
+[data-theme="electric"] .live-strip .name { font-family: var(--display); }
+[data-theme="electric"] .bar { height: 8px; border-radius: 8px; }
+[data-theme="electric"] .bar > div { background: var(--ps-cyan); box-shadow: none; }
+[data-theme="electric"] .bar > div::after { display: none; }
+@media (min-width: 761px) {
+  [data-theme="electric"] .scene > .scene-art { top: 16vw; }
+}
+@media (max-width: 760px) {
+  [data-theme="electric"] body:not(.tv) .scene { padding: 0; }
+  [data-theme="electric"] body:not(.tv) .scene > .scene-art { display: none; }
+  [data-theme="electric"] .live-strip.dl:last-child { padding: 14px; margin: 0; }
+  [data-theme="electric"] .tv .scene > .scene-art { top: 20vw; }
+}
 @media (prefers-reduced-motion: reduce) {
   .bar.running > div::after, .bar.active > div::after { display: none; }
   .bar > div { transition: none; }
@@ -758,12 +797,16 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
     <div class="brand">
       <div class="logo" aria-hidden="true">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4.5-4.5M12 15l4.5-4.5"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+        <svg class="electric-mark" viewBox="76 97 348 322">
+          <path id="electric-d" fill="currentColor" fill-rule="evenodd" d="M127 98H284C475 98 466 417 251 417H77ZM217 161H300L289 265H353L251 367 151 265H206Z"/>
+        </svg>
       </div>
       <div class="title-wrap">
         <h1>PS5 Download Manager<span class="ver" id="ver"></span></h1>
         <label class="theme"><span data-t="theme"></span>
           <select id="theme">
             <option value="horizonte">Horizonte</option>
+            <option value="electric">Electric</option>
             <option value="cartucho">Cartucho</option><option value="sky">Sky</option>
             <option value="akira">Akira</option><option value="arcade">Arcade</option>
             <option value="neko">Neko</option><option value="turbo">Turbo</option>
@@ -809,7 +852,9 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
   <div class="card" id="catch" hidden></div>
   <section id="page-dl">
     <div class="scene" id="phone-card" hidden>
-      <div class="scene-art" aria-hidden="true"></div>
+      <div class="scene-art" aria-hidden="true">
+        <svg class="electric-mark" viewBox="76 97 348 322"><use href="#electric-d"/></svg>
+      </div>
       <div class="pair">
         <div class="qr" id="qr" aria-hidden="true"></div>
         <div>

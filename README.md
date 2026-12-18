@@ -49,7 +49,7 @@ Files:
 
 The page and notifications are in English, Portuguese, Spanish, French, German, Russian and Japanese. They follow the console's language, and the page has a selector at the top.
 
-Horizonte is the default theme. Its astronaut rides the progress bar as your download advances. Use **Theme** under the title to switch between Horizonte, Cartucho, Sky, Akira, Arcade, Neko and Turbo. Each browser remembers its own choice. Progress animations follow your device's reduced motion preference.
+Horizonte is the default theme. Its astronaut rides the progress bar as your download advances. Choose **Electric** for a simple navy and cyan layout with the app icon and a plain progress bar. The **Theme** menu also offers Cartucho, Sky, Akira, Arcade, Neko and Turbo. Each browser remembers its own choice. Progress animations follow your device's reduced motion preference.
 
 ## Which links work
 
