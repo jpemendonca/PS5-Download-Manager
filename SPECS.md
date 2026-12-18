@@ -266,6 +266,8 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 
 Notifications: started (with the address), stopped (not when a newer copy replaces it: that "stopped" came after the new copy's "started", PS5 10 Dec), updating, update downloaded but not started, download started (also on resume), download finished, download failed, extraction finished, extraction failed (not when it only needs the password), package installed, package not installed, link found on an open page.
 
+The console draws its notifications and closes them by itself. On the page, the card of a file job and the card of a link search get a close button once they end; a closed card comes back only with the next job or search. A file job that worked goes by itself after 8 s; one that failed stays until it is closed, so its reason is not missed. The update and support balloons have their own close button.
+
 The page shows a QR code of `http://<PS5_IP>:8130` (`address` in `/api/state`) on screens wider than a phone, so the user can open it on the phone and paste links there. On the TV (the page at `127.0.0.1`, or a PlayStation browser) the code and the address are the main thing, and the link box is behind "Type with the controller": people typed links by hand (maintainer, 3 Dec). `phone` in `/api/state` is true while a phone has the page open, and the TV says so. Every open page asks `/api/state` each second, visible or not, so the PS5 and the phone show the same progress.
 
 ## Tests

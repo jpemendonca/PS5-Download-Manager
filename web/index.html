@@ -84,7 +84,8 @@ header .ver { color: var(--ink-dim); font-size: .72em; font-weight: 400; }
 .upd-toast.bad { width: calc(100vw - 24px); max-width: 560px; }
 .upd-toast.bad p { white-space: normal; }
 .upd-toast .btn { flex: none; }
-.upd-toast .x { border: 0; background: none; color: inherit; opacity: .7; font-size: 1.2em; cursor: pointer; padding: 4px 8px; }
+.upd-toast .x, .card .x { border: 0; background: none; color: inherit; opacity: .7; font-size: 1.2em; cursor: pointer; padding: 4px 8px; }
+.card .x { color: var(--ink-dim); flex: none; margin-left: auto; }
 @media (max-width: 900px) { .upd-toast { top: 112px; } }
 /* The support balloon: the same place, now and then (from the second finished download; closed, a week later) */
 .upd-toast.love { background: #2a1022; color: #fce7f3; border-color: rgba(244, 114, 182, .5); border-radius: 16px; width: calc(100vw - 24px); max-width: 560px; }
@@ -783,7 +784,7 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
 <div class="upd-toast love" id="sup-bar" role="status" hidden><p data-t="sup_text"></p><button class="btn primary small" id="sup-go" data-t="support_btn"></button><button class="x" id="sup-x" type="button" aria-label="Close">×</button></div>
 <main>
   <div class="card" id="job" hidden>
-    <div class="row"><div class="grow" id="job-text"></div><button class="btn small danger" id="job-cancel" data-t="cancel"></button></div>
+    <div class="row"><div class="grow" id="job-text"></div><button class="btn small danger" id="job-cancel" data-t="cancel"></button><button class="x" id="job-x" type="button" aria-label="Close">×</button></div>
     <div class="bar" id="job-bar"><div></div></div>
   </div>
   <div class="card" id="catch" hidden></div>
@@ -2741,17 +2742,27 @@ function pageOpen(id) {
   const c = state && state.catch;
   return !!c && c.download === id && (c.state === "opening" || c.state === "watching" || c.state === "choose");
 }
-let catchShown = "";
+let catchShown = "", catchClosed = "";
 function renderCatch() {
   const c = state && state.catch, box = $("catch"), now = lang + JSON.stringify(c || null);
   if (now === catchShown) return;
   catchShown = now;
-  box.hidden = !c;
+  box.hidden = !c || JSON.stringify(c) === catchClosed;
   box.innerHTML = "";
-  if (!c) return;
+  if (box.hidden) return;
   const earlierOnly = c.state === "choose" && c.files.length === 1 && c.files[0].earlier;
   const key = earlierOnly ? "catch_choose_earlier" : "catch_" + c.state + (c.state === "failed" ? "_" + c.error : "");
-  box.appendChild(el("p", c.state === "failed" ? "err" : "", t(key, { host: c.host, left: fmtTime(c.left) }))).style.margin = "0";
+  const head = el("div", "row");
+  head.appendChild(el("p", "grow" + (c.state === "failed" ? " err" : ""), t(key, { host: c.host, left: fmtTime(c.left) }))).style.margin = "0";
+  /* An ended search can be closed: it comes back only with a new one */
+  if (c.state === "added" || c.state === "failed" || c.state === "cancelled") {
+    const x = el("button", "x", "×");
+    x.type = "button";
+    x.setAttribute("aria-label", "Close");
+    x.onclick = function () { catchClosed = JSON.stringify(c); catchShown = ""; renderCatch(); };
+    head.appendChild(x);
+  }
+  box.appendChild(head);
   if (c.state === "choose") {
     const ul = el("ul", "pkgs");
     c.files.forEach(function (f, i) {
@@ -2968,11 +2979,13 @@ $("fs-here").onclick = function () {
 };
 $("job-cancel").onclick = function () { api("POST", "/api/fs/job/cancel").catch(function () {}); };
 
-let jobWatch = false, jobShowUntil = 0;
+let jobWatch = false, jobShowUntil = 0, jobClosed = "";
+/* The card of a finished job: a success goes by itself, an error stays until it is closed */
+function jobKey(j) { return [j.op, j.state, j.done, j.total, j.error || "", j.code || ""].join("|"); }
 function renderJob() {
   const j = state && state.job;
   const box = $("job");
-  if (!j || (!jobWatch && j.state !== "running" && Date.now() > jobShowUntil)) { box.hidden = true; return; }
+  if (!j || (!jobWatch && j.state !== "running" && Date.now() > jobShowUntil) || (j.state !== "running" && jobKey(j) === jobClosed)) { box.hidden = true; return; }
   box.hidden = false;
   const name = t("job_" + j.op);
   const pct = j.total > 0 ? Math.min(100, j.done * 100 / j.total) : 0;
@@ -2981,14 +2994,16 @@ function renderJob() {
   else text = j.state === "done" ? t("job_done") : j.state === "failed" ? j.code === "exists" ? t("exists", { name: j.error }) : t("job_failed", { error: errText(j.error, j.op) }) : t("job_cancelled");
   $("job-text").textContent = text;
   $("job-cancel").hidden = j.state !== "running";
+  $("job-x").hidden = j.state === "running";
   $("job-bar").className = "bar " + (j.state === "running" ? "active" : j.state === "done" ? "done" : "failed");
   $("job-bar").firstChild.style.width = (j.state === "done" ? 100 : pct) + "%";
   if (j.state !== "running" && extracting && j.op === "extract") {
     if (j.code === "need_password" || j.code === "wrong_password") { jobWatch = false; jobShowUntil = 0; box.hidden = true; askPassword(j); return; }
     extracting = null;
   }
-  if (j.state !== "running" && jobWatch) { jobWatch = false; jobShowUntil = Date.now() + 8000; if (tab === "fs") openFolder(fsPath); }
+  if (j.state !== "running" && jobWatch) { jobWatch = false; jobShowUntil = j.state === "failed" ? Infinity : Date.now() + 8000; if (tab === "fs") openFolder(fsPath); }
 }
+$("job-x").onclick = function () { if (state && state.job) jobClosed = jobKey(state.job); renderJob(); };
 
 /* The folder picker for downloads: drives, then folders only */
 async function pickFolder(start, opts) {
