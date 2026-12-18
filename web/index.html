@@ -225,13 +225,21 @@ select option { background: #0f172a; color: #f1f5ff; }
   border-radius: 12px; word-break: break-all; color: var(--ps-cyan);
 }
 
+/* The file job stays on top while the page scrolls: one line on a solid background, so the theme's art never shows through it */
 #job {
-  position: sticky; top: 74px; z-index: 15;
-  background: linear-gradient(135deg, rgba(0, 112, 243, .22), rgba(16, 24, 44, .94));
-  border-color: rgba(56, 189, 248, .42);
+  position: sticky; top: 74px; z-index: 15; padding: 8px 10px 8px 14px; border-radius: 14px;
+  background: linear-gradient(135deg, rgba(0, 112, 243, .22), transparent), var(--bg-deep);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+  border-color: rgba(56, 189, 248, .42); box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
 }
+#job .row { gap: 8px; flex-wrap: nowrap; }
+/* The balloons sit where the file job is: below it while it shows */
+body.has-job .upd-toast { transform: translate(-50%, 60px); }
+#job-text { font-size: .9em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+#job .bar { height: 4px; margin: 6px 0 0; }
 #catch {
-  background: linear-gradient(135deg, rgba(56, 189, 248, .18), rgba(16, 24, 44, .92));
+  background: linear-gradient(135deg, rgba(56, 189, 248, .18), transparent), var(--bg-deep);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
   border-color: rgba(56, 189, 248, .4);
 }
 
@@ -866,8 +874,9 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
       </div>
       <p class="or"><span data-t="phone_or"></span> <span class="addr" id="phone-addr"></span></p>
       <div class="live-strip dl" id="live-strip" hidden></div>
+      <button class="scroll-more" id="scroll-more" type="button" aria-label="Scroll down"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></button>
     </div>
-    <div class="dl-grid">
+    <div class="dl-grid" id="dl-grid">
       <div class="dl-side" id="dl-side">
         <div class="card" id="new-card">
           <h2 data-t="new_download"></h2>
@@ -2211,6 +2220,9 @@ function showTab(name) {
   if (name === "log") loadLog(true);
 }
 $("tab-dl").onclick = function () { showTab("dl"); };
+/* The arrow under the QR code: gone once the page is scrolled, and it takes the user to what is below */
+$("scroll-more").onclick = function () { $("dl-grid").scrollIntoView({ behavior: "smooth", block: "start" }); };
+window.addEventListener("scroll", function () { $("scroll-more").classList.toggle("gone", window.scrollY > 40); }, { passive: true });
 $("tab-saved").onclick = function () { showTab("saved"); };
 $("tab-fs").onclick = function () { showTab("fs"); };
 $("tab-pkg").onclick = function () { showTab("pkg"); };
@@ -3122,8 +3134,9 @@ function jobKey(j) { return [j.op, j.state, j.done, j.total, j.error || "", j.co
 function renderJob() {
   const j = state && state.job;
   const box = $("job");
-  if (!j || (!jobWatch && j.state !== "running" && Date.now() > jobShowUntil) || (j.state !== "running" && jobKey(j) === jobClosed)) { box.hidden = true; return; }
+  if (!j || (!jobWatch && j.state !== "running" && Date.now() > jobShowUntil) || (j.state !== "running" && jobKey(j) === jobClosed)) { box.hidden = true; document.body.classList.remove("has-job"); return; }
   box.hidden = false;
+  document.body.classList.add("has-job");
   const name = t("job_" + j.op);
   const pct = j.total > 0 ? Math.min(100, j.done * 100 / j.total) : 0;
   let text;
@@ -3135,7 +3148,7 @@ function renderJob() {
   $("job-bar").className = "bar " + (j.state === "running" ? "active" : j.state === "done" ? "done" : "failed");
   $("job-bar").firstChild.style.width = (j.state === "done" ? 100 : pct) + "%";
   if (j.state !== "running" && extracting && j.op === "extract") {
-    if (j.code === "need_password" || j.code === "wrong_password") { jobWatch = false; jobShowUntil = 0; box.hidden = true; askPassword(j); return; }
+    if (j.code === "need_password" || j.code === "wrong_password") { jobWatch = false; jobShowUntil = 0; box.hidden = true; document.body.classList.remove("has-job"); askPassword(j); return; }
     extracting = null;
   }
   if (j.state !== "running" && jobWatch) { jobWatch = false; jobShowUntil = j.state === "failed" ? Infinity : Date.now() + 8000; if (tab === "fs") openFolder(fsPath); }
