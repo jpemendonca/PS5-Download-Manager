@@ -646,7 +646,12 @@ static void pick_name(dl_t *d, const char *wanted)
             if (g_dl[k].used && &g_dl[k] != d && g_dl[k].state != ST_DONE && !strcmp(g_dl[k].dir, d->dir) &&
                 !strcmp(g_dl[k].name, cand))
                 taken = 1;
-        if (!taken) snprintf(d->name, sizeof(d->name), "%s", cand);
+        /* Saved with the name at once: a PS5 turned off before the next save found its .part as
+         * another file's and started over as "name (1)" (PS5, 17 Dec) */
+        if (!taken) {
+            snprintf(d->name, sizeof(d->name), "%s", cand);
+            g_dirty = 1;
+        }
         pthread_mutex_unlock(&g_lock);
         if (!taken) return;
     }

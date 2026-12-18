@@ -577,6 +577,45 @@ static int queue_has(const char *text)
     return found;
 }
 
+static void test_dl_power_off_while_running_resumes_same_name(void)
+{
+    /* arrange: a download well under way, then the queue as it was on disk at that moment */
+    server(1, 0, 0, 4000);
+    int id = add("/files/game.bin", 4);
+    view_t mid = wait_for(id, FILE_SIZE / 3);
+    sleep_ms(600);
+    char path[400];
+    snprintf(path, sizeof(path), "%s/queue.json", g_state);
+    char *saved = calloc(1, 200000);
+    FILE *f = fopen(path, "rb");
+    size_t n = f ? fread(saved, 1, 199999, f) : 0;
+    if (f) fclose(f);
+    char name[256] = "";
+    const char *item, *p = json_get(saved, "downloads");
+    while (p && (p = json_next(p, &item)) != NULL)
+        if (json_num(item, "id", 0) == id) json_str(item, "name", name, sizeof(name));
+    int named = !strcmp(name, "game.bin");
+    /* act: the PS5 goes off without a pause, so the last save of the queue is the one above */
+    dl_stop();
+    f = fopen(path, "wb");
+    if (f) {
+        fwrite(saved, 1, n, f);
+        fclose(f);
+    }
+    server(1, 0, 0, 0);
+    dl_init(g_state);
+    view_t v = wait_for(id, 0);
+    /* assert */
+    check(mid.done >= FILE_SIZE / 3 && named, "power off: the queue on disk had the name while it ran");
+    check(!strcmp(v.state, "done") && !strcmp(v.name, "game.bin") && file_matches("game.bin", 0),
+          "power off: it came back as the same file, done and bytes match");
+    check(!exists_in_dl("game (1).bin"), "power off: no second copy named game (1).bin");
+    check(S.sent < FILE_SIZE - mid.done / 2, "power off: what was done was not downloaded again");
+    free(saved);
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
 static void test_dl_speed_limit_holds_and_comes_off(void)
 {
     /* arrange: 12 MB at 4 MB/s takes 3 s */
@@ -706,6 +745,7 @@ int main(void)
     test_history_move_delete_cancel_follow_the_file();
     test_dl_page_link_refused_keeps_part();
     test_dl_page_link_just_given_is_opened_once();
+    test_dl_power_off_while_running_resumes_same_name();
     test_dl_speed_limit_holds_and_comes_off();
     test_dl_headers_go_to_own_host_only();
     test_dl_add_outside_roots_refused();
