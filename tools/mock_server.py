@@ -204,6 +204,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send(200, PAGE.read_bytes(), "text/html; charset=utf-8")
             if u.path == "/start":
                 return self.send(200, (ROOT / "web" / "start.html").read_bytes(), "text/html; charset=utf-8")
+            if u.path in ("/art.jpg", "/art-cartucho.png"):
+                return self.send(200, (ROOT / "web" / u.path[1:]).read_bytes(), "image/jpeg" if u.path.endswith(".jpg") else "image/png")
             if u.path == "/ping":
                 return self.send(200, "ps5dm-ok", "text/plain", {"Access-Control-Allow-Origin": "*"})
             if u.path == "/ping.gif":

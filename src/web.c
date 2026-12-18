@@ -18,6 +18,8 @@
 #include "version.h"
 #include "web_index.h"  /* generated from web/index.html by tools/embed_web.py */
 #include "web_start.h"  /* generated from web/start.html */
+#include "web_art.h"    /* the themes' sprite sheet, web/art.jpg */
+#include "web_art_cartucho.h"  /* web/art-cartucho.png */
 
 #include <errno.h>
 #include <netinet/in.h>
@@ -551,6 +553,12 @@ static void handle(int fd)
         respond(fd, 200, "text/html; charset=utf-8", NULL, HTML_INDEX, HTML_INDEX_LEN);
     } else if (!strcmp(target, "/start")) {
         respond_cacheable(fd, "text/html; charset=utf-8", HTML_START, HTML_START_LEN);
+    } else if (!strcmp(target, "/art.jpg") || !strcmp(target, "/art-cartucho.png")) {
+        /* Logged: in CSS as data URIs the themes' art never showed on the PS5 (PS5, 18 Dec), so a run tells whether it was asked */
+        int jpg = target[4] == '.';
+        log_line("web: %s asked", target);
+        respond_cacheable(fd, jpg ? "image/jpeg" : "image/png", jpg ? WEB_ART : WEB_ART_CARTUCHO,
+                          jpg ? WEB_ART_LEN : WEB_ART_CARTUCHO_LEN);
     } else if (!strcmp(target, "/ps5dm.appcache")) {
         send_manifest(fd);
     } else if (!strcmp(target, "/ping")) {

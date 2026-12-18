@@ -42,7 +42,13 @@ $(GEN)/web_index.h: web/index.html tools/embed_web.py
 $(GEN)/web_start.h: web/start.html tools/embed_web.py
 	@mkdir -p $(GEN)
 	python3 tools/embed_web.py $< $@ HTML_START
-$(BUILD)/web.o: $(GEN)/web_index.h $(GEN)/web_start.h
+$(GEN)/web_art.h: web/art.jpg tools/embed_web.py
+	@mkdir -p $(GEN)
+	python3 tools/embed_web.py $< $@ WEB_ART
+$(GEN)/web_art_cartucho.h: web/art-cartucho.png tools/embed_web.py
+	@mkdir -p $(GEN)
+	python3 tools/embed_web.py $< $@ WEB_ART_CARTUCHO
+$(BUILD)/web.o: $(GEN)/web_index.h $(GEN)/web_start.h $(GEN)/web_art.h $(GEN)/web_art_cartucho.h
 
 $(GEN)/launcher_icon.h: assets/launcher/icon0.png tools/embed_web.py
 	@mkdir -p $(GEN)
