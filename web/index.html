@@ -956,7 +956,7 @@ const I18N = {
     room_need: "Needs", room_free: "Free now", room_after: "Free after", pkg_room_unknown: "The PS5's free space could not be read.",
     pkg_no_room: "It does not fit on the PS5: it needs {need} and there are {free} free. Free up {short} to install it.",
     pkg_can_delete: "Installed. You can now delete the PKG to free {size}.",
-    no_space: "Not enough space: it needs {need} and there are {free} free.",
+    no_space: "Not enough space: it needs {need} and this drive has {free} free. Free up space, or choose an external drive.",
     pkg_e_refused: "The PS5 refused it. This same game or update may already be there, or an earlier installation is still finishing.",
     pkg_e_installer: "The PS5's installer refused it (code {code}).",
     pkg_e_gone: "The file is no longer there.",
@@ -980,6 +980,7 @@ const I18N = {
     tb_retrying: "TorBox did not answer. Trying again. ({error})", tb_remove: "Remove",
     tb_bad_key: "TorBox did not accept this key.", tb_not_key: "This is not a TorBox key. It is at torbox.app, Settings, API key.",
     tb_gone: "This torrent is no longer in your TorBox account.",
+    e_space_extract: "It does not fit: once extracted, the files take {need} and this drive has {free} free. The archive itself stays on the drive while it is extracted. Free up space, or extract to an external drive.", e_full: "The drive is full. Free up space, or choose an external drive.", e_http_denied: "{host} refused the link (HTTP {code}). The link has probably expired or needs a login on the site. This is a problem with the link, not with the PS5: get a new link and try again.", e_http_gone: "There is no file at this link (HTTP {code}). The link is wrong, or the file was taken down. Check the link, or get a new one from the site.", e_http_limit: "{host} is limiting downloads (HTTP {code}). Wait a few minutes, or try again with fewer connections.", e_http_server: "{host} has a problem right now (HTTP {code}). This is on the site's side: try again later.", e_http_other: "{host} did not give the file (HTTP {code}). The problem is with the link or the site, not with the PS5: get a new link and try again.", e_no_host: "The site {host} was not found. Check that the link is right and that the PS5 is connected to the internet.", e_no_answer: "{host} did not answer. Check the PS5's internet connection, or try again later.", e_cert: "The PS5 does not trust the certificate of {host}, so it refused the connection. The site's address may be wrong.", e_ssl: "The secure connection to {host} failed. Try again. If it keeps failing, this site may not work on the PS5.", e_cut: "The connection to the site dropped before the end of the file. Try again.", e_no_ranges: "The site would not send the file in pieces. Try again with 1 connection.", e_redirects: "The link goes round in redirects and never reaches the file. Get a new link from the site.", e_link_scheme: "The link must start with http://, https:// or magnet:.", e_link_long: "This link is too long.", e_create: "The file could not be created in this folder. Choose another folder.", e_write: "The files could not be written to the drive. Check that the drive is connected and has free space.", e_fat32: "This drive is FAT32, which cannot hold files larger than 4 GB, and the archive has one. Use an exFAT drive.", e_need_password: "This archive has a password. Type it and try again.", e_wrong_password: "Wrong password. Check it and try again.", e_damaged_pw: "The password is wrong, or the archive is damaged.", e_damaged: "The archive is damaged or incomplete. Download it again.", e_missing: "A part of the archive is missing. Put all the parts in the same folder and try again.", e_unsupported: "This kind of archive is not supported.", e_not_archive: "This file is not a zip, rar, 7z or tar archive.", e_part_busy: "A part is still downloading. Wait for the download to finish.", e_left_over: "A folder {name}.extracting is left from an earlier extraction. Delete it and try again.", e_name_exists: "A file or folder with that name already exists.", e_inside_itself: "A folder cannot go inside itself.", e_in_use: "A download or an installation is using this file. Wait for it to finish.", e_fs_busy: "Another file operation is running. Wait for it to finish.", e_outside: "This place is outside the drives the manager can use.", e_bad_name: "This name cannot be used.", e_drive: "A whole drive cannot be moved or deleted.", e_detail: "Details: {text}",
     catch_choose_earlier: "This file has the name and size of one you downloaded before. It may be from the last page you opened. Is it the one you want?",
     catch_earlier: "downloaded before",
     report_btn: "Send report", report_t: "Send a report to the developer", report_text: "Help fix the problem by sending the log to the developer. Nothing leaves the PS5 until you press Send.", report_msg: "What happened? (optional)", report_send: "Send", report_sending: "Sending…", report_sent_t: "Report sent", report_sent: "Your report code:", report_code_hint: "Put this code in your message on GitHub or Reddit. It is how the developer finds your report.", report_copy: "Copy code", report_copied: "Copied", report_later: "Too many reports right now. Try again later.", report_tomorrow: "Today's report limit was reached. Try again tomorrow.", report_fail: "Could not send. If the PS5 has no internet, open this page on your phone, on the same network, and send it from there. Or copy the diagnostics and open an issue on GitHub.", report_copy_diag: "Copy diagnostics", report_close: "Close", report_privacy: "The report is deleted after 90 days. Your IP address is not stored.",
@@ -1047,7 +1048,7 @@ const I18N = {
     room_need: "Precisa", room_free: "Livre agora", room_after: "Livre depois", pkg_room_unknown: "Não deu para ler o espaço livre do PS5.",
     pkg_no_room: "Não cabe no PS5: precisa de {need} e há {free} livres. Libere {short} para instalar.",
     pkg_can_delete: "Instalado. Agora você pode excluir o PKG para liberar {size}.",
-    no_space: "Sem espaço: precisa de {need} e há {free} livres.",
+    no_space: "Sem espaço: precisa de {need} e esse disco tem {free} livres. Libere espaço ou escolha um HD externo.",
     pkg_e_refused: "O PS5 recusou. Este mesmo jogo ou atualização já pode estar lá, ou uma instalação anterior ainda está terminando.",
     pkg_e_installer: "O instalador do PS5 recusou (código {code}).",
     pkg_e_gone: "O arquivo não está mais lá.",
@@ -1071,6 +1072,7 @@ const I18N = {
     tb_retrying: "O TorBox não respondeu. Tentando de novo. ({error})", tb_remove: "Remover",
     tb_bad_key: "O TorBox não aceitou essa chave.", tb_not_key: "Isso não é uma chave do TorBox. Ela fica em torbox.app, Settings, API key.",
     tb_gone: "Este torrent não está mais na sua conta do TorBox.",
+    e_space_extract: "Não cabe: depois de extraídos, os arquivos ocupam {need} e esse disco tem {free} livres. O arquivo compactado continua no disco enquanto é extraído. Libere espaço ou extraia para um HD externo.", e_full: "O disco está cheio. Libere espaço ou escolha um HD externo.", e_http_denied: "{host} recusou o link (HTTP {code}). O link provavelmente expirou ou exige login no site. O problema é no link, não no PS5: pegue um link novo e tente de novo.", e_http_gone: "Não há arquivo nesse link (HTTP {code}). O link está errado ou o arquivo foi removido. Confira o link ou pegue um novo no site.", e_http_limit: "{host} está limitando os downloads (HTTP {code}). Espere alguns minutos ou tente de novo com menos conexões.", e_http_server: "{host} está com problema agora (HTTP {code}). O problema é do site: tente mais tarde.", e_http_other: "{host} não entregou o arquivo (HTTP {code}). O problema é no link ou no site, não no PS5: pegue um link novo e tente de novo.", e_no_host: "O site {host} não foi encontrado. Confira se o link está certo e se o PS5 está conectado à internet.", e_no_answer: "{host} não respondeu. Confira a internet do PS5 ou tente mais tarde.", e_cert: "O PS5 não confia no certificado de {host} e recusou a conexão. O endereço do site pode estar errado.", e_ssl: "A conexão segura com {host} falhou. Tente de novo. Se continuar falhando, esse site pode não funcionar no PS5.", e_cut: "A conexão com o site caiu antes do fim do arquivo. Tente de novo.", e_no_ranges: "O site não aceitou enviar o arquivo em partes. Tente de novo com 1 conexão.", e_redirects: "O link fica redirecionando e nunca chega no arquivo. Pegue um link novo no site.", e_link_scheme: "O link precisa começar com http://, https:// ou magnet:.", e_link_long: "Esse link é longo demais.", e_create: "Não deu para criar o arquivo nessa pasta. Escolha outra pasta.", e_write: "Não deu para gravar os arquivos no disco. Confira se o disco está conectado e tem espaço livre.", e_fat32: "Esse disco é FAT32, que não aceita arquivos maiores que 4 GB, e o arquivo compactado tem um. Use um disco exFAT.", e_need_password: "Esse arquivo tem senha. Digite a senha e tente de novo.", e_wrong_password: "Senha errada. Confira e tente de novo.", e_damaged_pw: "A senha está errada ou o arquivo está corrompido.", e_damaged: "O arquivo está corrompido ou incompleto. Baixe de novo.", e_missing: "Falta uma parte do arquivo. Coloque todas as partes na mesma pasta e tente de novo.", e_unsupported: "Esse tipo de arquivo compactado não é suportado.", e_not_archive: "Esse arquivo não é zip, rar, 7z nem tar.", e_part_busy: "Uma parte ainda está baixando. Espere o download terminar.", e_left_over: "Sobrou uma pasta {name}.extracting de uma extração anterior. Apague ela e tente de novo.", e_name_exists: "Já existe um arquivo ou pasta com esse nome.", e_inside_itself: "Uma pasta não pode ir para dentro dela mesma.", e_in_use: "Um download ou uma instalação está usando esse arquivo. Espere terminar.", e_fs_busy: "Outra operação de arquivos está rodando. Espere terminar.", e_outside: "Esse lugar fica fora dos discos que o gerenciador pode usar.", e_bad_name: "Esse nome não pode ser usado.", e_drive: "Um disco inteiro não pode ser movido nem apagado.", e_detail: "Detalhes: {text}",
     catch_choose_earlier: "Este arquivo tem o nome e o tamanho de um que você já baixou. Ele pode ser da última página que você abriu. É este que você quer?",
     catch_earlier: "já baixado",
     report_btn: "Enviar relatório", report_t: "Enviar um relatório ao desenvolvedor", report_text: "Ajude a corrigir o problema enviando o log para o desenvolvedor. Nada sai do PS5 sem você apertar Enviar.", report_msg: "O que aconteceu? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Relatório enviado", report_sent: "Código do seu relatório:", report_code_hint: "Coloque esse código na sua mensagem no GitHub ou no Reddit. É com ele que o desenvolvedor acha o seu relatório.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Muitos envios agora. Tente de novo mais tarde.", report_tomorrow: "O limite de relatórios de hoje acabou. Tente de novo amanhã.", report_fail: "Não deu para enviar. Se o PS5 estiver sem internet, abra esta página no celular, na mesma rede, e envie de lá. Ou copie o diagnóstico e abra uma issue no GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Fechar", report_privacy: "O relatório é apagado em 90 dias. Seu endereço IP não é guardado.",
@@ -1138,7 +1140,7 @@ const I18N = {
     room_need: "Necesita", room_free: "Libre ahora", room_after: "Libre después", pkg_room_unknown: "No se pudo leer el espacio libre de la PS5.",
     pkg_no_room: "No cabe en la PS5: necesita {need} y hay {free} libres. Libera {short} para instalarlo.",
     pkg_can_delete: "Instalado. Ya puedes borrar el PKG para liberar {size}.",
-    no_space: "No hay espacio suficiente: necesita {need} y hay {free} libres.",
+    no_space: "No hay espacio: necesita {need} y este disco tiene {free} libres. Libera espacio o elige un disco externo.",
     pkg_e_refused: "La PS5 lo rechazó. Puede que este juego o actualización ya esté, o que una instalación anterior aún esté terminando.",
     pkg_e_installer: "El instalador de la PS5 lo rechazó (código {code}).",
     pkg_e_gone: "El archivo ya no está.",
@@ -1162,6 +1164,7 @@ const I18N = {
     tb_retrying: "TorBox no respondió. Reintentando. ({error})", tb_remove: "Quitar",
     tb_bad_key: "TorBox no aceptó esta clave.", tb_not_key: "Esto no es una clave de TorBox. Está en torbox.app, Settings, API key.",
     tb_gone: "Este torrent ya no está en tu cuenta de TorBox.",
+    e_space_extract: "No cabe: una vez extraídos, los archivos ocupan {need} y este disco tiene {free} libres. El archivo comprimido sigue en el disco mientras se extrae. Libera espacio o extrae a un disco externo.", e_full: "El disco está lleno. Libera espacio o elige un disco externo.", e_http_denied: "{host} rechazó el enlace (HTTP {code}). Probablemente el enlace caducó o el sitio pide iniciar sesión. El problema es del enlace, no de la PS5: consigue un enlace nuevo y vuelve a intentarlo.", e_http_gone: "No hay ningún archivo en este enlace (HTTP {code}). El enlace está mal o el archivo fue eliminado. Revisa el enlace o consigue uno nuevo en el sitio.", e_http_limit: "{host} está limitando las descargas (HTTP {code}). Espera unos minutos o vuelve a intentarlo con menos conexiones.", e_http_server: "{host} tiene un problema ahora mismo (HTTP {code}). Es cosa del sitio: inténtalo más tarde.", e_http_other: "{host} no entregó el archivo (HTTP {code}). El problema es del enlace o del sitio, no de la PS5: consigue un enlace nuevo y vuelve a intentarlo.", e_no_host: "No se encontró el sitio {host}. Revisa que el enlace esté bien y que la PS5 tenga internet.", e_no_answer: "{host} no respondió. Revisa la conexión a internet de la PS5 o inténtalo más tarde.", e_cert: "La PS5 no confía en el certificado de {host} y rechazó la conexión. Puede que la dirección del sitio esté mal.", e_ssl: "Falló la conexión segura con {host}. Vuelve a intentarlo. Si sigue fallando, puede que este sitio no funcione en la PS5.", e_cut: "La conexión con el sitio se cortó antes del final del archivo. Vuelve a intentarlo.", e_no_ranges: "El sitio no quiso enviar el archivo por partes. Vuelve a intentarlo con 1 conexión.", e_redirects: "El enlace redirige una y otra vez y nunca llega al archivo. Consigue un enlace nuevo en el sitio.", e_link_scheme: "El enlace debe empezar por http://, https:// o magnet:.", e_link_long: "Este enlace es demasiado largo.", e_create: "No se pudo crear el archivo en esta carpeta. Elige otra carpeta.", e_write: "No se pudieron escribir los archivos en el disco. Revisa que el disco esté conectado y tenga espacio libre.", e_fat32: "Este disco es FAT32, que no admite archivos de más de 4 GB, y el archivo comprimido tiene uno. Usa un disco exFAT.", e_need_password: "Este archivo tiene contraseña. Escríbela y vuelve a intentarlo.", e_wrong_password: "Contraseña incorrecta. Revísala y vuelve a intentarlo.", e_damaged_pw: "La contraseña es incorrecta o el archivo está dañado.", e_damaged: "El archivo está dañado o incompleto. Descárgalo de nuevo.", e_missing: "Falta una parte del archivo. Pon todas las partes en la misma carpeta y vuelve a intentarlo.", e_unsupported: "Este tipo de archivo comprimido no es compatible.", e_not_archive: "Este archivo no es zip, rar, 7z ni tar.", e_part_busy: "Una parte aún se está descargando. Espera a que termine la descarga.", e_left_over: "Quedó una carpeta {name}.extracting de una extracción anterior. Bórrala y vuelve a intentarlo.", e_name_exists: "Ya existe un archivo o una carpeta con ese nombre.", e_inside_itself: "Una carpeta no puede ir dentro de sí misma.", e_in_use: "Una descarga o una instalación está usando este archivo. Espera a que termine.", e_fs_busy: "Hay otra operación de archivos en curso. Espera a que termine.", e_outside: "Este lugar está fuera de los discos que el gestor puede usar.", e_bad_name: "Este nombre no se puede usar.", e_drive: "Un disco entero no se puede mover ni borrar.", e_detail: "Detalles: {text}",
     catch_choose_earlier: "Este archivo tiene el nombre y el tamaño de uno que ya descargaste. Puede ser de la última página que abriste. ¿Es el que quieres?",
     catch_earlier: "ya descargado",
     report_btn: "Enviar informe", report_t: "Enviar un informe al desarrollador", report_text: "Ayuda a corregir el problema enviando el registro al desarrollador. Nada sale de la PS5 hasta que pulses Enviar.", report_msg: "¿Qué pasó? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Informe enviado", report_sent: "Código de tu informe:", report_code_hint: "Pon este código en tu mensaje en GitHub o Reddit. Con él, el desarrollador encuentra tu informe.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Demasiados envíos ahora. Inténtalo más tarde.", report_tomorrow: "Se alcanzó el límite de informes de hoy. Inténtalo mañana.", report_fail: "No se pudo enviar. Si la PS5 no tiene internet, abre esta página en el móvil, en la misma red, y envíalo desde allí. O copia el diagnóstico y abre una issue en GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Cerrar", report_privacy: "El informe se borra a los 90 días. Tu dirección IP no se guarda.",
@@ -1229,7 +1232,7 @@ const I18N = {
     room_need: "Nécessite", room_free: "Libre maintenant", room_after: "Libre après", pkg_room_unknown: "Impossible de lire l'espace libre de la PS5.",
     pkg_no_room: "Il ne tient pas sur la PS5 : il faut {need} et il y a {free} libres. Libérez {short} pour l'installer.",
     pkg_can_delete: "Installé. Vous pouvez maintenant supprimer le PKG pour libérer {size}.",
-    no_space: "Pas assez d'espace : il faut {need} et il y a {free} libres.",
+    no_space: "Pas assez d'espace : il faut {need} et ce disque a {free} libres. Libérez de l'espace ou choisissez un disque externe.",
     pkg_e_refused: "La PS5 l'a refusé. Ce jeu ou cette mise à jour est peut-être déjà là, ou une installation précédente se termine encore.",
     pkg_e_installer: "L'installateur de la PS5 l'a refusé (code {code}).",
     pkg_e_gone: "Le fichier n'est plus là.",
@@ -1253,6 +1256,7 @@ const I18N = {
     tb_retrying: "TorBox n'a pas répondu. Nouvel essai. ({error})", tb_remove: "Retirer",
     tb_bad_key: "TorBox n'a pas accepté cette clé.", tb_not_key: "Ce n'est pas une clé TorBox. Elle se trouve sur torbox.app, Settings, API key.",
     tb_gone: "Ce torrent n'est plus dans votre compte TorBox.",
+    e_space_extract: "Ça ne rentre pas : une fois extraits, les fichiers occupent {need} et ce disque a {free} libres. L'archive reste sur le disque pendant l'extraction. Libérez de l'espace ou extrayez vers un disque externe.", e_full: "Le disque est plein. Libérez de l'espace ou choisissez un disque externe.", e_http_denied: "{host} a refusé le lien (HTTP {code}). Le lien a sans doute expiré ou le site demande une connexion. Le problème vient du lien, pas de la PS5 : prenez un nouveau lien et réessayez.", e_http_gone: "Il n'y a pas de fichier à ce lien (HTTP {code}). Le lien est faux ou le fichier a été retiré. Vérifiez le lien ou prenez-en un nouveau sur le site.", e_http_limit: "{host} limite les téléchargements (HTTP {code}). Attendez quelques minutes ou réessayez avec moins de connexions.", e_http_server: "{host} a un problème en ce moment (HTTP {code}). Cela vient du site : réessayez plus tard.", e_http_other: "{host} n'a pas donné le fichier (HTTP {code}). Le problème vient du lien ou du site, pas de la PS5 : prenez un nouveau lien et réessayez.", e_no_host: "Le site {host} est introuvable. Vérifiez que le lien est correct et que la PS5 est connectée à internet.", e_no_answer: "{host} n'a pas répondu. Vérifiez la connexion internet de la PS5 ou réessayez plus tard.", e_cert: "La PS5 ne fait pas confiance au certificat de {host} et a refusé la connexion. L'adresse du site est peut-être fausse.", e_ssl: "La connexion sécurisée à {host} a échoué. Réessayez. Si cela continue, ce site ne fonctionne peut-être pas sur la PS5.", e_cut: "La connexion au site a été coupée avant la fin du fichier. Réessayez.", e_no_ranges: "Le site n'a pas voulu envoyer le fichier en morceaux. Réessayez avec 1 connexion.", e_redirects: "Le lien redirige en boucle et n'arrive jamais au fichier. Prenez un nouveau lien sur le site.", e_link_scheme: "Le lien doit commencer par http://, https:// ou magnet:.", e_link_long: "Ce lien est trop long.", e_create: "Impossible de créer le fichier dans ce dossier. Choisissez un autre dossier.", e_write: "Impossible d'écrire les fichiers sur le disque. Vérifiez que le disque est branché et qu'il a de l'espace libre.", e_fat32: "Ce disque est en FAT32, qui n'accepte pas les fichiers de plus de 4 Go, et l'archive en contient un. Utilisez un disque exFAT.", e_need_password: "Cette archive a un mot de passe. Saisissez-le et réessayez.", e_wrong_password: "Mot de passe incorrect. Vérifiez-le et réessayez.", e_damaged_pw: "Le mot de passe est incorrect ou l'archive est endommagée.", e_damaged: "L'archive est endommagée ou incomplète. Téléchargez-la à nouveau.", e_missing: "Une partie de l'archive manque. Mettez toutes les parties dans le même dossier et réessayez.", e_unsupported: "Ce type d'archive n'est pas pris en charge.", e_not_archive: "Ce fichier n'est pas une archive zip, rar, 7z ou tar.", e_part_busy: "Une partie est encore en téléchargement. Attendez la fin du téléchargement.", e_left_over: "Un dossier {name}.extracting reste d'une extraction précédente. Supprimez-le et réessayez.", e_name_exists: "Un fichier ou dossier porte déjà ce nom.", e_inside_itself: "Un dossier ne peut pas aller dans lui-même.", e_in_use: "Un téléchargement ou une installation utilise ce fichier. Attendez la fin.", e_fs_busy: "Une autre opération sur les fichiers est en cours. Attendez la fin.", e_outside: "Cet emplacement est en dehors des disques que le gestionnaire peut utiliser.", e_bad_name: "Ce nom ne peut pas être utilisé.", e_drive: "Un disque entier ne peut être ni déplacé ni supprimé.", e_detail: "Détails : {text}",
     catch_choose_earlier: "Ce fichier a le nom et la taille d'un fichier déjà téléchargé. Il vient peut-être de la dernière page ouverte. Est-ce celui que vous voulez ?",
     catch_earlier: "déjà téléchargé",
     report_btn: "Envoyer un rapport", report_t: "Envoyer un rapport au développeur", report_text: "Aidez à corriger le problème en envoyant le journal au développeur. Rien ne quitte la PS5 avant que vous appuyiez sur Envoyer.", report_msg: "Que s'est-il passé ? (facultatif)", report_send: "Envoyer", report_sending: "Envoi…", report_sent_t: "Rapport envoyé", report_sent: "Code de votre rapport :", report_code_hint: "Mettez ce code dans votre message sur GitHub ou Reddit. C'est ainsi que le développeur trouve votre rapport.", report_copy: "Copier le code", report_copied: "Copié", report_later: "Trop d'envois pour le moment. Réessayez plus tard.", report_tomorrow: "La limite de rapports du jour est atteinte. Réessayez demain.", report_fail: "Envoi impossible. Si la PS5 n'a pas internet, ouvrez cette page sur votre téléphone, sur le même réseau, et envoyez-le de là. Ou copiez le diagnostic et ouvrez une issue sur GitHub.", report_copy_diag: "Copier le diagnostic", report_close: "Fermer", report_privacy: "Le rapport est supprimé après 90 jours. Votre adresse IP n'est pas enregistrée.",
@@ -1320,7 +1324,7 @@ const I18N = {
     room_need: "Braucht", room_free: "Jetzt frei", room_after: "Danach frei", pkg_room_unknown: "Der freie Speicher der PS5 ließ sich nicht lesen.",
     pkg_no_room: "Passt nicht auf die PS5: braucht {need}, frei sind {free}. Gib {short} frei, um es zu installieren.",
     pkg_can_delete: "Installiert. Du kannst das PKG jetzt löschen und {size} freigeben.",
-    no_space: "Nicht genug Platz: braucht {need}, frei sind {free}.",
+    no_space: "Nicht genug Platz: braucht {need}, auf diesem Laufwerk sind {free} frei. Schaffe Platz oder wähle ein externes Laufwerk.",
     pkg_e_refused: "Die PS5 hat es abgelehnt. Vielleicht ist dieses Spiel oder Update schon da, oder eine frühere Installation läuft noch.",
     pkg_e_installer: "Der Installer der PS5 hat es abgelehnt (Code {code}).",
     pkg_e_gone: "Die Datei ist nicht mehr da.",
@@ -1344,6 +1348,7 @@ const I18N = {
     tb_retrying: "TorBox hat nicht geantwortet. Neuer Versuch. ({error})", tb_remove: "Entfernen",
     tb_bad_key: "TorBox hat diesen Schlüssel nicht akzeptiert.", tb_not_key: "Das ist kein TorBox-Schlüssel. Er steht unter torbox.app, Settings, API key.",
     tb_gone: "Dieser Torrent ist nicht mehr in deinem TorBox-Konto.",
+    e_space_extract: "Passt nicht: entpackt belegen die Dateien {need}, auf diesem Laufwerk sind {free} frei. Das Archiv selbst bleibt beim Entpacken auf dem Laufwerk. Schaffe Platz oder entpacke auf ein externes Laufwerk.", e_full: "Das Laufwerk ist voll. Schaffe Platz oder wähle ein externes Laufwerk.", e_http_denied: "{host} hat den Link abgelehnt (HTTP {code}). Der Link ist wahrscheinlich abgelaufen oder die Seite verlangt eine Anmeldung. Das Problem liegt am Link, nicht an der PS5: hol dir einen neuen Link und versuche es erneut.", e_http_gone: "Unter diesem Link gibt es keine Datei (HTTP {code}). Der Link ist falsch oder die Datei wurde entfernt. Prüfe den Link oder hol dir einen neuen von der Seite.", e_http_limit: "{host} begrenzt die Downloads (HTTP {code}). Warte ein paar Minuten oder versuche es mit weniger Verbindungen.", e_http_server: "{host} hat gerade ein Problem (HTTP {code}). Das liegt an der Seite: versuche es später erneut.", e_http_other: "{host} hat die Datei nicht geliefert (HTTP {code}). Das Problem liegt am Link oder an der Seite, nicht an der PS5: hol dir einen neuen Link und versuche es erneut.", e_no_host: "Die Seite {host} wurde nicht gefunden. Prüfe, ob der Link stimmt und ob die PS5 mit dem Internet verbunden ist.", e_no_answer: "{host} hat nicht geantwortet. Prüfe die Internetverbindung der PS5 oder versuche es später.", e_cert: "Die PS5 vertraut dem Zertifikat von {host} nicht und hat die Verbindung abgelehnt. Die Adresse der Seite ist vielleicht falsch.", e_ssl: "Die sichere Verbindung zu {host} ist fehlgeschlagen. Versuche es erneut. Wenn es weiter scheitert, funktioniert diese Seite vielleicht nicht auf der PS5.", e_cut: "Die Verbindung zur Seite ist vor dem Ende der Datei abgebrochen. Versuche es erneut.", e_no_ranges: "Die Seite wollte die Datei nicht in Teilen senden. Versuche es mit 1 Verbindung.", e_redirects: "Der Link leitet immer weiter um und kommt nie bei der Datei an. Hol dir einen neuen Link von der Seite.", e_link_scheme: "Der Link muss mit http://, https:// oder magnet: beginnen.", e_link_long: "Dieser Link ist zu lang.", e_create: "Die Datei konnte in diesem Ordner nicht angelegt werden. Wähle einen anderen Ordner.", e_write: "Die Dateien konnten nicht auf das Laufwerk geschrieben werden. Prüfe, ob das Laufwerk verbunden ist und freien Platz hat.", e_fat32: "Dieses Laufwerk ist FAT32 und nimmt keine Dateien über 4 GB auf, und das Archiv enthält eine. Nimm ein exFAT-Laufwerk.", e_need_password: "Dieses Archiv hat ein Passwort. Gib es ein und versuche es erneut.", e_wrong_password: "Falsches Passwort. Prüfe es und versuche es erneut.", e_damaged_pw: "Das Passwort ist falsch oder das Archiv ist beschädigt.", e_damaged: "Das Archiv ist beschädigt oder unvollständig. Lade es erneut herunter.", e_missing: "Ein Teil des Archivs fehlt. Lege alle Teile in denselben Ordner und versuche es erneut.", e_unsupported: "Diese Art von Archiv wird nicht unterstützt.", e_not_archive: "Diese Datei ist kein zip-, rar-, 7z- oder tar-Archiv.", e_part_busy: "Ein Teil wird noch heruntergeladen. Warte, bis der Download fertig ist.", e_left_over: "Ein Ordner {name}.extracting ist von einem früheren Entpacken übrig. Lösche ihn und versuche es erneut.", e_name_exists: "Eine Datei oder ein Ordner mit diesem Namen existiert bereits.", e_inside_itself: "Ein Ordner kann nicht in sich selbst verschoben werden.", e_in_use: "Ein Download oder eine Installation benutzt diese Datei. Warte, bis sie fertig ist.", e_fs_busy: "Ein anderer Dateivorgang läuft. Warte, bis er fertig ist.", e_outside: "Dieser Ort liegt außerhalb der Laufwerke, die der Manager benutzen darf.", e_bad_name: "Dieser Name kann nicht benutzt werden.", e_drive: "Ein ganzes Laufwerk kann nicht verschoben oder gelöscht werden.", e_detail: "Details: {text}",
     catch_choose_earlier: "Diese Datei hat den Namen und die Größe einer Datei, die du schon heruntergeladen hast. Sie könnte von der zuletzt geöffneten Seite stammen. Ist es die, die du willst?",
     catch_earlier: "schon heruntergeladen",
     report_btn: "Bericht senden", report_t: "Einen Bericht an den Entwickler senden", report_text: "Hilf, das Problem zu beheben, indem du das Protokoll an den Entwickler schickst. Nichts verlässt die PS5, bevor du auf Senden drückst.", report_msg: "Was ist passiert? (optional)", report_send: "Senden", report_sending: "Wird gesendet…", report_sent_t: "Bericht gesendet", report_sent: "Code deines Berichts:", report_code_hint: "Schreib diesen Code in deine Nachricht auf GitHub oder Reddit. Daran findet der Entwickler deinen Bericht.", report_copy: "Code kopieren", report_copied: "Kopiert", report_later: "Gerade zu viele Berichte. Versuch es später noch einmal.", report_tomorrow: "Das Tageslimit für Berichte ist erreicht. Versuch es morgen noch einmal.", report_fail: "Senden nicht möglich. Hat die PS5 kein Internet, öffne diese Seite auf dem Handy im selben Netzwerk und sende ihn von dort. Oder kopiere die Diagnose und eröffne ein Issue auf GitHub.", report_copy_diag: "Diagnose kopieren", report_close: "Schließen", report_privacy: "Der Bericht wird nach 90 Tagen gelöscht. Deine IP-Adresse wird nicht gespeichert.",
@@ -1411,7 +1416,7 @@ const I18N = {
     room_need: "Нужно", room_free: "Свободно сейчас", room_after: "Свободно после", pkg_room_unknown: "Не удалось узнать свободное место на PS5.",
     pkg_no_room: "Не помещается на PS5: нужно {need}, свободно {free}. Освободите {short}, чтобы установить.",
     pkg_can_delete: "Установлено. Теперь можно удалить PKG и освободить {size}.",
-    no_space: "Недостаточно места: нужно {need}, свободно {free}.",
+    no_space: "Недостаточно места: нужно {need}, на этом диске свободно {free}. Освободите место или выберите внешний диск.",
     pkg_e_refused: "PS5 отказалась. Возможно, эта игра или обновление уже есть, или предыдущая установка ещё завершается.",
     pkg_e_installer: "Установщик PS5 отказал (код {code}).",
     pkg_e_gone: "Файла больше нет.",
@@ -1435,6 +1440,7 @@ const I18N = {
     tb_retrying: "TorBox не ответил. Пробую снова. ({error})", tb_remove: "Убрать",
     tb_bad_key: "TorBox не принял этот ключ.", tb_not_key: "Это не ключ TorBox. Он находится на torbox.app, Settings, API key.",
     tb_gone: "Этого торрента больше нет в вашем аккаунте TorBox.",
+    e_space_extract: "Не помещается: после распаковки файлы займут {need}, а на этом диске свободно {free}. Сам архив остаётся на диске во время распаковки. Освободите место или распакуйте на внешний диск.", e_full: "Диск заполнен. Освободите место или выберите внешний диск.", e_http_denied: "{host} отклонил ссылку (HTTP {code}). Скорее всего, ссылка устарела или сайт требует входа. Проблема в ссылке, а не в PS5: получите новую ссылку и попробуйте снова.", e_http_gone: "По этой ссылке нет файла (HTTP {code}). Ссылка неверна или файл удалён. Проверьте ссылку или получите новую на сайте.", e_http_limit: "{host} ограничивает загрузки (HTTP {code}). Подождите несколько минут или попробуйте с меньшим числом соединений.", e_http_server: "У {host} сейчас проблема (HTTP {code}). Это на стороне сайта: попробуйте позже.", e_http_other: "{host} не отдал файл (HTTP {code}). Проблема в ссылке или на сайте, а не в PS5: получите новую ссылку и попробуйте снова.", e_no_host: "Сайт {host} не найден. Проверьте ссылку и подключение PS5 к интернету.", e_no_answer: "{host} не ответил. Проверьте подключение PS5 к интернету или попробуйте позже.", e_cert: "PS5 не доверяет сертификату {host} и отклонила соединение. Возможно, адрес сайта неверен.", e_ssl: "Не удалось установить защищённое соединение с {host}. Попробуйте снова. Если ошибка повторяется, этот сайт может не работать на PS5.", e_cut: "Соединение с сайтом оборвалось до конца файла. Попробуйте снова.", e_no_ranges: "Сайт не захотел отдавать файл частями. Попробуйте снова с 1 соединением.", e_redirects: "Ссылка бесконечно перенаправляет и не доходит до файла. Получите новую ссылку на сайте.", e_link_scheme: "Ссылка должна начинаться с http://, https:// или magnet:.", e_link_long: "Эта ссылка слишком длинная.", e_create: "Не удалось создать файл в этой папке. Выберите другую папку.", e_write: "Не удалось записать файлы на диск. Проверьте, что диск подключён и на нём есть место.", e_fat32: "Этот диск в FAT32, где нельзя хранить файлы больше 4 ГБ, а в архиве такой есть. Используйте диск exFAT.", e_need_password: "У этого архива есть пароль. Введите его и попробуйте снова.", e_wrong_password: "Неверный пароль. Проверьте его и попробуйте снова.", e_damaged_pw: "Неверный пароль или архив повреждён.", e_damaged: "Архив повреждён или неполный. Скачайте его заново.", e_missing: "Не хватает части архива. Положите все части в одну папку и попробуйте снова.", e_unsupported: "Этот тип архива не поддерживается.", e_not_archive: "Этот файл не является архивом zip, rar, 7z или tar.", e_part_busy: "Одна из частей ещё скачивается. Дождитесь окончания загрузки.", e_left_over: "От прошлой распаковки осталась папка {name}.extracting. Удалите её и попробуйте снова.", e_name_exists: "Файл или папка с таким именем уже есть.", e_inside_itself: "Папку нельзя поместить внутрь неё самой.", e_in_use: "Этот файл использует загрузка или установка. Дождитесь её окончания.", e_fs_busy: "Идёт другая операция с файлами. Дождитесь её окончания.", e_outside: "Это место вне дисков, которыми может пользоваться менеджер.", e_bad_name: "Это имя нельзя использовать.", e_drive: "Весь диск нельзя переместить или удалить.", e_detail: "Подробности: {text}",
     catch_choose_earlier: "У этого файла то же имя и размер, что у уже скачанного. Возможно, он с последней открытой страницы. Это тот, что вам нужен?",
     catch_earlier: "уже скачан",
     report_btn: "Отправить отчёт", report_t: "Отправить отчёт разработчику", report_text: "Помогите исправить проблему: отправьте журнал разработчику. Ничего не покинет PS5, пока вы не нажмёте «Отправить».", report_msg: "Что случилось? (необязательно)", report_send: "Отправить", report_sending: "Отправка…", report_sent_t: "Отчёт отправлен", report_sent: "Код вашего отчёта:", report_code_hint: "Укажите этот код в сообщении на GitHub или Reddit. По нему разработчик найдёт ваш отчёт.", report_copy: "Копировать код", report_copied: "Скопировано", report_later: "Слишком много отправок. Попробуйте позже.", report_tomorrow: "Дневной лимит отчётов исчерпан. Попробуйте завтра.", report_fail: "Не удалось отправить. Если у PS5 нет интернета, откройте эту страницу на телефоне в той же сети и отправьте оттуда. Или скопируйте диагностику и создайте issue на GitHub.", report_copy_diag: "Копировать диагностику", report_close: "Закрыть", report_privacy: "Отчёт удаляется через 90 дней. Ваш IP-адрес не сохраняется.",
@@ -1502,7 +1508,7 @@ const I18N = {
     room_need: "必要", room_free: "現在の空き", room_after: "インストール後の空き", pkg_room_unknown: "PS5 の空き容量を読み取れませんでした。",
     pkg_no_room: "PS5 に入りません: 必要 {need}、空き {free}。インストールするには {short} 空けてください。",
     pkg_can_delete: "インストールしました。PKG を削除すると {size} 空きます。",
-    no_space: "容量が足りません: 必要 {need}、空き {free}。",
+    no_space: "容量が足りません: 必要 {need}、このドライブの空き {free}。空きを作るか、外付けドライブを選んでください。",
     pkg_e_refused: "PS5 に拒否されました。このゲームやアップデートがすでにあるか、前のインストールがまだ終わっていない可能性があります。",
     pkg_e_installer: "PS5 のインストーラーに拒否されました（コード {code}）。",
     pkg_e_gone: "ファイルがもうありません。",
@@ -1526,6 +1532,7 @@ const I18N = {
     tb_retrying: "TorBox が応答しませんでした。再試行中。（{error}）", tb_remove: "削除",
     tb_bad_key: "TorBox がこのキーを受け入れませんでした。", tb_not_key: "これは TorBox キーではありません。torbox.app、Settings、API key にあります。",
     tb_gone: "この torrent は TorBox アカウントにもうありません。",
+    e_space_extract: "入りきりません: 展開後のファイルは {need}、このドライブの空きは {free} です。展開中もアーカイブ自体はドライブに残ります。空きを作るか、外付けドライブに展開してください。", e_full: "ドライブがいっぱいです。空きを作るか、外付けドライブを選んでください。", e_http_denied: "{host} がリンクを拒否しました (HTTP {code})。リンクの期限切れか、サイトへのログインが必要です。問題は PS5 ではなくリンクにあります。新しいリンクを取得してやり直してください。", e_http_gone: "このリンクにファイルがありません (HTTP {code})。リンクが間違っているか、ファイルが削除されました。リンクを確認するか、サイトで新しいリンクを取得してください。", e_http_limit: "{host} がダウンロードを制限しています (HTTP {code})。数分待つか、接続数を減らしてやり直してください。", e_http_server: "{host} で今問題が起きています (HTTP {code})。サイト側の問題です。後でやり直してください。", e_http_other: "{host} がファイルを渡しませんでした (HTTP {code})。問題は PS5 ではなくリンクかサイトにあります。新しいリンクを取得してやり直してください。", e_no_host: "サイト {host} が見つかりません。リンクが正しいか、PS5 がインターネットにつながっているか確認してください。", e_no_answer: "{host} から応答がありません。PS5 のインターネット接続を確認するか、後でやり直してください。", e_cert: "PS5 が {host} の証明書を信頼できないため、接続を拒否しました。サイトのアドレスが間違っている可能性があります。", e_ssl: "{host} への安全な接続に失敗しました。やり直してください。失敗が続く場合、このサイトは PS5 で使えないかもしれません。", e_cut: "ファイルの最後まで届く前にサイトとの接続が切れました。やり直してください。", e_no_ranges: "サイトがファイルを分割して送ってくれませんでした。接続数 1 でやり直してください。", e_redirects: "リンクがリダイレクトを繰り返し、ファイルにたどり着きません。サイトで新しいリンクを取得してください。", e_link_scheme: "リンクは http://、https://、magnet: のいずれかで始まる必要があります。", e_link_long: "このリンクは長すぎます。", e_create: "このフォルダーにファイルを作成できませんでした。別のフォルダーを選んでください。", e_write: "ドライブにファイルを書き込めませんでした。ドライブが接続され、空きがあるか確認してください。", e_fat32: "このドライブは FAT32 で 4 GB を超えるファイルを保存できませんが、アーカイブにはそのようなファイルがあります。exFAT のドライブを使ってください。", e_need_password: "このアーカイブにはパスワードがあります。入力してやり直してください。", e_wrong_password: "パスワードが違います。確認してやり直してください。", e_damaged_pw: "パスワードが違うか、アーカイブが壊れています。", e_damaged: "アーカイブが壊れているか不完全です。もう一度ダウンロードしてください。", e_missing: "アーカイブの一部が足りません。すべてのパートを同じフォルダーに置いてやり直してください。", e_unsupported: "この種類のアーカイブには対応していません。", e_not_archive: "このファイルは zip、rar、7z、tar のアーカイブではありません。", e_part_busy: "まだダウンロード中のパートがあります。ダウンロードが終わるまで待ってください。", e_left_over: "前回の展開で {name}.extracting フォルダーが残っています。削除してからやり直してください。", e_name_exists: "同じ名前のファイルまたはフォルダーがすでにあります。", e_inside_itself: "フォルダーをそのフォルダー自身の中には移せません。", e_in_use: "ダウンロードかインストールがこのファイルを使っています。終わるまで待ってください。", e_fs_busy: "別のファイル操作が実行中です。終わるまで待ってください。", e_outside: "この場所はマネージャーが使えるドライブの外にあります。", e_bad_name: "この名前は使えません。", e_drive: "ドライブ全体は移動も削除もできません。", e_detail: "詳細: {text}",
     catch_choose_earlier: "このファイルは、すでにダウンロードしたファイルと名前もサイズも同じです。最後に開いたページのものかもしれません。これで合っていますか？",
     catch_earlier: "ダウンロード済み",
     report_btn: "レポートを送信", report_t: "開発者にレポートを送信", report_text: "ログを開発者に送って、問題の修正に協力してください。「送信」を押すまで PS5 から何も送られません。", report_msg: "何が起きましたか？（任意）", report_send: "送信", report_sending: "送信中…", report_sent_t: "レポートを送信しました", report_sent: "レポートのコード：", report_code_hint: "このコードを GitHub や Reddit のメッセージに書いてください。開発者はこのコードでレポートを探します。", report_copy: "コードをコピー", report_copied: "コピーしました", report_later: "現在送信が多すぎます。しばらくしてから試してください。", report_tomorrow: "今日のレポート数の上限に達しました。明日もう一度試してください。", report_fail: "送信できませんでした。PS5 がインターネットにつながっていない場合は、同じネットワークのスマホでこのページを開いて送信してください。または診断情報をコピーして GitHub で issue を作成してください。", report_copy_diag: "診断情報をコピー", report_close: "閉じる", report_privacy: "レポートは 90 日後に削除されます。IP アドレスは保存されません。",
@@ -1835,7 +1842,7 @@ $("upd-go").onclick = async function () {
   const ok = await modal({ title: t("upd_now_t", { version: state.update.latest }), text: t("upd_now_text"), yes: t("upd_now"), no: t("cancel") });
   if (!ok) return;
   try { await api("POST", "/api/update"); }
-  catch (e) { await modal({ title: e.message === "busy" ? t("upd_busy") : t("job_failed", { error: e.message }), no: null }); }
+  catch (e) { await modal({ title: e.message === "busy" ? t("upd_busy") : t("job_failed", { error: errText(e.message) }), no: null }); }
   poll();
 };
 $("upd-x").onclick = function () { updClosed = state && state.update ? state.update.latest : ""; renderUpdate(); };
@@ -1843,7 +1850,7 @@ $("upd-x").onclick = function () { updClosed = state && state.update ? state.upd
 /* ---------- saved links (SPECS "Saved links") ---------- */
 let savedData = [], savedShown = "";
 const SAVABLE = /^(https?:\/\/|magnet:)\S+$/i;
-function savedMsg(text, bad) { const m = $("saved-msg"); m.hidden = !text; m.textContent = text || ""; m.className = "msg " + (bad ? "bad" : "ok"); }
+function savedMsg(text, bad) { const m = $("saved-msg"); m.hidden = !text; m.textContent = bad ? errText(text) : text || ""; m.className = "msg " + (bad ? "bad" : "ok"); }
 async function loadSaved() {
   try { savedData = (await api("GET", "/api/saved")).saved; } catch (e) { return; }
   const now = JSON.stringify(savedData);
@@ -2115,7 +2122,7 @@ const LIMITS = [0, 1, 2, 5, 10, 20, 30, 50];
 let settingsShown = "";
 function favorites() { return state && state.settings ? state.settings.favorites : []; }
 async function setFavorite(path, on) {
-  try { await api("POST", "/api/favorites", { path: path, on: on }); await poll(); } catch (e) { modal({ title: t("job_failed", { error: e.message }), no: null }); }
+  try { await api("POST", "/api/favorites", { path: path, on: on }); await poll(); } catch (e) { modal({ title: t("job_failed", { error: errText(e.message) }), no: null }); }
 }
 function renderFavs(box, onPick) {
   box.innerHTML = "";
@@ -2228,7 +2235,7 @@ function readLink(text) {
   if (/\s/.test(text)) throw new Error(t("one_link"));
   return { url: text };
 }
-function addMsg(text, bad) { const m = $("add-msg"); m.hidden = !text; m.textContent = text || ""; m.className = "msg " + (bad ? "bad" : "ok"); }
+function addMsg(text, bad) { const m = $("add-msg"); m.hidden = !text; m.textContent = bad ? errText(text) : text || ""; m.className = "msg " + (bad ? "bad" : "ok"); }
 $("start").onclick = async function () {
   const url = $("url").value.trim();
   if (!url) { addMsg(t("need_url"), true); return; }
@@ -2266,7 +2273,7 @@ $("pick-folder").onclick = async function () {
 function stat(label, value) { const d = el("div"); d.appendChild(el("b", "", label)); d.appendChild(el("span", "", value)); return d; }
 function actionBtn(text, fn, cls) { const b = el("button", "btn small" + (cls ? " " + cls : ""), text); b.onclick = fn; return b; }
 
-async function act(fn) { try { await fn(); } catch (e) { await modal({ title: t("job_failed", { error: e.message }), no: null }); } poll(); }
+async function act(fn) { try { await fn(); } catch (e) { await modal({ title: t("job_failed", { error: errText(e.message) }), no: null }); } poll(); }
 
 function progressBar(status, pct) {
   const bar = el("div", "bar " + status), fill = el("div");
@@ -2319,7 +2326,7 @@ function renderDownloads() {
     if (d.state === "running" || d.accepted) stats.appendChild(stat(t("conns"), c));
     stats.appendChild(stat(t("saved_in"), d.dir));
     box.appendChild(stats);
-    if (d.state === "failed" && d.error && !page) box.appendChild(el("p", "msg bad", d.page_error ? t("page_error") : errText(d.error)));
+    if (d.state === "failed" && d.error && !page) { if (d.page_error) box.appendChild(el("p", "msg bad", t("page_error"))); else errBox(box, d.error); }
     const a = el("div", "actions");
     const id = d.id;
     if (d.state === "running" || d.state === "queued") a.appendChild(actionBtn(t("pause"), function () { act(function () { return api("POST", "/api/downloads/" + id + "/pause"); }); }));
@@ -2392,9 +2399,9 @@ function renderTorbox() {
       stats.appendChild(stat(t("tb_in"), pct.toFixed(1) + "%" + (j.size > 0 ? " · " + fmtBytes(j.size) : "")));
       if (j.speed > 0) stats.appendChild(stat(t("speed"), fmtSpeed(j.speed)));
       box.appendChild(stats);
-      if (j.error) box.appendChild(el("p", "msg bad", t("tb_retrying", { error: j.error })));
+      if (j.error) box.appendChild(el("p", "msg bad", t("tb_retrying", { error: errText(j.error) })));
     }
-    if (j.state === "failed" && j.error) box.appendChild(el("p", "msg bad", errText(j.error)));
+    if (j.state === "failed" && j.error) errBox(box, j.error);
     const a = el("div", "actions");
     if (j.state === "choose") {
       const off = tbUnticked[id] || (tbUnticked[id] = {});
@@ -2466,7 +2473,7 @@ function renderExtractions() {
     title.appendChild(el("span", "badge " + x.state, t("ex_" + x.state)));
     box.appendChild(title);
     box.appendChild(el("p", "hint", fmtDate(x.time) + " · " + x.out));
-    if (x.state === "failed" && x.error) box.appendChild(el("p", "msg bad", x.code === "exists" ? t("exists", { name: x.error }) : errText(x.error)));
+    if (x.state === "failed" && x.error) { if (x.code === "exists") box.appendChild(el("p", "msg bad", t("exists", { name: x.error }))); else errBox(box, x.error, "extract"); }
     if (x.state === "done" && x.pkgs.length) {
       const ul = el("ul", "pkgs");
       x.pkgs.forEach(function (p) {
@@ -2537,11 +2544,59 @@ async function installPkgs(asked) {
   if (errors.length) modal({ title: t("pkg_failed"), items: errors, no: null });
 }
 /* The PS5 says these in English; the page says them in the user's language */
-function errText(s) {
-  const m = /^not enough space(?: on the PS5)?: needs (.+), (.+) free$/.exec(s || "");
-  const own = { "TorBox did not accept this key": "tb_bad_key", "this is not a TorBox key: it is in the TorBox settings, under API key": "tb_not_key",
-    "the torrent is no longer in the TorBox account": "tb_gone" };
-  return m ? t("no_space", { need: m[1], free: m[2] }) : own[s] ? t(own[s]) : s;
+/* The payload's errors are English and technical: each rule turns one into what the user can do about it.
+ * Each gives [key, vars] or null; the first that matches wins. Unknown errors stay as they are. */
+const ERR_RULES = [
+  function (s, ctx) { const m = /^not enough space(?: on the PS5)?: needs (.+), (.+) free$/.exec(s); return m && [ctx === "extract" ? "e_space_extract" : "no_space", { need: m[1], free: m[2] }]; },
+  function (s) { const m = /^(.+) answered HTTP (\d+)$/.exec(s); if (!m || m[1] === "TorBox") return null; const c = +m[2];
+    return [c === 401 || c === 403 ? "e_http_denied" : c === 404 || c === 410 ? "e_http_gone" : c === 429 || c === 509 ? "e_http_limit" : c >= 500 ? "e_http_server" : "e_http_other", { host: m[1], code: c }]; },
+  function (s) { const m = /^(.+): name not found$/.exec(s); return m && ["e_no_host", { host: m[1] }]; },
+  function (s) { const m = /^(.+): certificate not trusted/.exec(s); return m && ["e_cert", { host: m[1] }]; },
+  function (s) { const m = /^(.+): secure connection failed/.exec(s); return m && ["e_ssl", { host: m[1] }]; },
+  function (s) { const m = /^(.+): (no connection|no answer|send failed|connection closed|bad answer)\b/.exec(s); return m && ["e_no_answer", { host: m[1] }]; },
+  function (s) { const m = /^(.+)\.extracting is left from before/.exec(s); return m && ["e_left_over", { name: m[1] }]; },
+  function (s) { return /FAT32/.test(s) && ["e_fat32"]; },
+  function (s) { return /drive full|^cannot write the file: no space/.test(s) && ["e_full"]; },
+  function (s) { return /^wrong password, or damaged/.test(s) && ["e_damaged_pw"]; }
+];
+const ERR_EXACT = [
+  [/^the connection (failed while reading|was closed early)$|^the server stopped sending$|^the download stopped$/, "e_cut"],
+  [/^the server ignored the range/, "e_no_ranges"],
+  [/^more than \d+ redirects$|^redirect to an unusable address$/, "e_redirects"],
+  [/^the link must start with http|^only http, https and magnet links/, "e_link_scheme"],
+  [/^the link is too long$/, "e_link_long"],
+  [/^cannot create the file\b/, "e_create"],
+  [/^password needed$/, "e_need_password"],
+  [/^wrong password$/, "e_wrong_password"],
+  [/^(the last )?part \d+ is missing|^this zip has \d+ parts and/, "e_missing"],
+  [/^damaged|is damaged|is cut short|^the parts do not belong together$|^the file has the wrong size$/, "e_damaged"],
+  [/^this kind of archive is not supported|^this RAR uses an old encryption|^unknown RAR encryption$/, "e_unsupported"],
+  [/^this is not a zip, rar, 7z or tar file$/, "e_not_archive"],
+  [/^a part is still being downloaded$/, "e_part_busy"],
+  [/^cannot write\b|^cannot create a (file|folder)\b|could not be renamed/, "e_write"],
+  [/^a file or folder with that name exists$/, "e_name_exists"],
+  [/^a folder cannot go inside itself$/, "e_inside_itself"],
+  [/^a download or an installation is using/, "e_in_use"],
+  [/^another file operation is running$/, "e_fs_busy"],
+  [/outside the allowed drives/, "e_outside"],
+  [/^invalid (file )?name/, "e_bad_name"],
+  [/^a drive itself cannot be moved or deleted$/, "e_drive"],
+  [/^TorBox did not accept this key$/, "tb_bad_key"],
+  [/^this is not a TorBox key/, "tb_not_key"],
+  [/^the torrent is no longer in the TorBox account$/, "tb_gone"]
+];
+/* ctx "extract" says the space was asked for by an extraction */
+function errText(s, ctx) {
+  s = s || "";
+  for (let i = 0; i < ERR_RULES.length; i++) { const r = ERR_RULES[i](s, ctx); if (r) return t(r[0], r[1]); }
+  for (let i = 0; i < ERR_EXACT.length; i++) if (ERR_EXACT[i][0].test(s)) return t(ERR_EXACT[i][1]);
+  return s;
+}
+/* The friendly error, with the payload's own words under it for a report */
+function errBox(box, s, ctx) {
+  const friendly = errText(s, ctx);
+  box.appendChild(el("p", "msg bad", friendly));
+  if (friendly !== s) box.appendChild(el("p", "hint", t("e_detail", { text: s })));
 }
 /* What is left on the console after installing p, and whether it fits */
 function pkgRoom(p) {
@@ -2672,7 +2727,7 @@ async function sendExtract(req, password) {
   try {
     await api("POST", "/api/fs/extract", { path: req.path, to: req.to, subfolder: req.subfolder, delete: req.delete, password: password || "" });
     extracting = req; jobWatch = true; poll();
-  } catch (e) { modal({ title: t("job_failed", { error: e.message }), no: null }); }
+  } catch (e) { modal({ title: t("job_failed", { error: errText(e.message) }), no: null }); }
 }
 /* An extraction that stopped for its password asks for it and goes again */
 async function askPassword(j) {
@@ -2685,7 +2740,7 @@ async function askPassword(j) {
 /* ---------- files ---------- */
 let fsPath = "", fsData = null, roots = [], selected = {}, fsMsgTimer = null;
 function fsMsg(text, bad) {
-  const m = $("fs-msg"); m.hidden = !text; m.textContent = text || ""; m.className = "msg " + (bad ? "bad" : "ok");
+  const m = $("fs-msg"); m.hidden = !text; m.textContent = bad ? errText(text) : text || ""; m.className = "msg " + (bad ? "bad" : "ok");
   clearTimeout(fsMsgTimer); if (text) fsMsgTimer = setTimeout(function () { fsMsg(""); }, bad ? 10000 : 5000);
 }
 async function loadRoots() {
@@ -2858,7 +2913,7 @@ function renderJob() {
   const pct = j.total > 0 ? Math.min(100, j.done * 100 / j.total) : 0;
   let text;
   if (j.state === "running") text = name + " " + (j.op === "delete" ? j.done + "/" + j.total : fmtBytes(j.done) + " / " + fmtBytes(j.total)) + (j.current ? " · " + j.current : "");
-  else text = j.state === "done" ? t("job_done") : j.state === "failed" ? j.code === "exists" ? t("exists", { name: j.error }) : t("job_failed", { error: errText(j.error) }) : t("job_cancelled");
+  else text = j.state === "done" ? t("job_done") : j.state === "failed" ? j.code === "exists" ? t("exists", { name: j.error }) : t("job_failed", { error: errText(j.error, j.op) }) : t("job_cancelled");
   $("job-text").textContent = text;
   $("job-cancel").hidden = j.state !== "running";
   $("job-bar").className = "bar " + (j.state === "running" ? "active" : j.state === "done" ? "done" : "failed");
@@ -2907,7 +2962,7 @@ async function pickFolder(start, opts) {
   mk.onclick = async function () {
     const name = window.prompt(t("folder_name"), "");
     if (!name || !name.trim()) return;
-    try { await api("POST", "/api/fs/mkdir", { path: joinPath(cur, name.trim()) }); go(joinPath(cur, name.trim())); } catch (e) { pathBox.textContent = e.message; }
+    try { await api("POST", "/api/fs/mkdir", { path: joinPath(cur, name.trim()) }); go(joinPath(cur, name.trim())); } catch (e) { pathBox.textContent = errText(e.message); }
   };
   if (cur) go(cur); else renderRoots(rootsBox, go, cur);
   if (opts.extra) node.appendChild(opts.extra);
