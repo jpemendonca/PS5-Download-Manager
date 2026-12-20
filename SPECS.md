@@ -119,7 +119,7 @@ The "Saved" tab keeps links to download later, each with a description (maintain
 
 - A link is saved on the tab itself, or with "Save for later" beside Download, which asks for the description. Only one http, https or magnet link: a curl command is not saved.
 - Up to 500 links, and 500 characters of description.
-- Download sends the link to the queue, or to TorBox for a magnet link, with the folder and connections picked on the Downloads tab. The link stays in the list, marked downloaded with its date, so it can be downloaded again.
+- Download first asks for the folder, starting at the one on the Downloads tab, which stays as it is (maintainer, 20 Dec: a saved link keeps only the link and its description, and the folder is confirmed when it is downloaded). Then it sends the link to the queue, or to TorBox for a magnet link, with the connections picked on the Downloads tab. Closing the window downloads nothing. The link stays in the list, marked downloaded with its date, so it can be downloaded again.
 - Delete asks first. Edit changes the link and the description.
 - The log has the host and path only. A report counts the saved links and sends none of them.
 
