@@ -153,6 +153,7 @@ static void *serve_one(void *arg)
             n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 200 OK\r\nContent-Length: %lld\r\nETag: \"v%d\"\r\n"
                          "Content-Disposition: attachment; filename=\"game.bin\"\r\n%sConnection: close\r\n\r\n", FILE_SIZE, seed, type);
         send_all(fd, hdr, (size_t)n);
+        if (!strncmp(path, "/lag.bin", 8) && start == 0 && end > 0) sleep_ms(750);
         char buf[4096];
         long long sent = 0;
         for (long long i = start; i <= end;) {
@@ -860,6 +861,32 @@ static void test_dl_in_order_more_chunks_than_slots_keeps_every_connection(void)
     remove_file("game.bin");
 }
 
+static void test_dl_window_delayed_head_bounds_read_ahead(void)
+{
+    /* arrange */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    server(1, 0, 0, 0);
+    /* act */
+    int id = add("/lag.bin", 4);
+    long long sent = 0;
+    for (int i = 0; i < 200 && sent < 7 * 65536; i++) {
+        sleep_ms(10);
+        pthread_mutex_lock(&S.lock);
+        sent = S.sent;
+        pthread_mutex_unlock(&S.lock);
+    }
+    /* assert */
+    check(sent >= 7 * 65536 && sent <= 7 * 65536 + 1 && part_size("game.bin.part") == 0,
+          "four workers prefetch seven chunks without writing past a delayed first chunk");
+    view_t v = wait_for(id, 0);
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "delayed head: bytes match");
+    dl_remove(id);
+    remove_file("game.bin");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+}
+
 static void test_dl_in_order_drive_refused_and_cut_connections_file_matches(void)
 {
     /* arrange */
@@ -904,6 +931,7 @@ int main(void)
     test_dl_in_order_drive_file_never_runs_ahead();
     test_dl_in_order_more_chunks_than_slots_keeps_every_connection();
     test_dl_in_order_drive_refused_and_cut_connections_file_matches();
+    test_dl_window_delayed_head_bounds_read_ahead();
     test_dl_redirect_followed_file_matches();
     test_http_get_redirect_loop_stops_at_first_return();
     test_dl_pause_restart_resume_keeps_what_was_done();

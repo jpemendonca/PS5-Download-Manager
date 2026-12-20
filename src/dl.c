@@ -53,6 +53,18 @@ typedef struct {
 typedef struct dl dl_t;
 
 typedef struct {
+    char *buf;
+    int si;
+    long long len, ready;
+} block_t;
+
+typedef struct {
+    pthread_t thread;
+    int count, draining;
+    block_t blocks[DL_MAX_CONNS];
+} window_t;
+
+typedef struct {
     dl_t *d;
     int idx;
     pthread_t th;
@@ -83,7 +95,7 @@ struct dl {
     seg_t seg[MAX_SEG];
     int nseg;
     int invalid_part;
-    long long wait_ms, write_ms, writes;
+    long long wait_ms, write_ms, writes, idle_ms, idle_since;
     long long done;
     long long recv;             /* bytes received, written or not, for the speed */
     /* while it runs */
@@ -95,10 +107,13 @@ struct dl {
     int in_order;               /* the drive has no sparse files: write from start to end */
     long long written;          /* in order: the file is written up to here */
     long long chunk;            /* in order: what a connection takes at a time */
+    window_t *window;
     worker_t w[DL_MAX_CONNS];
 };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_space = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t g_ready = PTHREAD_COND_INITIALIZER;
 /* Group waiters by file offset so one USB write need not wake all 64 workers.
  * Timed waits still handle stops and abandoned gaps. */
 static pthread_cond_t g_turn[] = {
@@ -535,7 +550,7 @@ static void pace(dl_t *d, long long bytes)
 
 /* Downloads one segment until it is done, the server refuses or it fails too often.
  * Returns 1 when it may take another segment, 0 when this worker should stop. */
-static int work_segment(worker_t *w, int si, char *buf, size_t size)
+static int work_segment(worker_t *w, int si, char *buf, size_t size, long long *queued)
 {
     dl_t *d = w->d;
     int fails = 0, use_original = 0;
@@ -626,6 +641,10 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size)
                 pthread_mutex_unlock(&g_lock);
                 long long k = (long long)fill;
                 if (e >= 0 && at + k - 1 > e) k = e - at + 1;  /* split off while reading */
+                if (k > 0 && d->window) {
+                    *queued = k;
+                    break;
+                }
                 if (k > 0) {
                     long long start = now_ms();
                     int turn = d->in_order ? wait_turn(d, at) : 1;
@@ -666,6 +685,7 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size)
         pthread_mutex_unlock(&g_lock);
         http_close(c);
         if (d->stop) return 0;
+        if (*queued) return 1;
         if (e >= 0 && p > e) return 1;
         if (give_way) return 1;  /* the worker lets the chunk go */
 
@@ -689,20 +709,147 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size)
     }
 }
 
+/* Reserve a buffer and the lowest unclaimed offset together. A full window
+ * cannot strand the first missing chunk behind later network requests. */
+static block_t *reserve_block(dl_t *d, int idx)
+{
+    window_t *q = d->window;
+    while (!d->stop) {
+        for (int i = 0; i < q->count; i++) {
+            block_t *b = &q->blocks[i];
+            if (b->si >= 0) continue;
+            b->si = acquire_chunk_locked(d, idx);
+            return b->si >= 0 ? b : NULL;
+        }
+        pthread_cond_wait(&g_space, &g_lock);
+    }
+    return NULL;
+}
+
+/* Only this thread advances the persisted prefix. A block stays reserved
+ * during pwrite, but network workers can fill any other free buffer. */
+static void *writer_main(void *arg)
+{
+    dl_t *d = arg;
+    window_t *q = d->window;
+    log_thread_name("writer");
+    pthread_mutex_lock(&g_lock);
+    while (!d->stop) {
+        block_t *b = NULL;
+        for (int i = 0; i < q->count; i++) {
+            block_t *next = &q->blocks[i];
+            if (next->len && d->seg[next->si].pos == d->done) {
+                b = next;
+                break;
+            }
+        }
+        if (!b) {
+            if (q->draining) break;
+            d->idle_since = now_ms();
+            pthread_cond_wait(&g_ready, &g_lock);
+            d->idle_ms += now_ms() - d->idle_since;
+            d->idle_since = 0;
+            continue;
+        }
+        long long at = d->done;
+        pthread_mutex_unlock(&g_lock);
+        long long start = now_ms();
+        int ok = write_at(d, b->buf, b->len, at);
+        long long finish = now_ms();
+        pthread_mutex_lock(&g_lock);
+        if (!ok) break;
+        seg_t *s = &d->seg[b->si];
+        s->pos += b->len;
+        s->owner = -1;
+        d->done = d->written = s->pos;
+        d->wait_ms += start - b->ready;
+        d->write_ms += finish - start;
+        d->writes++;
+        b->si = -1;
+        b->len = 0;
+        pthread_cond_signal(&g_space);
+    }
+    pthread_cond_broadcast(&g_space);
+    pthread_mutex_unlock(&g_lock);
+    return NULL;
+}
+
+static void close_window(dl_t *d)
+{
+    window_t *q = d->window;
+    if (!q) return;
+    pthread_mutex_lock(&g_lock);
+    q->draining = 1;
+    pthread_cond_signal(&g_ready);
+    pthread_mutex_unlock(&g_lock);
+    pthread_join(q->thread, NULL);
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < q->count; i++)
+        if (q->blocks[i].si >= 0) d->seg[q->blocks[i].si].owner = -1;
+    pthread_mutex_unlock(&g_lock);
+    for (int i = 0; i < q->count; i++) free(q->blocks[i].buf);
+    free(q);
+    d->window = NULL;
+}
+
+static void open_window(dl_t *d, int workers)
+{
+    if (!d->in_order || !d->ranges || d->size <= 0 || workers < 2) return;
+    int capacity = workers + (workers < 8 ? workers : 8);
+    if (capacity > DL_MAX_CONNS) capacity = DL_MAX_CONNS;
+    long long chunks = (d->size - d->done - 1) / d->chunk + 1;
+    if (chunks < capacity) capacity = (int)chunks;
+    if (capacity < 2) return;
+    window_t *q = calloc(1, sizeof(*q));
+    if (!q) return;
+    for (int i = 0; i < capacity; i++) {
+        q->blocks[i].buf = malloc((size_t)d->chunk);
+        if (!q->blocks[i].buf) break;
+        q->blocks[i].si = -1;
+        q->count++;
+    }
+    d->window = q;
+    if (q->count >= 2 && thread_start(&q->thread, writer_main, d, "writer")) {
+        log_line("dl %d: sequential writer, %d buffers of %lld bytes", d->id, q->count, d->chunk);
+        return;
+    }
+    d->window = NULL;
+    for (int i = 0; i < q->count; i++) free(q->blocks[i].buf);
+    free(q);
+    log_line("dl %d: using synchronous writes", d->id);
+}
+
 static void *worker_main(void *arg)
 {
     worker_t *w = arg;
     dl_t *d = w->d;
     log_thread_name(w->name);
     size_t size = d->in_order ? (size_t)d->chunk : BUF_SIZE;
-    char *buf = malloc(size);
-    if (!buf) log_line("dl %d: connection %d has no memory for its buffer", d->id, w->idx + 1);
-    while (buf && !d->stop) {
+    char *buf = d->window ? NULL : malloc(size);
+    if (!d->window && !buf) log_line("dl %d: connection %d has no memory for its buffer", d->id, w->idx + 1);
+    while ((buf || d->window) && !d->stop) {
         pthread_mutex_lock(&g_lock);
-        int si = acquire_locked(d, w->idx);
+        block_t *b = d->window ? reserve_block(d, w->idx) : NULL;
+        int si = d->window ? (b ? b->si : -1) : acquire_locked(d, w->idx);
+        if (si < 0 && d->window) pthread_cond_broadcast(&g_space);
         pthread_mutex_unlock(&g_lock);
-        if (si < 0 || !work_segment(w, si, buf, size)) break;
-        release(d, si);
+        if (si < 0) break;
+        long long queued = 0;
+        int ok = work_segment(w, si, b ? b->buf : buf, size, &queued);
+        if (b) {
+            pthread_mutex_lock(&g_lock);
+            if (ok && queued) {
+                b->ready = now_ms();
+                b->len = queued;
+                pthread_cond_signal(&g_ready);
+            } else {
+                if (d->seg[si].owner == w->idx) d->seg[si].owner = -1;
+                b->si = -1;
+                pthread_cond_signal(&g_space);
+            }
+            pthread_mutex_unlock(&g_lock);
+        } else if (ok) release(d, si);
+        if (!ok) break;
     }
     free(buf);
     __atomic_store_n(&w->finished, 1, __ATOMIC_RELEASE);
@@ -1038,11 +1185,12 @@ static void run(dl_t *d)
     d->recv = d->done;
     /* The speed of each minute goes to the log: the average at the end hides a slow stretch */
     long long minute_t = last_save, minute_b = d->recv, minute_done = d->done;
-    d->wait_ms = d->write_ms = d->writes = 0;
+    d->wait_ms = d->write_ms = d->writes = d->idle_ms = d->idle_since = 0;
     long long samples_t[8], samples_b[8];
     int ns = 0, rounds_idle = 0, refreshed = 0, nworkers = ranges ? d->conns : 1;
     for (;;) {
         long long round_start_done = d->done;
+        open_window(d, nworkers);
         for (int i = 0; i < nworkers; i++) {
             worker_t *w = &d->w[i];
             memset(w, 0, sizeof(*w));
@@ -1060,6 +1208,8 @@ static void run(dl_t *d)
                 if (!__atomic_load_n(&d->w[i].finished, __ATOMIC_ACQUIRE)) alive++;
             pthread_mutex_lock(&g_lock);
             if (d->stop) {
+                pthread_cond_broadcast(&g_space);
+                pthread_cond_signal(&g_ready);
                 for (int i = 0; i < nworkers; i++)
                     if (d->w[i].conn) http_abort(d->w[i].conn);
             }
@@ -1076,13 +1226,22 @@ static void run(dl_t *d)
             if (now > t_start) d->avg = (double)(d->recv - done_at_start) * 1000.0 / (double)(now - t_start);
             long long recv = d->recv, done = d->done, size = d->size;
             long long writes = d->writes, wait = d->wait_ms, write = d->write_ms;
-            if (now - minute_t >= 60000) d->wait_ms = d->write_ms = d->writes = 0;
+            long long idle = d->idle_ms;
+            if (now - minute_t >= 60000) {
+                if (d->idle_since && now > d->idle_since) {
+                    idle += now - d->idle_since;
+                    d->idle_since = now;
+                }
+                d->wait_ms = d->write_ms = d->writes = d->idle_ms = 0;
+            }
             pthread_mutex_unlock(&g_lock);
             if (now - minute_t >= 60000) {
                 double useful = (double)(done - minute_done) * 1000.0 / (double)(now - minute_t) / (1024.0 * 1024.0);
                 log_line("dl %d: %.2f MiB/s useful, %lld writes, mean wait %.1f ms, mean write %.1f ms", d->id,
                          useful, writes, writes ? (double)wait / writes : 0., writes ? (double)write / writes : 0.);
                 minute_done = done;
+                if (d->window) log_line("dl %d: writer waiting for next block %.1f%%", d->id,
+                                        100.0 * (double)idle / (double)(now - minute_t));
                 double mbs = (double)(recv - minute_b) * 1000.0 / (double)(now - minute_t) / (1024.0 * 1024.0);
                 const double gb = 1024.0 * 1024.0 * 1024.0;
                 if (size > 0)
@@ -1102,6 +1261,7 @@ static void run(dl_t *d)
         }
         for (int i = 0; i < nworkers; i++)
             if (d->w[i].started) pthread_join(d->w[i].th, NULL);
+        close_window(d);
         pthread_mutex_lock(&g_lock);
         int complete = complete_locked(d);
         int accepted = d->accepted;
