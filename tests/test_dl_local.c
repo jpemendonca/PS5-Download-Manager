@@ -740,6 +740,56 @@ static void test_dl_add_outside_roots_refused(void)
     check(!id && !bad, "folder outside the roots and non-http links refused");
 }
 
+static long long part_size(const char *name)
+{
+    char path[600];
+    struct stat st;
+    snprintf(path, sizeof(path), "%s/%s", g_dl_dir, name);
+    return stat(path, &st) == 0 ? (long long)st.st_size : 0;
+}
+
+static void test_dl_in_order_drive_file_never_runs_ahead(void)
+{
+    /* arrange */
+    server(1, 0, 0, 300);
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    /* act: with 2 connections the second half would be written 6 MiB ahead */
+    int id = add("/files/game.bin", 2);
+    int ahead = 0, samples = 0;
+    view_t v;
+    for (int i = 0; i < 3000; i++) {
+        long long on_disk = part_size("game.bin.part");
+        v = view(id);
+        if (strcmp(v.state, "queued") && strcmp(v.state, "running")) break;
+        if (on_disk > v.done + 4 * 1024 * 1024) ahead = 1;  /* one write may be on disk and not yet counted */
+        samples++;
+        sleep_ms(5);
+    }
+    v = wait_for(id, 0);
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "in order: done, bytes match");
+    check(samples > 10 && !ahead, "in order: the part file never grows past what is done");
+    check(v.accepted > 1, "in order: several connections at once");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_in_order_drive_refused_and_cut_connections_file_matches(void)
+{
+    /* arrange */
+    server(1, 3, 6, 100);
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    /* act */
+    int id = add("/files/game.bin", 8);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "in order, refused and cut: done, bytes match");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
 int main(void)
 {
     char tmpl[] = "/tmp/ps5dm_dl_XXXXXX";
@@ -766,6 +816,8 @@ int main(void)
     test_dl_no_ranges_one_connection_file_matches();
     test_dl_server_limits_connections_goes_on_with_accepted();
     test_dl_cut_connections_retry_file_matches();
+    test_dl_in_order_drive_file_never_runs_ahead();
+    test_dl_in_order_drive_refused_and_cut_connections_file_matches();
     test_dl_redirect_followed_file_matches();
     test_http_get_redirect_loop_stops_at_first_return();
     test_dl_pause_restart_resume_keeps_what_was_done();

@@ -687,6 +687,20 @@ int fs_is_fat32(const char *path)
 #endif
 }
 
+int fs_writes_in_order(const char *path, char *type, size_t n)
+{
+    /* USB drives on the PS5 are exFAT or FAT32, whatever their type is called */
+    int usb = !strncmp(path, "/mnt/usb", 8);
+#ifdef __PROSPERO__
+    struct statfs sf;
+    snprintf(type, n, "%s", statfs(path, &sf) == 0 ? sf.f_fstypename : "unknown");
+#else
+    snprintf(type, n, "%s", "host");
+    if (getenv("PS5DM_IN_ORDER")) usb = 1;
+#endif
+    return usb || strstr(type, "exfat") || strstr(type, "msdos");
+}
+
 void fs_free_name(const char *dir, const char *base, char *out, size_t n)
 {
     free_target(dir, base, out, n);

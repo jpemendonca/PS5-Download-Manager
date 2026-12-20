@@ -83,6 +83,10 @@ int fs_path_busy(const char *path);
 /* 1 when path is on a FAT32 drive. */
 int fs_is_fat32(const char *path);
 
+/* 1 when a file in path must be written from start to end (exFAT and FAT32 have no sparse files); type gets
+ * the filesystem's name. */
+int fs_writes_in_order(const char *path, char *type, size_t n);
+
 /* A name for base that is free in dir. */
 void fs_free_name(const char *dir, const char *base, char *out, size_t n);
 

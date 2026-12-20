@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #define MAX_DL        64
@@ -26,6 +27,11 @@
 /* Bytes gathered before each write: writing every small read capped a PS5 downloader near 8 MB/s,
  * 1 MiB writes reached 137 MB/s (ps5-patchdl issue 17, PS5 13.60, Oct) */
 #define BUF_SIZE      (1024 * 1024)
+/* Where a file is written in order, each connection takes the next chunk and holds it in memory until
+ * everything before it is on disk. A write past the end of an exFAT file first fills the gap with zeros:
+ * the last of 32 segments made the drive zero most of the file while every connection waited
+ * (issue 7, USB drive, Dec). */
+#define CHUNK         (4 * 1024 * 1024)
 #define MAX_TRIES     6                     /* failures in a row before a connection gives up */
 #define MAX_ROUNDS    2                     /* rounds of connections with no progress before failing */
 #define SPACE_MARGIN  (16LL * 1024 * 1024)
@@ -83,10 +89,13 @@ struct dl {
     volatile int stop;
     char werr[192];
     int fd;
+    int in_order;               /* the drive has no sparse files: write from start to end */
+    long long written;          /* in order: the file is written up to here */
     worker_t w[DL_MAX_CONNS];
 };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_turn = PTHREAD_COND_INITIALIZER;   /* a download's written moved */
 static dl_t g_dl[MAX_DL];
 static int g_next_id = 1;
 static char g_state_dir[FS_PATH_MAX];
@@ -330,8 +339,11 @@ static void load_queue(void)
 
 /* A segment for worker idx: one nobody works on, or the second half of the largest one left.
  * Returns its index or -1. Called with g_lock held. */
+static int acquire_chunk_locked(dl_t *d, int idx);
+
 static int acquire_locked(dl_t *d, int idx)
 {
+    if (d->in_order && d->ranges && d->size > 0) return acquire_chunk_locked(d, idx);
     for (int i = 0; i < d->nseg; i++) {
         seg_t *s = &d->seg[i];
         if (s->owner < 0 && (s->end < 0 || s->pos <= s->end)) {
@@ -359,6 +371,63 @@ static int acquire_locked(dl_t *d, int idx)
     s->owner = idx;
     old->end = mid - 1;
     return d->nseg++;
+}
+
+/* In order: the first chunk of what nobody works on, lowest first. A finished segment's slot is reused,
+ * so the list stays short. Called with g_lock held. */
+static int acquire_chunk_locked(dl_t *d, int idx)
+{
+    int lo = -1, slot = -1;
+    for (int i = 0; i < d->nseg; i++) {
+        seg_t *s = &d->seg[i];
+        if (s->owner >= 0) continue;
+        if (s->pos > s->end) {
+            if (slot < 0) slot = i;
+        } else if (lo < 0 || s->pos < d->seg[lo].pos) {
+            lo = i;
+        }
+    }
+    if (lo < 0) return -1;
+    seg_t *s = &d->seg[lo];
+    if (s->end - s->pos + 1 <= CHUNK || (slot < 0 && d->nseg >= MAX_SEG)) {
+        s->owner = idx;
+        return lo;
+    }
+    if (slot < 0) slot = d->nseg++;
+    seg_t *c = &d->seg[slot];
+    c->start = c->pos = s->pos;
+    c->end = s->pos + CHUNK - 1;
+    c->owner = idx;
+    s->start = s->pos = s->pos + CHUNK;
+    return slot;
+}
+
+/* In order: waits until everything before at is on disk. Returns 1 then, 0 when the download stops first,
+ * and -1 when a part before at has nobody on it (its connection gave up): the caller leaves its own chunk and
+ * takes that part, or every connection would wait for it. */
+static int wait_turn(dl_t *d, long long at)
+{
+    pthread_mutex_lock(&g_lock);
+    while (d->in_order && at > d->written && !d->stop) {
+        for (int i = 0; i < d->nseg; i++) {
+            const seg_t *s = &d->seg[i];
+            if (s->owner < 0 && s->pos <= s->end && s->pos < at) {
+                pthread_mutex_unlock(&g_lock);
+                return -1;
+            }
+        }
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 100 * 1000 * 1000;
+        if (ts.tv_nsec >= 1000000000L) {
+            ts.tv_sec++;
+            ts.tv_nsec -= 1000000000L;
+        }
+        pthread_cond_timedwait(&g_turn, &g_lock, &ts);
+    }
+    int go = !d->stop;
+    pthread_mutex_unlock(&g_lock);
+    return go;
 }
 
 static void release(dl_t *d, int si)
@@ -426,7 +495,7 @@ static void pace(dl_t *d, long long bytes)
 
 /* Downloads one segment until it is done, the server refuses or it fails too often.
  * Returns 1 when it may take another segment, 0 when this worker should stop. */
-static int work_segment(worker_t *w, int si, char *buf)
+static int work_segment(worker_t *w, int si, char *buf, size_t size)
 {
     dl_t *d = w->d;
     int fails = 0, use_original = 0;
@@ -497,9 +566,9 @@ static int work_segment(worker_t *w, int si, char *buf)
          * only when bytes are on disk. */
         long long got = 0, at = pos;
         size_t fill = 0;
-        int ended = 0, broken = 0, seg_done = 0;
+        int ended = 0, broken = 0, seg_done = 0, give_way = 0;
         while (!seg_done) {
-            size_t room = BUF_SIZE - fill;
+            size_t room = size - fill;
             if (settings_limit() > 0 && room > LIMIT_READ) room = LIMIT_READ;
             int n = d->stop ? 0 : http_read(c, buf + fill, room);
             if (n > 0) {
@@ -511,17 +580,25 @@ static int work_segment(worker_t *w, int si, char *buf)
             }
             if (n == 0 && !d->stop) ended = 1;
             if (n < 0) broken = 1;
-            if (fill == BUF_SIZE || n <= 0) {
+            if (fill == size || n <= 0) {
                 pthread_mutex_lock(&g_lock);
                 long long e = d->seg[si].end;
                 pthread_mutex_unlock(&g_lock);
                 long long k = (long long)fill;
                 if (e >= 0 && at + k - 1 > e) k = e - at + 1;  /* split off while reading */
-                if (k > 0 && !write_at(d, buf, k, at)) break;
+                if (k > 0) {
+                    int turn = wait_turn(d, at);
+                    give_way = turn < 0;
+                    if (turn <= 0 || !write_at(d, buf, k, at)) break;
+                }
                 if (k > 0) {
                     pthread_mutex_lock(&g_lock);
                     d->seg[si].pos = at + k;
                     d->done += k;
+                    if (at + k > d->written) {
+                        d->written = at + k;
+                        pthread_cond_broadcast(&g_turn);
+                    }
                     pthread_mutex_unlock(&g_lock);
                     got += k;
                 }
@@ -546,6 +623,10 @@ static int work_segment(worker_t *w, int si, char *buf)
         http_close(c);
         if (d->stop) return 0;
         if (e >= 0 && p > e) return 1;
+        if (give_way) {
+            release(d, si);
+            return 1;
+        }
 
         if (got > 0) fails = 0;
         if (!d->ranges) {
@@ -572,13 +653,14 @@ static void *worker_main(void *arg)
     worker_t *w = arg;
     dl_t *d = w->d;
     log_thread_name(w->name);
-    char *buf = malloc(BUF_SIZE);
+    size_t size = d->in_order ? CHUNK : BUF_SIZE;
+    char *buf = malloc(size);
     if (!buf) log_line("dl %d: connection %d has no memory for its buffer", d->id, w->idx + 1);
     while (buf && !d->stop) {
         pthread_mutex_lock(&g_lock);
         int si = acquire_locked(d, w->idx);
         pthread_mutex_unlock(&g_lock);
-        if (si < 0 || !work_segment(w, si, buf)) break;
+        if (si < 0 || !work_segment(w, si, buf, size)) break;
     }
     free(buf);
     __atomic_store_n(&w->finished, 1, __ATOMIC_RELEASE);
@@ -853,12 +935,21 @@ static void run(dl_t *d)
         fail(d, msg, 0);
         return;
     }
+    char fstype[32];
+    struct stat st;
+    int in_order = fs_writes_in_order(d->dir, fstype, sizeof(fstype));
+    long long written = fstat(d->fd, &st) == 0 ? (long long)st.st_size : 0;
+    pthread_mutex_lock(&g_lock);
+    d->in_order = in_order;
+    d->written = written;
+    pthread_mutex_unlock(&g_lock);
+    log_line("dl %d: drive %s, %s", d->id, fstype, in_order ? "written in order" : "written where each part goes");
 
     /* 3. Segments: one per connection, none under 1 MiB */
     pthread_mutex_lock(&g_lock);
     if (d->nseg == 0) {
         int n = 1;
-        if (ranges && size > 0) {
+        if (ranges && size > 0 && !d->in_order) {
             n = d->conns;
             while (n > 1 && size / n < MIN_SPLIT) n--;
         }
