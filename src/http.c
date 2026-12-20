@@ -362,12 +362,23 @@ static pthread_mutex_t g_roots_lock = PTHREAD_MUTEX_INITIALIZER;
 #define RCVBUF_WANT  (512 * 1024)
 
 static int g_rcvbuf_logs;
+static pthread_mutex_t g_scan_lock = PTHREAD_MUTEX_INITIALIZER;
+static unsigned g_scan_epoch;
 
 /* libSceHttp opens its sockets itself and how to reach them before connect is not known, so the
  * connected TCP sockets of this process get the larger buffer right after the request is sent.
  * Only the receive buffer of our own sockets is touched, and only upwards. */
 static void raise_rcvbuf(void)
 {
+    /* Requests already sent before another scan starts share its result.
+     * A socket connected during a scan still gets a subsequent full pass. */
+    unsigned epoch = __atomic_load_n(&g_scan_epoch, __ATOMIC_ACQUIRE);
+    pthread_mutex_lock(&g_scan_lock);
+    if (epoch != __atomic_load_n(&g_scan_epoch, __ATOMIC_RELAXED)) {
+        pthread_mutex_unlock(&g_scan_lock);
+        return;
+    }
+    __atomic_add_fetch(&g_scan_epoch, 1, __ATOMIC_RELEASE);
     int found = 0, raised = 0, before = 0, after = 0;
     for (int fd = 3; fd < 1024; fd++) {
         int type = 0, cur = 0;
@@ -388,8 +399,10 @@ static void raise_rcvbuf(void)
         before = cur;
         after = now;
     }
-    if (g_rcvbuf_logs < 4) {
-        g_rcvbuf_logs++;
+    int report = g_rcvbuf_logs < 4;
+    if (report) g_rcvbuf_logs++;
+    pthread_mutex_unlock(&g_scan_lock);
+    if (report) {
         log_line("http: receive buffers: %d connected socket(s), %d raised (last %d KB -> %d KB)", found, raised,
                  before / 1024, after / 1024);
     }

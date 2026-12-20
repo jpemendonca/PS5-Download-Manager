@@ -82,6 +82,8 @@ struct dl {
     char etag[128], lastmod[64];
     seg_t seg[MAX_SEG];
     int nseg;
+    int invalid_part;
+    long long wait_ms, write_ms, writes;
     long long done;
     long long recv;             /* bytes received, written or not, for the speed */
     /* while it runs */
@@ -97,7 +99,17 @@ struct dl {
 };
 
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t g_turn = PTHREAD_COND_INITIALIZER;   /* a download's written moved */
+/* Group waiters by file offset so one USB write need not wake all 64 workers.
+ * Timed waits still handle stops and abandoned gaps. */
+static pthread_cond_t g_turn[] = {
+    PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER,
+    PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER, PTHREAD_COND_INITIALIZER
+};
+
+static pthread_cond_t *turn_for(const dl_t *d, long long offset)
+{
+    return &g_turn[(offset / d->chunk) % (sizeof(g_turn) / sizeof(g_turn[0]))];
+}
 static dl_t g_dl[MAX_DL];
 static int g_next_id = 1;
 static char g_state_dir[FS_PATH_MAX];
@@ -273,25 +285,34 @@ static void load_part(dl_t *d)
     d->nseg = 0;
     d->done = 0;
     long long remaining = 0;
-    while (p && d->nseg < MAX_SEG && (p = json_next(p, &item)) != NULL) {
+    while (p && *p != ']' && d->nseg < MAX_SEG && (p = json_next(p, &item)) != NULL) {
         long long v[3];
         const char *q = item + 1;
         int k = 0;
         for (; k < 3; k++) {
             char *end;
             v[k] = strtoll(q, &end, 10);
-            if (end == q) break;
+            if (end == q || *end != (k == 2 ? ']' : ',')) break;
             q = end + 1;
         }
-        if (k < 3) break;
+        if (*item != '[' || k < 3 || q != p || v[0] < 0 || v[1] < v[0] || v[2] < 0 || v[2] >= d->size ||
+            v[0] > v[2] || v[1] > v[2] + 1) {
+            d->invalid_part = 1;
+            break;
+        }
+        for (int i = 0; i < d->nseg; i++)
+            if (v[0] <= d->seg[i].end && v[2] >= d->seg[i].start) d->invalid_part = 1;
         seg_t *sg = &d->seg[d->nseg++];
         sg->start = v[0];
         sg->pos = v[1];
         sg->end = v[2];
         sg->owner = -1;
-        if (sg->end >= 0 && sg->pos <= sg->end) remaining += sg->end - sg->pos + 1;
+        long long left = sg->end - sg->pos + 1;
+        if (left > d->size - remaining) d->invalid_part = 1;
+        else remaining += left;
     }
-    if (d->size > 0) d->done = d->size - remaining;
+    if (!d->nseg || !p || *p != ']') d->invalid_part = 1;
+    if (!d->invalid_part) d->done = d->size - remaining;
     free(s);
 }
 
@@ -442,7 +463,7 @@ static int wait_turn(dl_t *d, long long at)
             ts.tv_sec++;
             ts.tv_nsec -= 1000000000L;
         }
-        pthread_cond_timedwait(&g_turn, &g_lock, &ts);
+        pthread_cond_timedwait(turn_for(d, at), &g_lock, &ts);
     }
     int go = !d->stop;
     pthread_mutex_unlock(&g_lock);
@@ -606,17 +627,21 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size)
                 long long k = (long long)fill;
                 if (e >= 0 && at + k - 1 > e) k = e - at + 1;  /* split off while reading */
                 if (k > 0) {
-                    int turn = wait_turn(d, at);
+                    long long start = now_ms();
+                    int turn = d->in_order ? wait_turn(d, at) : 1;
+                    long long ready = now_ms();
                     give_way = turn < 0;
                     if (turn <= 0 || !write_at(d, buf, k, at)) break;
-                }
-                if (k > 0) {
+                    long long finished = now_ms();
                     pthread_mutex_lock(&g_lock);
+                    d->wait_ms += ready - start;
+                    d->write_ms += finished - ready;
+                    d->writes++;
                     d->seg[si].pos = at + k;
                     d->done += k;
-                    if (at + k > d->written) {
+                    if (d->in_order && at + k > d->written) {
                         d->written = at + k;
-                        pthread_cond_broadcast(&g_turn);
+                        pthread_cond_broadcast(turn_for(d, d->written));
                     }
                     pthread_mutex_unlock(&g_lock);
                     got += k;
@@ -856,8 +881,9 @@ static int refresh_link(dl_t *d)
     http_info_t info;
     if (d->stop || !probe(d->url, d->insecure, &d->opts, link, final_url, &info) || info.page) return 0;
     long long size = info.status == 206 && info.range_total > 0 ? info.range_total : -1;
-    if (size != d->size) {
-        log_line("dl %d: a new link was asked for, but its size is %lld", d->id, size);
+    if (size != d->size || (d->etag[0] && strcmp(d->etag, info.etag)) ||
+        (!d->etag[0] && d->lastmod[0] && strcmp(d->lastmod, info.last_modified))) {
+        log_line("dl %d: refreshed link did not match the original size or validator", d->id);
         return 0;
     }
     pthread_mutex_lock(&g_lock);
@@ -914,26 +940,28 @@ static void run(dl_t *d)
     part_path(d, part, sizeof(part), ".part");
     const char *why = NULL;
     pthread_mutex_lock(&g_lock);
-    if (d->nseg > 0) {
+    if (d->invalid_part || (!d->nseg && (d->done > 0 || exists(part)))) why = "missing or invalid progress data";
+    else if (d->nseg > 0) {
         if (!exists(part)) why = "the temporary file is gone";
         else if (!ranges) why = "the server cannot resume";
         else if (d->size != size) why = "the file size changed on the server";
-        else if (d->etag[0] && info.etag[0] && strcmp(d->etag, info.etag)) why = "the file changed on the server (ETag)";
-        else if (!d->etag[0] && d->lastmod[0] && info.last_modified[0] && strcmp(d->lastmod, info.last_modified))
+        else if (d->etag[0] && strcmp(d->etag, info.etag)) why = "the file changed on the server (ETag)";
+        else if (!d->etag[0] && d->lastmod[0] && strcmp(d->lastmod, info.last_modified))
             why = "the file changed on the server (Last-Modified)";
     }
-    int restart = d->nseg == 0 || why;
-    if (restart) {
-        d->nseg = 0;
-        d->done = 0;
+    if (why) {
+        pthread_mutex_unlock(&g_lock);
+        snprintf(msg, sizeof(msg), "resume blocked: %s", why);
+        fail(d, msg, 0);
+        return;
     }
+    int restart = d->nseg == 0;
     d->size = size;
     d->ranges = ranges;
     snprintf(d->etag, sizeof(d->etag), "%s", info.etag);
     snprintf(d->lastmod, sizeof(d->lastmod), "%s", info.last_modified);
     pthread_mutex_unlock(&g_lock);
-    if (why) log_line("dl %d: starting over: %s", d->id, why);
-    else if (!restart) log_line("dl %d: resuming at %lld of %lld", d->id, d->done, d->size);
+    if (!restart) log_line("dl %d: resuming at %lld of %lld", d->id, d->done, d->size);
     notify_ps5(ui_text(UI_DL_STARTED), d->name);
 
     long long free_b = fs_free_bytes(d->dir);
@@ -946,7 +974,7 @@ static void run(dl_t *d)
         return;
     }
 
-    d->fd = open(part, O_RDWR | O_CREAT | (restart ? O_TRUNC : 0), 0666);
+    d->fd = open(part, O_RDWR | (restart ? O_CREAT | O_EXCL : 0), 0666);
     if (d->fd < 0) {
         snprintf(msg, sizeof(msg), "cannot create the file (%s)", strerror(errno));
         fail(d, msg, 0);
@@ -955,7 +983,23 @@ static void run(dl_t *d)
     char fstype[32];
     struct stat st;
     int in_order = fs_writes_in_order(d->dir, fstype, sizeof(fstype));
-    long long written = fstat(d->fd, &st) == 0 ? (long long)st.st_size : 0;
+    long long written = fstat(d->fd, &st) == 0 ? (long long)st.st_size : -1;
+    if (!restart) {
+        long long first = size;
+        for (int i = 0; i < d->nseg; i++) {
+            const seg_t *seg = &d->seg[i];
+            if (seg->pos > seg->start && seg->pos > written) why = "short partial file";
+            if (seg->pos <= seg->end && seg->pos < first) first = seg->pos;
+        }
+        if (written < d->done || written > size || (in_order && first != d->done)) why = "inconsistent progress";
+        if (why) {
+            close(d->fd);
+            d->fd = -1;
+            snprintf(msg, sizeof(msg), "resume blocked: %s", why);
+            fail(d, msg, 0);
+            return;
+        }
+    }
     long long chunk = CHUNK;
 #ifndef __PROSPERO__
     if (getenv("PS5DM_CHUNK")) chunk = atoll(getenv("PS5DM_CHUNK"));  /* host tests: many chunks in a small file */
@@ -993,7 +1037,8 @@ static void run(dl_t *d)
     long long done_at_start = d->done, last_save = now_ms();
     d->recv = d->done;
     /* The speed of each minute goes to the log: the average at the end hides a slow stretch */
-    long long minute_t = last_save, minute_b = d->recv;
+    long long minute_t = last_save, minute_b = d->recv, minute_done = d->done;
+    d->wait_ms = d->write_ms = d->writes = 0;
     long long samples_t[8], samples_b[8];
     int ns = 0, rounds_idle = 0, refreshed = 0, nworkers = ranges ? d->conns : 1;
     for (;;) {
@@ -1030,8 +1075,14 @@ static void run(dl_t *d)
                 d->speed = (double)(samples_b[ns - 1] - samples_b[0]) * 1000.0 / (double)(samples_t[ns - 1] - samples_t[0]);
             if (now > t_start) d->avg = (double)(d->recv - done_at_start) * 1000.0 / (double)(now - t_start);
             long long recv = d->recv, done = d->done, size = d->size;
+            long long writes = d->writes, wait = d->wait_ms, write = d->write_ms;
+            if (now - minute_t >= 60000) d->wait_ms = d->write_ms = d->writes = 0;
             pthread_mutex_unlock(&g_lock);
             if (now - minute_t >= 60000) {
+                double useful = (double)(done - minute_done) * 1000.0 / (double)(now - minute_t) / (1024.0 * 1024.0);
+                log_line("dl %d: %.2f MiB/s useful, %lld writes, mean wait %.1f ms, mean write %.1f ms", d->id,
+                         useful, writes, writes ? (double)wait / writes : 0., writes ? (double)write / writes : 0.);
+                minute_done = done;
                 double mbs = (double)(recv - minute_b) * 1000.0 / (double)(now - minute_t) / (1024.0 * 1024.0);
                 const double gb = 1024.0 * 1024.0 * 1024.0;
                 if (size > 0)

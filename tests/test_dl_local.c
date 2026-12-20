@@ -423,7 +423,7 @@ static void test_dl_pause_restart_resume_keeps_what_was_done(void)
     remove_file("game.bin");
 }
 
-static void test_dl_file_changed_on_server_starts_over(void)
+static void test_dl_file_changed_on_server_preserves_progress(void)
 {
     /* arrange */
     server(1, 0, 0, 4000);
@@ -439,7 +439,11 @@ static void test_dl_file_changed_on_server_starts_over(void)
     dl_resume(id);
     view_t v = wait_for(id, 0);
     /* assert */
-    check(!strcmp(v.state, "done") && file_matches("game.bin", 5), "changed file: started over, new bytes match");
+    check(!strcmp(v.state, "failed") && v.done > 0, "changed file: resume blocked");
+    S.seed = 0;
+    dl_retry(id, -1);
+    v = wait_for(id, 0);
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "original link resumes after a mismatch");
     dl_remove(id);
     remove_file("game.bin");
     S.seed = 0;
@@ -749,6 +753,57 @@ static long long part_size(const char *name)
     return stat(path, &st) == 0 ? (long long)st.st_size : 0;
 }
 
+static void test_dl_in_order_restart_keeps_recycled_chunks(void)
+{
+    /* arrange */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    server(1, 0, 0, 2000);
+    int id = add("/files/game.bin", 4);
+    wait_for(id, FILE_SIZE / 3);
+    dl_pause(id);
+    wait_state(id, "paused");
+    long long bytes = part_size("game.bin.part");
+    /* act */
+    dl_stop();
+    dl_init(g_state);
+    server(0, 0, 0, 0);
+    dl_resume(id);
+    view_t v = wait_for(id, 0);
+    /* assert */
+    check(!strcmp(v.state, "failed") && v.done == bytes && bytes > 0 && bytes < FILE_SIZE &&
+          part_size("game.bin.part") == bytes, "missing ranges: sequential progress kept");
+    server(1, 0, 0, 0);
+    dl_retry(id, -1);
+    v = wait_for(id, 0);
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0) && S.sent < FILE_SIZE,
+          "sequential restart: original bytes reused and final file matches");
+    dl_remove(id);
+    remove_file("game.bin");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+}
+
+static void test_dl_short_partial_file_blocks_resume(void)
+{
+    /* arrange */
+    char path[600];
+    snprintf(path, sizeof(path), "%s/game.bin.part", g_dl_dir);
+    server(1, 0, 0, 4000);
+    int id = add("/files/game.bin", 4);
+    wait_for(id, FILE_SIZE / 3);
+    dl_pause(id);
+    wait_state(id, "paused");
+    /* act */
+    check(truncate(path, 1234) == 0, "simulate a short partial file");
+    dl_resume(id);
+    view_t v = wait_for(id, 0);
+    /* assert */
+    check(!strcmp(v.state, "failed") && part_size("game.bin.part") == 1234,
+          "a short partial file is neither extended nor overwritten");
+    dl_remove(id);
+}
+
 static void test_dl_in_order_drive_file_never_runs_ahead(void)
 {
     /* arrange */
@@ -852,7 +907,9 @@ int main(void)
     test_dl_redirect_followed_file_matches();
     test_http_get_redirect_loop_stops_at_first_return();
     test_dl_pause_restart_resume_keeps_what_was_done();
-    test_dl_file_changed_on_server_starts_over();
+    test_dl_file_changed_on_server_preserves_progress();
+    test_dl_in_order_restart_keeps_recycled_chunks();
+    test_dl_short_partial_file_blocks_resume();
     test_dl_cancel_deletes_temporary_files();
     test_history_move_delete_cancel_follow_the_file();
     test_dl_page_link_refused_keeps_part();

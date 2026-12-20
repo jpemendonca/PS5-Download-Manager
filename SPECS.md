@@ -176,7 +176,7 @@ The tile opens `/start` (`web/start.html`), not the page. Its AppCache manifest 
 
 - A download writes to `<name>.part` in the chosen folder, next to `<name>.part.json`, its state: URL, size, ETag or Last-Modified, and the done ranges. On success the part file is renamed to `<name>` and the state is removed.
 - Cancelling a download undoes it: the workers stop, `<name>.part` and `<name>.part.json` are deleted, and the download leaves the queue. Nothing of it is left on disk. Pause is the way to stop and keep what was downloaded.
-- On resume, the server must answer with the same size and validator. If it changed, the download restarts from zero and the log says why.
+- On resume, the server must support ranges and return the original size and stored validator. Incompatible responses, missing progress or a short partial file stop the attempt without truncating the file. The log records the reason. Concurrent HTTP requests may share a receive buffer scan started after they were sent. Minute logs include useful throughput and mean time waiting for write order and writing.
 - A name that exists gets ` (1)`, ` (2)` before the extension.
 - The file name comes from `Content-Disposition`, then the last path segment of the final URL, then `download`. Characters exFAT refuses are replaced.
 
