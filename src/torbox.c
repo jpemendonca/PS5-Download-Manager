@@ -390,7 +390,7 @@ static int add_files(int id, int web, const char *dir, int conns, int torrent_id
         if (web) snprintf(url, sizeof(url), "%s/webdl/requestdl?web_id=%d&file_id=%d", api_base(), torrent_id, f->id);
         else snprintf(url, sizeof(url), "%s/torrents/requestdl?torrent_id=%d&file_id=%d", api_base(), torrent_id, f->id);
         fs_clean_name(f->name, name, sizeof(name));
-        if (dl_add(url, dir, name, conns > 0 ? conns : TB_CONNS, 1, NULL, err, errn)) added++;
+        if (dl_add(url, dir, name, conns == DL_CONNS_AUTO ? DL_CONNS_AUTO : (conns > 0 ? conns : TB_CONNS), 1, NULL, err, errn)) added++;
     }
     log_line("torbox %d: %d of %d file(s) added to the downloads", id, added, n);
     return added;
@@ -623,7 +623,7 @@ int tb_add(const char *link, const char *dir, int conns, char *err, size_t errn)
     j->used = 1;
     j->id = g_next_id++;
     j->state = J_ADDING;
-    j->conns = conns > 0 && conns <= DL_MAX_CONNS ? conns : TB_CONNS;
+    j->conns = conns == DL_CONNS_AUTO ? DL_CONNS_AUTO : (conns > 0 && conns <= DL_MAX_CONNS ? conns : TB_CONNS);
     j->web = web;
     snprintf(j->link, sizeof(j->link), "%s", link);
     snprintf(j->dir, sizeof(j->dir), "%s", resolved);

@@ -6,7 +6,8 @@
 
 #include <stddef.h>
 
-#define DL_MAX_CONNS 64
+#define DL_MAX_CONNS  64
+#define DL_CONNS_AUTO 0
 
 /* Loads the queue from state_dir/queue.json and starts the scheduler. Returns 1 on success. */
 int dl_init(const char *state_dir);
@@ -15,7 +16,8 @@ int dl_init(const char *state_dir);
 void dl_stop(void);
 
 /* Queues a download into folder dir (name may be "" to take the server's), with what the
- * browser sends with it (opts, NULL for nothing). Returns its id, or 0 with err set. */
+ * browser sends with it (opts, NULL for nothing). conns == DL_CONNS_AUTO picks it automatically.
+ * Returns its id, or 0 with err set. */
 int dl_add(const char *url, const char *dir, const char *name, int conns, int insecure, const http_opts_t *opts, char *err,
            size_t errn);
 

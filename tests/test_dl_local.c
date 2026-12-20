@@ -32,12 +32,15 @@ static int g_port;
 static struct {
     pthread_mutex_t lock;
     int ranges;          /* answer Range requests with 206 */
+    int keep_alive;      /* honor Connection: keep-alive on 200/206 responses */
     int max_conns;       /* more at once get 429; 0 for no limit */
     int cut_left;        /* responses still to cut short */
     long long cut_after; /* bytes sent before a cut */
     int slow_us;         /* pause per 8 KB sent */
     int seed;            /* the file's content and ETag */
     int open;            /* connections being answered */
+    int tcp_conns;       /* accepted TCP connections */
+    int http_reqs;       /* HTTP requests served */
     long long sent;      /* body bytes sent in total */
     int leaked, right;   /* requests to the other host with the login, and as they should be */
     int loops;           /* requests to /loop-a and /loop-b, which redirect to each other */
@@ -70,107 +73,131 @@ static void send_all(int fd, const char *p, size_t n)
 static void *serve_one(void *arg)
 {
     int fd = (int)(long)arg;
-    char req[2048] = "", path[512] = "", hdr[512];
-    size_t got = 0;
-    while (got < sizeof(req) - 1 && !strstr(req, "\r\n\r\n")) {
-        ssize_t r = recv(fd, req + got, sizeof(req) - 1 - got, 0);
-        if (r <= 0) break;
-        got += (size_t)r;
-        req[got] = 0;
-    }
-    sscanf(req, "GET %511s", path);
-    /* /needs wants the login headers; /leak counts requests that carry them where they must not go */
-    int logged = strstr(req, "\r\nCookie: s=1; t=2\r\n") && strstr(req, "\r\nAuthorization: Bearer abc\r\n") &&
-                 strstr(req, "\r\nUser-Agent: Test/1\r\n") && strstr(req, "\r\nReferer: http://127.0.0.1/page?x=1\r\n");
-    int leaks = strstr(req, "Cookie:") || strstr(req, "Authorization:") || strstr(req, "page?x=1");
     pthread_mutex_lock(&S.lock);
-    if (!strncmp(path, "/files/leak", 11) && leaks) S.leaked++;
-    if (!strncmp(path, "/files/leak", 11) && strstr(req, "\r\nReferer: http://127.0.0.1/\r\n") && strstr(req, "Test/1")) S.right++;
+    S.tcp_conns++;
     pthread_mutex_unlock(&S.lock);
-    if (!strncmp(path, "/needs", 6) && !logged) {
-        const char *m = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        send_all(fd, m, strlen(m));
-        close(fd);
-        return NULL;
-    }
-    if (!strncmp(path, "/away", 5)) {
-        int k = snprintf(hdr, sizeof(hdr), "HTTP/1.1 302 Found\r\nLocation: http://localhost:%d/files/leak.bin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", g_port);
-        send_all(fd, hdr, (size_t)k);
-        close(fd);
-        return NULL;
-    }
-    pthread_mutex_lock(&S.lock);
-    int seed = S.seed, ranges = S.ranges, slow = S.slow_us, full = S.max_conns && S.open >= S.max_conns;
-    long long cut = -1;
-    if (!full) {
-        S.open++;
-        if (S.cut_left > 0) {
-            S.cut_left--;
-            cut = S.cut_after;
+    for (;;) {
+        char req[2048] = "", path[512] = "", hdr[512];
+        size_t got = 0;
+        while (got < sizeof(req) - 1 && !strstr(req, "\r\n\r\n")) {
+            ssize_t r = recv(fd, req + got, sizeof(req) - 1 - got, 0);
+            if (r <= 0) break;
+            got += (size_t)r;
+            req[got] = 0;
         }
-    }
-    pthread_mutex_unlock(&S.lock);
+        if (!got || !strstr(req, "\r\n\r\n")) break;
+        sscanf(req, "GET %511s", path);
+        pthread_mutex_lock(&S.lock);
+        S.http_reqs++;
+        int keep = S.keep_alive && strcasestr(req, "\r\nConnection: keep-alive\r\n") != NULL;
+        pthread_mutex_unlock(&S.lock);
+        /* /needs wants the login headers; /leak counts requests that carry them where they must not go */
+        int logged = strstr(req, "\r\nCookie: s=1; t=2\r\n") && strstr(req, "\r\nAuthorization: Bearer abc\r\n") &&
+                     strstr(req, "\r\nUser-Agent: Test/1\r\n") && strstr(req, "\r\nReferer: http://127.0.0.1/page?x=1\r\n");
+        int leaks = strstr(req, "Cookie:") || strstr(req, "Authorization:") || strstr(req, "page?x=1");
+        pthread_mutex_lock(&S.lock);
+        if (!strncmp(path, "/files/leak", 11) && leaks) S.leaked++;
+        if (!strncmp(path, "/files/leak", 11) && strstr(req, "\r\nReferer: http://127.0.0.1/\r\n") && strstr(req, "Test/1")) S.right++;
+        pthread_mutex_unlock(&S.lock);
+        if (!strncmp(path, "/needs", 6) && !logged) {
+            const char *m = "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            send_all(fd, m, strlen(m));
+            break;
+        }
+        if (!strncmp(path, "/away", 5)) {
+            int k = snprintf(hdr, sizeof(hdr), "HTTP/1.1 302 Found\r\nLocation: http://localhost:%d/files/leak.bin\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", g_port);
+            send_all(fd, hdr, (size_t)k);
+            break;
+        }
+        pthread_mutex_lock(&S.lock);
+        int seed = S.seed, ranges = S.ranges, slow = S.slow_us, full = S.max_conns && S.open >= S.max_conns;
+        long long cut = -1;
+        if (!full) {
+            S.open++;
+            if (S.cut_left > 0) {
+                S.cut_left--;
+                cut = S.cut_after;
+            }
+        }
+        pthread_mutex_unlock(&S.lock);
 
-    if (full) {
-        const char *m = "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
-        send_all(fd, m, strlen(m));
-        close(fd);
-        return NULL;
-    }
-    if (!strncmp(path, "/loop-", 6)) {
-        pthread_mutex_lock(&S.lock);
-        S.loops++;
-        pthread_mutex_unlock(&S.lock);
-        int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 302 Found\r\nLocation: /loop-%c\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                         path[6] == 'a' ? 'b' : 'a');
-        send_all(fd, hdr, (size_t)n);
-    } else if (!strncmp(path, "/redirect", 9)) {
-        int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 302 Found\r\nLocation: /files/game.bin?sig=abc\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        send_all(fd, hdr, (size_t)n);
-    } else if (!strncmp(path, "/page", 5) || !strncmp(path, "/untyped", 8) || !strncmp(path, "/blocked", 8)) {
-        const char *body = "<!DOCTYPE html><html><body>press the button</body></html>";
-        int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 %s\r\n%sContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
-                         path[1] == 'b' ? "403 Forbidden" : "200 OK", path[1] == 'u' ? "" : "Content-Type: text/html; charset=utf-8\r\n",
-                         strlen(body), body);
-        send_all(fd, hdr, (size_t)n);
-    } else {
-        const char *type = !strncmp(path, "/script", 7) ? "Content-Type: text/html\r\n" : "";
-        long long start = 0, end = FILE_SIZE - 1;
-        int partial = 0;
-        char *r = strcasestr(req, "\r\nRange: bytes=");
-        if (r && ranges) {
-            start = strtoll(r + 15, &r, 10);
-            if (*r == '-' && r[1] >= '0' && r[1] <= '9') end = strtoll(r + 1, NULL, 10);
-            if (end >= FILE_SIZE) end = FILE_SIZE - 1;
-            partial = 1;
+        if (full) {
+            const char *m = "HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            send_all(fd, m, strlen(m));
+            break;
         }
-        int n;
-        if (partial)
-            n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes %lld-%lld/%lld\r\n"
-                         "Content-Length: %lld\r\nETag: \"v%d\"\r\nContent-Disposition: attachment; filename=\"game.bin\"\r\n"
-                         "%sConnection: close\r\n\r\n", start, end, FILE_SIZE, end - start + 1, seed, type);
-        else
-            n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 200 OK\r\nContent-Length: %lld\r\nETag: \"v%d\"\r\n"
-                         "Content-Disposition: attachment; filename=\"game.bin\"\r\n%sConnection: close\r\n\r\n", FILE_SIZE, seed, type);
-        send_all(fd, hdr, (size_t)n);
-        char buf[4096];
-        long long sent = 0;
-        for (long long i = start; i <= end;) {
-            size_t k = 0;
-            while (k < sizeof(buf) && i <= end) buf[k++] = (char)byte_at(i++, seed);
-            if (cut >= 0 && sent + (long long)k > cut) break;
-            ssize_t w = send(fd, buf, k, MSG_NOSIGNAL);
-            if (w <= 0) break;
-            sent += w;
-            if (slow) usleep((useconds_t)slow);
+        if (!strncmp(path, "/loop-", 6)) {
+            pthread_mutex_lock(&S.lock);
+            S.loops++;
+            pthread_mutex_unlock(&S.lock);
+            int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 302 Found\r\nLocation: /loop-%c\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                             path[6] == 'a' ? 'b' : 'a');
+            send_all(fd, hdr, (size_t)n);
+            keep = 0;
+        } else if (!strncmp(path, "/redirect", 9)) {
+            int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 302 Found\r\nLocation: /files/game.bin?sig=abc\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            send_all(fd, hdr, (size_t)n);
+            keep = 0;
+        } else if (!strncmp(path, "/page", 5) || !strncmp(path, "/untyped", 8) || !strncmp(path, "/blocked", 8)) {
+            const char *body = "<!DOCTYPE html><html><body>press the button</body></html>";
+            int n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 %s\r\n%sContent-Length: %zu\r\nConnection: close\r\n\r\n%s",
+                             path[1] == 'b' ? "403 Forbidden" : "200 OK", path[1] == 'u' ? "" : "Content-Type: text/html; charset=utf-8\r\n",
+                             strlen(body), body);
+            send_all(fd, hdr, (size_t)n);
+            keep = 0;
+        } else {
+            const char *type = !strncmp(path, "/script", 7) ? "Content-Type: text/html\r\n" : "";
+            long long start = 0, end = FILE_SIZE - 1;
+            int partial = 0;
+            char *r = strcasestr(req, "\r\nRange: bytes=");
+            if (r && ranges) {
+                start = strtoll(r + 15, &r, 10);
+                if (*r == '-' && r[1] >= '0' && r[1] <= '9') end = strtoll(r + 1, NULL, 10);
+                if (end >= FILE_SIZE) end = FILE_SIZE - 1;
+                partial = 1;
+            }
+            int n;
+            if (partial)
+                n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes %lld-%lld/%lld\r\n"
+                             "Content-Length: %lld\r\nETag: \"v%d\"\r\nContent-Disposition: attachment; filename=\"game.bin\"\r\n"
+                             "%sConnection: %s\r\n\r\n", start, end, FILE_SIZE, end - start + 1, seed, type,
+                             keep ? "keep-alive" : "close");
+            else
+                n = snprintf(hdr, sizeof(hdr), "HTTP/1.1 200 OK\r\nContent-Length: %lld\r\nETag: \"v%d\"\r\n"
+                             "Content-Disposition: attachment; filename=\"game.bin\"\r\n%sConnection: %s\r\n\r\n", FILE_SIZE, seed, type,
+                             keep ? "keep-alive" : "close");
+            send_all(fd, hdr, (size_t)n);
+            if (!strncmp(path, "/lag.bin", 8) && start == 0 && end > 0) sleep_ms(750);
+            if (!strncmp(path, "/lag-once.bin", 13) && start == 0 && end > 0) {
+                static int lagged_once;
+                int do_lag = 0;
+                pthread_mutex_lock(&S.lock);
+                if (!lagged_once) { lagged_once = 1; do_lag = 1; }
+                pthread_mutex_unlock(&S.lock);
+                if (do_lag) sleep_ms(900);
+            }
+            char buf[4096];
+            long long sent = 0;
+            int send_ok = 1;
+            for (long long i = start; i <= end;) {
+                size_t k = 0;
+                while (k < sizeof(buf) && i <= end) buf[k++] = (char)byte_at(i++, seed);
+                if (cut >= 0 && sent + (long long)k > cut) { send_ok = 0; break; }
+                ssize_t w = send(fd, buf, k, MSG_NOSIGNAL);
+                if (w <= 0) { send_ok = 0; break; }
+                sent += w;
+                if (slow) usleep((useconds_t)slow);
+            }
+            pthread_mutex_lock(&S.lock);
+            S.sent += sent;
+            pthread_mutex_unlock(&S.lock);
+            if (!send_ok) keep = 0;
         }
         pthread_mutex_lock(&S.lock);
-        S.sent += sent;
+        S.open--;
         pthread_mutex_unlock(&S.lock);
+        if (!keep) break;
     }
-    pthread_mutex_lock(&S.lock);
-    S.open--;
-    pthread_mutex_unlock(&S.lock);
     close(fd);
     return NULL;
 }
@@ -208,7 +235,7 @@ static int start_server(void)
 typedef struct {
     char state[16], name[256], error[192];
     long long done, size;
-    int accepted, refused, active, found, page;
+    int conns, auto_conns, accepted, refused, active, found, page;
 } view_t;
 
 static view_t view(int id)
@@ -230,6 +257,8 @@ static view_t view(int id)
         v.done = json_num(item, "done", 0);
         v.size = json_num(item, "size", 0);
         v.page = json_bool(item, "page_error", 0);
+        v.conns = (int)json_num(item, "conns", 0);
+        v.auto_conns = json_bool(item, "auto_conns", 0);
         v.accepted = (int)json_num(item, "accepted", 0);
         v.active = (int)json_num(item, "active", 0);
         v.refused = (int)json_num(item, "refused", 0);
@@ -423,7 +452,7 @@ static void test_dl_pause_restart_resume_keeps_what_was_done(void)
     remove_file("game.bin");
 }
 
-static void test_dl_file_changed_on_server_starts_over(void)
+static void test_dl_file_changed_on_server_preserves_progress(void)
 {
     /* arrange */
     server(1, 0, 0, 4000);
@@ -439,7 +468,11 @@ static void test_dl_file_changed_on_server_starts_over(void)
     dl_resume(id);
     view_t v = wait_for(id, 0);
     /* assert */
-    check(!strcmp(v.state, "done") && file_matches("game.bin", 5), "changed file: started over, new bytes match");
+    check(!strcmp(v.state, "failed") && v.done > 0, "changed file: resume blocked");
+    S.seed = 0;
+    dl_retry(id, -1);
+    v = wait_for(id, 0);
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "original link resumes after a mismatch");
     dl_remove(id);
     remove_file("game.bin");
     S.seed = 0;
@@ -749,6 +782,57 @@ static long long part_size(const char *name)
     return stat(path, &st) == 0 ? (long long)st.st_size : 0;
 }
 
+static void test_dl_in_order_restart_keeps_recycled_chunks(void)
+{
+    /* arrange */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    server(1, 0, 0, 2000);
+    int id = add("/files/game.bin", 4);
+    wait_for(id, FILE_SIZE / 3);
+    dl_pause(id);
+    wait_state(id, "paused");
+    long long bytes = part_size("game.bin.part");
+    /* act */
+    dl_stop();
+    dl_init(g_state);
+    server(0, 0, 0, 0);
+    dl_resume(id);
+    view_t v = wait_for(id, 0);
+    /* assert */
+    check(!strcmp(v.state, "failed") && v.done == bytes && bytes > 0 && bytes < FILE_SIZE &&
+          part_size("game.bin.part") == bytes, "missing ranges: sequential progress kept");
+    server(1, 0, 0, 0);
+    dl_retry(id, -1);
+    v = wait_for(id, 0);
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0) && S.sent < FILE_SIZE,
+          "sequential restart: original bytes reused and final file matches");
+    dl_remove(id);
+    remove_file("game.bin");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+}
+
+static void test_dl_short_partial_file_blocks_resume(void)
+{
+    /* arrange */
+    char path[600];
+    snprintf(path, sizeof(path), "%s/game.bin.part", g_dl_dir);
+    server(1, 0, 0, 4000);
+    int id = add("/files/game.bin", 4);
+    wait_for(id, FILE_SIZE / 3);
+    dl_pause(id);
+    wait_state(id, "paused");
+    /* act */
+    check(truncate(path, 1234) == 0, "simulate a short partial file");
+    dl_resume(id);
+    view_t v = wait_for(id, 0);
+    /* assert */
+    check(!strcmp(v.state, "failed") && part_size("game.bin.part") == 1234,
+          "a short partial file is neither extended nor overwritten");
+    dl_remove(id);
+}
+
 static void test_dl_in_order_drive_file_never_runs_ahead(void)
 {
     /* arrange */
@@ -805,6 +889,32 @@ static void test_dl_in_order_more_chunks_than_slots_keeps_every_connection(void)
     remove_file("game.bin");
 }
 
+static void test_dl_window_delayed_head_bounds_read_ahead(void)
+{
+    /* arrange */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    server(1, 0, 0, 0);
+    /* act */
+    int id = add("/lag.bin", 4);
+    long long sent = 0;
+    for (int i = 0; i < 200 && sent < 7 * 65536; i++) {
+        sleep_ms(10);
+        pthread_mutex_lock(&S.lock);
+        sent = S.sent;
+        pthread_mutex_unlock(&S.lock);
+    }
+    /* assert */
+    check(sent >= 7 * 65536 && sent <= 7 * 65536 + 1 && part_size("game.bin.part") == 0,
+          "four workers prefetch seven chunks without writing past a delayed first chunk");
+    view_t v = wait_for(id, 0);
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "delayed head: bytes match");
+    dl_remove(id);
+    remove_file("game.bin");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+}
+
 static void test_dl_in_order_drive_refused_and_cut_connections_file_matches(void)
 {
     /* arrange */
@@ -816,6 +926,148 @@ static void test_dl_in_order_drive_refused_and_cut_connections_file_matches(void
     unsetenv("PS5DM_IN_ORDER");
     /* assert */
     check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "in order, refused and cut: done, bytes match");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_in_order_starts_at_eight_and_scales_up(void)
+{
+    /* arrange: slow per-connection reads make 8 -> 16 give a large useful-speed gain */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    setenv("PS5DM_AUTO_MS", "350", 1);
+    server(1, 0, 0, 8000);
+    /* act */
+    int id = add("/files/game.bin", DL_CONNS_AUTO);
+    view_t start_v = view(id);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_AUTO_MS");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(start_v.auto_conns == 1 && start_v.conns == 8, "auto: starts with 8 connections");
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "auto scale up: done and bytes match");
+    check(v.auto_conns == 1 && v.conns >= 16 && v.accepted >= 16, "auto scale up: grew from 8 to at least 16");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_server_limit_scales_down_and_caps(void)
+{
+    /* arrange */
+    setenv("PS5DM_AUTO_MS", "300", 1);
+    server(1, 2, 0, 2000);
+    /* act */
+    int id = add("/files/game.bin", DL_CONNS_AUTO);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_AUTO_MS");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "auto limit of 2: done and bytes match");
+    check(v.auto_conns == 1 && v.refused > 0 && v.conns <= 2 && v.accepted == 2, "auto limit of 2: capped at server limit");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_manual_option_stays_fixed(void)
+{
+    /* arrange */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    setenv("PS5DM_AUTO_MS", "300", 1);
+    server(1, 0, 0, 6000);
+    /* act */
+    int id = add("/files/game.bin", 4);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_AUTO_MS");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "manual with auto env: done and bytes match");
+    check(v.auto_conns == 0 && v.conns == 4 && v.accepted <= 4, "manual: stays fixed at 4 connections");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_pause_restart_resume_keeps_mode(void)
+{
+    /* arrange */
+    setenv("PS5DM_AUTO_MS", "300", 1);
+    server(1, 0, 0, 4000);
+    int id = add("/files/game.bin", DL_CONNS_AUTO);
+    wait_for(id, FILE_SIZE / 3);
+    dl_pause(id);
+    wait_state(id, "paused");
+    /* act */
+    dl_stop();
+    dl_init(g_state);
+    view_t loaded = view(id);
+    server(1, 0, 0, 0);
+    dl_resume(id);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_AUTO_MS");
+    /* assert */
+    check(!strcmp(loaded.state, "paused") && loaded.auto_conns == 1 && loaded.done > 0, "auto resume: mode and progress kept");
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "auto resume: done and bytes match");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_torbox_url_capped_at_four(void)
+{
+    /* arrange: pause scheduler before adding so no external request is ever made */
+    char err[192];
+    dl_stop();
+    /* act */
+    int id = dl_add("https://api.torbox.app/v1/api/torrents/requestdl?torrent_id=1&file_id=0", g_dl_dir, "", DL_CONNS_AUTO, 1, NULL, err, sizeof(err));
+    view_t v = view(id);
+    dl_remove(id);
+    dl_init(g_state);
+    /* assert */
+    check(id > 0 && v.auto_conns == 1 && v.conns == 4, "auto TorBox URL: capped at 4 connections");
+}
+
+static void test_dl_in_order_keep_alive_reuses_sockets(void)
+{
+    /* arrange: 12 MiB in 256 KiB chunks = 48 requests over 4 workers */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "262144", 1);
+    pthread_mutex_lock(&S.lock);
+    S.keep_alive = 1;
+    S.tcp_conns = 0;
+    S.http_reqs = 0;
+    pthread_mutex_unlock(&S.lock);
+    server(1, 0, 0, 0);
+    /* act */
+    int id = add("/files/game.bin", 4);
+    view_t v = wait_for(id, 0);
+    pthread_mutex_lock(&S.lock);
+    int tcp = S.tcp_conns, reqs = S.http_reqs;
+    S.keep_alive = 0;
+    pthread_mutex_unlock(&S.lock);
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert: far fewer TCP connections than HTTP chunk requests */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "keep-alive: done and bytes match");
+    check(reqs >= 40 && tcp < reqs / 4, "keep-alive: sockets reused across sequential chunks");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_in_order_head_hedge_rescues_slow_chunk(void)
+{
+    /* arrange: first request to chunk 0 stalls 900 ms; hedge triggers at 150 ms and wins cleanly */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    setenv("PS5DM_HEDGE_MS", "150", 1);
+    server(1, 0, 0, 0);
+    /* act */
+    int id = add("/lag-once.bin", 4);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_HEDGE_MS");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "head hedge: done and bytes match");
     dl_remove(id);
     remove_file("game.bin");
 }
@@ -849,10 +1101,20 @@ int main(void)
     test_dl_in_order_drive_file_never_runs_ahead();
     test_dl_in_order_more_chunks_than_slots_keeps_every_connection();
     test_dl_in_order_drive_refused_and_cut_connections_file_matches();
+    test_dl_window_delayed_head_bounds_read_ahead();
+    test_dl_auto_in_order_starts_at_eight_and_scales_up();
+    test_dl_auto_server_limit_scales_down_and_caps();
+    test_dl_auto_manual_option_stays_fixed();
+    test_dl_auto_pause_restart_resume_keeps_mode();
+    test_dl_auto_torbox_url_capped_at_four();
+    test_dl_in_order_keep_alive_reuses_sockets();
+    test_dl_in_order_head_hedge_rescues_slow_chunk();
     test_dl_redirect_followed_file_matches();
     test_http_get_redirect_loop_stops_at_first_return();
     test_dl_pause_restart_resume_keeps_what_was_done();
-    test_dl_file_changed_on_server_starts_over();
+    test_dl_file_changed_on_server_preserves_progress();
+    test_dl_in_order_restart_keeps_recycled_chunks();
+    test_dl_short_partial_file_blocks_resume();
     test_dl_cancel_deletes_temporary_files();
     test_history_move_delete_cancel_follow_the_file();
     test_dl_page_link_refused_keeps_part();

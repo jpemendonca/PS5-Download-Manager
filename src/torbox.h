@@ -32,7 +32,7 @@ int tb_init(const char *state_dir);
 void tb_stop(void);
 
 /* Sends a magnet link, or a site's link, to TorBox; its files go to dir with conns connections each (0 for
- * TorBox's 4) when they are ready. Returns its id, or 0 with err set. */
+ * automatic, capped at TorBox's 4) when they are ready. Returns its id, or 0 with err set. */
 int tb_add(const char *link, const char *dir, int conns, char *err, size_t errn);
 
 /* Asks TorBox whether key works. Returns 0 with err set. */
