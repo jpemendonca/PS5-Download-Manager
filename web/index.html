@@ -303,7 +303,7 @@ body.has-job .upd-toast { transform: translate(-50%, 60px); }
 }
 .roots .root-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-family: ui-monospace, Consolas, monospace; gap: 10px; }
 .roots .root-top span:first-child { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
-.roots small { display: block; font-weight: 400; color: var(--ink-dim); font-size: .82em; }
+.roots small { display: block; font-weight: 400; color: var(--ink-dim); font-size: .82em; white-space: normal; overflow-wrap: anywhere; }
 .roots .root-meter { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; margin-top: 2px; }
 .roots .root-meter i { display: block; height: 100%; background: var(--ps-cyan); border-radius: 99px; }
 
@@ -341,6 +341,16 @@ body.has-job .upd-toast { transform: translate(-50%, 60px); }
 .item .nm small { display: block; color: var(--ink-dim); font-size: .82em; }
 .pkg-head { display: flex; align-items: center; gap: 12px; }
 .pkg-head .name { flex: 1; min-width: 0; }
+.pkg-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pkg-name .badge { margin-left: 0; }
+.pkg-loc {
+  text-transform: none; letter-spacing: .01em; font-weight: 600;
+  word-break: normal; overflow-wrap: break-word; max-width: 100%;
+}
+.pkg-loc.loc-data { color: #bae6fd; background: rgba(14, 58, 118, .78); border-color: rgba(96, 165, 250, .65); }
+.pkg-loc.loc-ext { color: #a7f3d0; background: rgba(6, 78, 59, .78); border-color: rgba(52, 211, 153, .65); }
+.pkg-loc.loc-usb { color: #fed7aa; background: rgba(124, 45, 18, .78); border-color: rgba(251, 146, 60, .7); }
+.pkg-path { margin: 2px 0 0; overflow-wrap: anywhere; }
 /* The review before installing: one card a game, its packages numbered in install order */
 .review { display: grid; gap: 10px; }
 .rv-game { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--surface); }
@@ -1070,7 +1080,7 @@ const I18N = {
     empty_folder: "This folder is empty.", free_of: "{free} free of {total}", no_roots: "No drive found.",
     folder_name: "Folder name", new_name: "New name",
     move_to: "Move to which folder?", copy_to: "Copy to which folder?", move_here: "Move here", copy_here: "Copy here", same_folder: "They are already in this folder.",
-    confirm_delete_t: "Delete for good?", confirm_delete: "These items will be deleted. This cannot be undone:",
+    confirm_delete_t: "Delete for good?", confirm_delete_pkg_t: "Delete this PKG from {drive}?", confirm_delete: "These items will be deleted. This cannot be undone:",
     and_more: "and {n} more", yes_delete: "Delete",
     job_copy: "Copying", job_move: "Moving", job_delete: "Deleting",
     job_done: "Finished.", job_failed: "Failed: {error}", job_cancelled: "Cancelled.",
@@ -1094,6 +1104,7 @@ const I18N = {
     page_error: "This link opens a web page, not the file.",
     tab_pkg: "Install PKG", tab_help: "Help", rest_hint: "Don't put the PS5 in rest mode until it finishes.", faq_q1: "Can it download in rest mode?", faq_a1: "No. The PS5 cuts the network and freezes the app within seconds, and it may crash when it wakes up.", faq_q2: "Can I play while it downloads?", faq_a2: "Yes.", faq_q3: "Can I play while it extracts?", faq_a3: "Yes, but both share the SSD. The game may load more slowly and the extraction takes longer.", faq_q4: "Can I play while a PKG installs?", faq_a4: "Yes, the PS5 itself does the installing.", faq_q5: "Can I close the browser or leave the page?", faq_a5: "Yes. The PS5 does the downloading; the page only controls it.", faq_q6: "I turned off or restarted the PS5. Now what?", faq_a6: "The download should carry on from where it was, unless something is wrong with the link.", faq_q7: "How much space do I need to extract?", faq_a7: "The archive plus what comes out of it, both at once. Tick \"Delete the archive\" to free the space at the end.", faq_q8: "Can I delete the PKG after installing it?", faq_a8: "Yes. The game stays.", faq_q9: "Can I download to an external drive?", faq_a9: "Yes, but a PKG has to be installed on the console's internal storage. And the external drive must be exFAT.", install: "Install", pkg_installs: "Installations", no_installs: "Nothing installed from here yet.",
     pkg_found: "PKGs on the PS5 and drives", pkg_scan: "Search again", pkg_other: "Choose another file", pkg_scanning: "Searching…", pkg_space: "To save space, you can delete the PKG of games that are already installed. The game stays installed.", pkg_delete: "Delete PKG",
+    pkg_loc_data: "Internal storage", pkg_loc_ext: "Extended storage · {drive}",
     no_found: "No PKG found. Copy one to the PS5 or a drive, or download it.", pkg_kind_game: "game", pkg_kind_update: "update", pkg_kind_dlc: "DLC", rv_one: "1 package", rv_many: "{n} packages", rv_warn: "Before installing", rv_no_base: "{name}: this file looks like an update or DLC. It may not work without the base game.", rv_installed: "{name} is already installed on the PS5{version}. The PS5 may refuse to install it again.",
     pkg_waiting: "in line", pkg_installing: "installing", pkg_done: "installed", pkg_failed: "not installed", pkg_unknown: "unknown",
     pkg_take_off: "Take off the list", pkg_again: "Install again",
@@ -1164,7 +1175,7 @@ const I18N = {
     empty_folder: "Esta pasta está vazia.", free_of: "{free} livres de {total}", no_roots: "Nenhum disco encontrado.",
     folder_name: "Nome da pasta", new_name: "Novo nome",
     move_to: "Mover para qual pasta?", copy_to: "Copiar para qual pasta?", move_here: "Mover para cá", copy_here: "Copiar para cá", same_folder: "Eles já estão nesta pasta.",
-    confirm_delete_t: "Apagar de vez?", confirm_delete: "Estes itens vão ser apagados. Essa ação não pode ser desfeita:",
+    confirm_delete_t: "Apagar de vez?", confirm_delete_pkg_t: "Excluir este PKG do {drive}?", confirm_delete: "Estes itens vão ser apagados. Essa ação não pode ser desfeita:",
     and_more: "e mais {n}", yes_delete: "Apagar",
     job_copy: "Copiando", job_move: "Movendo", job_delete: "Apagando",
     job_done: "Concluído.", job_failed: "Falhou: {error}", job_cancelled: "Cancelado.",
@@ -1188,6 +1199,7 @@ const I18N = {
     page_error: "Este link abre uma página, não o arquivo.",
     tab_pkg: "Instalar PKG", tab_help: "Ajuda", rest_hint: "Não coloque o PS5 em repouso até terminar.", faq_q1: "Pode baixar em repouso?", faq_a1: "Não. O PS5 corta a rede e congela o app em segundos, e ao acordar pode travar.", faq_q2: "Pode jogar enquanto baixa?", faq_a2: "Pode.", faq_q3: "Pode jogar enquanto extrai?", faq_a3: "Pode, mas os dois disputam o SSD. O jogo pode carregar mais devagar e a extração demora mais.", faq_q4: "Pode jogar enquanto instala um PKG?", faq_a4: "Pode, quem instala é o próprio PS5.", faq_q5: "Posso fechar o navegador ou sair da página?", faq_a5: "Pode. Quem baixa é o PS5, a página só controla.", faq_q6: "Desliguei ou reiniciei o PS5, e agora?", faq_a6: "O download deve continuar de onde estava, a menos que haja algum problema com o link.", faq_q7: "Quanto espaço preciso pra extrair?", faq_a7: "O compactado mais o conteúdo extraído, ao mesmo tempo. Marque \"Apagar o compactado\" pra liberar espaço no fim.", faq_q8: "Posso apagar o PKG depois de instalar?", faq_a8: "Pode. O jogo fica.", faq_q9: "Posso baixar em um HD externo?", faq_a9: "Sim, mas o PKG precisa ser instalado na memória interna do console. E o HD externo precisa estar em exFAT.", install: "Instalar", pkg_installs: "Instalações", no_installs: "Nada foi instalado por aqui ainda.",
     pkg_found: "PKGs no PS5 e nos HDs", pkg_scan: "Procurar de novo", pkg_other: "Escolher outro arquivo", pkg_scanning: "Procurando…", pkg_space: "Para economizar espaço, você pode excluir o PKG de jogos já instalados. O jogo continua instalado.", pkg_delete: "Excluir PKG",
+    pkg_loc_data: "Memória interna", pkg_loc_ext: "Armazenamento estendido · {drive}",
     no_found: "Nenhum PKG encontrado. Copie um para o PS5 ou para um HD, ou baixe.", pkg_kind_game: "jogo", pkg_kind_update: "atualização", pkg_kind_dlc: "DLC", rv_one: "1 pacote", rv_many: "{n} pacotes", rv_warn: "Antes de instalar", rv_no_base: "{name}: este arquivo parece ser uma atualização ou DLC. Pode não funcionar sem o jogo base.", rv_installed: "{name} já está instalado no PS5{version}. O PS5 pode recusar instalar de novo.",
     pkg_waiting: "na fila", pkg_installing: "instalando", pkg_done: "instalado", pkg_failed: "não instalado", pkg_unknown: "sem resposta",
     pkg_take_off: "Tirar da lista", pkg_again: "Instalar de novo",
@@ -1258,7 +1270,7 @@ const I18N = {
     empty_folder: "Esta carpeta está vacía.", free_of: "{free} libres de {total}", no_roots: "No se encontró ninguna unidad.",
     folder_name: "Nombre de la carpeta", new_name: "Nuevo nombre",
     move_to: "¿Mover a qué carpeta?", copy_to: "¿Copiar a qué carpeta?", move_here: "Mover aquí", copy_here: "Copiar aquí", same_folder: "Ya están en esta carpeta.",
-    confirm_delete_t: "¿Borrar para siempre?", confirm_delete: "Estos elementos se borrarán. Esta acción no se puede deshacer:",
+    confirm_delete_t: "¿Borrar para siempre?", confirm_delete_pkg_t: "¿Borrar este PKG de {drive}?", confirm_delete: "Estos elementos se borrarán. Esta acción no se puede deshacer:",
     and_more: "y {n} más", yes_delete: "Borrar",
     job_copy: "Copiando", job_move: "Moviendo", job_delete: "Borrando",
     job_done: "Terminado.", job_failed: "Falló: {error}", job_cancelled: "Cancelado.",
@@ -1282,6 +1294,7 @@ const I18N = {
     page_error: "Este enlace abre una página web, no el archivo.",
     tab_pkg: "Instalar PKG", tab_help: "Ayuda", rest_hint: "No pongas la PS5 en reposo hasta que termine.", faq_q1: "¿Se puede descargar en modo reposo?", faq_a1: "No. La PS5 corta la red y congela la app en segundos, y al despertar puede colgarse.", faq_q2: "¿Puedo jugar mientras descarga?", faq_a2: "Sí.", faq_q3: "¿Puedo jugar mientras extrae?", faq_a3: "Sí, pero los dos comparten el SSD. El juego puede cargar más lento y la extracción tarda más.", faq_q4: "¿Puedo jugar mientras se instala un PKG?", faq_a4: "Sí, quien instala es la propia PS5.", faq_q5: "¿Puedo cerrar el navegador o salir de la página?", faq_a5: "Sí. Quien descarga es la PS5; la página solo la controla.", faq_q6: "Apagué o reinicié la PS5, ¿y ahora?", faq_a6: "La descarga debería seguir desde donde estaba, salvo que haya algún problema con el enlace.", faq_q7: "¿Cuánto espacio necesito para extraer?", faq_a7: "El comprimido más lo que sale de él, al mismo tiempo. Marca \"Borrar el archivo comprimido\" para liberar espacio al final.", faq_q8: "¿Puedo borrar el PKG después de instalarlo?", faq_a8: "Sí. El juego se queda.", faq_q9: "¿Puedo descargar en un disco externo?", faq_a9: "Sí, pero el PKG tiene que instalarse en la memoria interna de la consola. Y el disco externo tiene que estar en exFAT.", install: "Instalar", pkg_installs: "Instalaciones", no_installs: "Aún no se instaló nada desde aquí.",
     pkg_found: "PKG en la PS5 y en las unidades", pkg_scan: "Buscar de nuevo", pkg_other: "Elegir otro archivo", pkg_scanning: "Buscando…", pkg_space: "Para ahorrar espacio, puedes borrar el PKG de los juegos ya instalados. El juego sigue instalado.", pkg_delete: "Borrar PKG",
+    pkg_loc_data: "Memoria interna", pkg_loc_ext: "Almacenamiento ampliado · {drive}",
     no_found: "No se encontró ningún PKG. Copia uno a la PS5 o a una unidad, o descárgalo.", pkg_kind_game: "juego", pkg_kind_update: "actualización", pkg_kind_dlc: "DLC", rv_one: "1 paquete", rv_many: "{n} paquetes", rv_warn: "Antes de instalar", rv_no_base: "{name}: este archivo parece una actualización o un DLC. Puede no funcionar sin el juego base.", rv_installed: "{name} ya está instalado en la PS5{version}. La PS5 puede negarse a instalarlo otra vez.",
     pkg_waiting: "en cola", pkg_installing: "instalando", pkg_done: "instalado", pkg_failed: "no instalado", pkg_unknown: "desconocido",
     pkg_take_off: "Quitar de la lista", pkg_again: "Instalar de nuevo",
@@ -1352,7 +1365,7 @@ const I18N = {
     empty_folder: "Ce dossier est vide.", free_of: "{free} libres sur {total}", no_roots: "Aucun disque trouvé.",
     folder_name: "Nom du dossier", new_name: "Nouveau nom",
     move_to: "Déplacer vers quel dossier ?", copy_to: "Copier vers quel dossier ?", move_here: "Déplacer ici", copy_here: "Copier ici", same_folder: "Ils sont déjà dans ce dossier.",
-    confirm_delete_t: "Supprimer définitivement ?", confirm_delete: "Ces éléments seront supprimés. Cette action est irréversible :",
+    confirm_delete_t: "Supprimer définitivement ?", confirm_delete_pkg_t: "Supprimer ce PKG du {drive} ?", confirm_delete: "Ces éléments seront supprimés. Cette action est irréversible :",
     and_more: "et {n} de plus", yes_delete: "Supprimer",
     job_copy: "Copie", job_move: "Déplacement", job_delete: "Suppression",
     job_done: "Terminé.", job_failed: "Échec : {error}", job_cancelled: "Annulé.",
@@ -1376,6 +1389,7 @@ const I18N = {
     page_error: "Ce lien ouvre une page web, pas le fichier.",
     tab_pkg: "Installer un PKG", tab_help: "Aide", rest_hint: "Ne mettez pas la PS5 en mode repos avant la fin.", faq_q1: "Peut-on télécharger en mode repos ?", faq_a1: "Non. La PS5 coupe le réseau et fige l'application en quelques secondes, et elle peut planter au réveil.", faq_q2: "Puis-je jouer pendant un téléchargement ?", faq_a2: "Oui.", faq_q3: "Puis-je jouer pendant une extraction ?", faq_a3: "Oui, mais les deux se partagent le SSD. Le jeu peut charger plus lentement et l'extraction prend plus de temps.", faq_q4: "Puis-je jouer pendant l'installation d'un PKG ?", faq_a4: "Oui, c'est la PS5 elle-même qui installe.", faq_q5: "Puis-je fermer le navigateur ou quitter la page ?", faq_a5: "Oui. C'est la PS5 qui télécharge ; la page ne fait que la piloter.", faq_q6: "J'ai éteint ou redémarré la PS5, et maintenant ?", faq_a6: "Le téléchargement devrait reprendre là où il en était, sauf si le lien pose problème.", faq_q7: "Combien d'espace faut-il pour extraire ?", faq_a7: "L'archive plus ce qui en sort, en même temps. Cochez « Supprimer l'archive » pour libérer l'espace à la fin.", faq_q8: "Puis-je supprimer le PKG après l'installation ?", faq_a8: "Oui. Le jeu reste.", faq_q9: "Puis-je télécharger sur un disque externe ?", faq_a9: "Oui, mais un PKG doit être installé sur le stockage interne de la console. Et le disque externe doit être en exFAT.", install: "Installer", pkg_installs: "Installations", no_installs: "Rien n'a encore été installé d'ici.",
     pkg_found: "PKG sur la PS5 et les disques", pkg_scan: "Chercher à nouveau", pkg_other: "Choisir un autre fichier", pkg_scanning: "Recherche…", pkg_space: "Pour gagner de la place, vous pouvez supprimer le PKG des jeux déjà installés. Le jeu reste installé.", pkg_delete: "Supprimer le PKG",
+    pkg_loc_data: "Mémoire interne", pkg_loc_ext: "Stockage étendu · {drive}",
     no_found: "Aucun PKG trouvé. Copiez-en un sur la PS5 ou un disque, ou téléchargez-le.", pkg_kind_game: "jeu", pkg_kind_update: "mise à jour", pkg_kind_dlc: "DLC", rv_one: "1 paquet", rv_many: "{n} paquets", rv_warn: "Avant d'installer", rv_no_base: "{name} : ce fichier semble être une mise à jour ou un DLC. Il peut ne pas fonctionner sans le jeu de base.", rv_installed: "{name} est déjà installé sur la PS5{version}. La PS5 peut refuser de l'installer à nouveau.",
     pkg_waiting: "en attente", pkg_installing: "installation", pkg_done: "installé", pkg_failed: "non installé", pkg_unknown: "inconnu",
     pkg_take_off: "Retirer de la liste", pkg_again: "Réinstaller",
@@ -1446,7 +1460,7 @@ const I18N = {
     empty_folder: "Dieser Ordner ist leer.", free_of: "{free} frei von {total}", no_roots: "Kein Laufwerk gefunden.",
     folder_name: "Ordnername", new_name: "Neuer Name",
     move_to: "In welchen Ordner verschieben?", copy_to: "In welchen Ordner kopieren?", move_here: "Hierhin verschieben", copy_here: "Hierhin kopieren", same_folder: "Sie sind schon in diesem Ordner.",
-    confirm_delete_t: "Endgültig löschen?", confirm_delete: "Diese Elemente werden gelöscht. Das lässt sich nicht rückgängig machen:",
+    confirm_delete_t: "Endgültig löschen?", confirm_delete_pkg_t: "Dieses PKG von {drive} löschen?", confirm_delete: "Diese Elemente werden gelöscht. Das lässt sich nicht rückgängig machen:",
     and_more: "und {n} weitere", yes_delete: "Löschen",
     job_copy: "Kopiere", job_move: "Verschiebe", job_delete: "Lösche",
     job_done: "Fertig.", job_failed: "Fehlgeschlagen: {error}", job_cancelled: "Abgebrochen.",
@@ -1470,6 +1484,7 @@ const I18N = {
     page_error: "Dieser Link öffnet eine Webseite, nicht die Datei.",
     tab_pkg: "PKG installieren", tab_help: "Hilfe", rest_hint: "Versetze die PS5 nicht in den Ruhemodus, bis alles fertig ist.", faq_q1: "Kann im Ruhemodus heruntergeladen werden?", faq_a1: "Nein. Die PS5 trennt das Netzwerk und friert die App in Sekunden ein, und beim Aufwachen kann sie abstürzen.", faq_q2: "Kann ich spielen, während heruntergeladen wird?", faq_a2: "Ja.", faq_q3: "Kann ich spielen, während entpackt wird?", faq_a3: "Ja, aber beide teilen sich die SSD. Das Spiel lädt eventuell langsamer und das Entpacken dauert länger.", faq_q4: "Kann ich spielen, während ein PKG installiert wird?", faq_a4: "Ja, die Installation übernimmt die PS5 selbst.", faq_q5: "Kann ich den Browser schließen oder die Seite verlassen?", faq_a5: "Ja. Die PS5 lädt herunter, die Seite steuert nur.", faq_q6: "Ich habe die PS5 ausgeschaltet oder neu gestartet. Und jetzt?", faq_a6: "Der Download sollte dort weitermachen, wo er war, außer es gibt ein Problem mit dem Link.", faq_q7: "Wie viel Platz brauche ich zum Entpacken?", faq_a7: "Das Archiv plus den entpackten Inhalt, beides gleichzeitig. Wähle „Archiv löschen“, um den Platz am Ende freizugeben.", faq_q8: "Kann ich das PKG nach der Installation löschen?", faq_a8: "Ja. Das Spiel bleibt.", faq_q9: "Kann ich auf eine externe Festplatte herunterladen?", faq_a9: "Ja, aber ein PKG muss auf dem internen Speicher der Konsole installiert werden. Und die externe Festplatte muss exFAT sein.", install: "Installieren", pkg_installs: "Installationen", no_installs: "Von hier wurde noch nichts installiert.",
     pkg_found: "PKG auf der PS5 und den Laufwerken", pkg_scan: "Erneut suchen", pkg_other: "Andere Datei wählen", pkg_scanning: "Suche…", pkg_space: "Um Platz zu sparen, kannst du das PKG bereits installierter Spiele löschen. Das Spiel bleibt installiert.", pkg_delete: "PKG löschen",
+    pkg_loc_data: "Interner Speicher", pkg_loc_ext: "Erweiterter Speicher · {drive}",
     no_found: "Kein PKG gefunden. Kopiere eins auf die PS5 oder ein Laufwerk, oder lade es herunter.", pkg_kind_game: "Spiel", pkg_kind_update: "Update", pkg_kind_dlc: "DLC", rv_one: "1 Paket", rv_many: "{n} Pakete", rv_warn: "Vor der Installation", rv_no_base: "{name}: Diese Datei scheint ein Update oder DLC zu sein. Ohne das Hauptspiel funktioniert sie eventuell nicht.", rv_installed: "{name} ist bereits auf der PS5 installiert{version}. Die PS5 lehnt eine erneute Installation eventuell ab.",
     pkg_waiting: "wartet", pkg_installing: "wird installiert", pkg_done: "installiert", pkg_failed: "nicht installiert", pkg_unknown: "unbekannt",
     pkg_take_off: "Aus der Liste entfernen", pkg_again: "Erneut installieren",
@@ -1540,7 +1555,7 @@ const I18N = {
     empty_folder: "Эта папка пуста.", free_of: "{free} свободно из {total}", no_roots: "Диски не найдены.",
     folder_name: "Имя папки", new_name: "Новое имя",
     move_to: "В какую папку переместить?", copy_to: "В какую папку скопировать?", move_here: "Переместить сюда", copy_here: "Копировать сюда", same_folder: "Они уже в этой папке.",
-    confirm_delete_t: "Удалить навсегда?", confirm_delete: "Эти элементы будут удалены. Это действие нельзя отменить:",
+    confirm_delete_t: "Удалить навсегда?", confirm_delete_pkg_t: "Удалить этот PKG ({drive})?", confirm_delete: "Эти элементы будут удалены. Это действие нельзя отменить:",
     and_more: "и ещё {n}", yes_delete: "Удалить",
     job_copy: "Копирование", job_move: "Перемещение", job_delete: "Удаление",
     job_done: "Готово.", job_failed: "Ошибка: {error}", job_cancelled: "Отменено.",
@@ -1564,6 +1579,7 @@ const I18N = {
     page_error: "Эта ссылка открывает веб-страницу, а не файл.",
     tab_pkg: "Установить PKG", tab_help: "Помощь", rest_hint: "Не переводите PS5 в режим покоя, пока всё не закончится.", faq_q1: "Можно ли скачивать в режиме покоя?", faq_a1: "Нет. PS5 за секунды отключает сеть и замораживает приложение, а при пробуждении может зависнуть.", faq_q2: "Можно играть во время загрузки?", faq_a2: "Да.", faq_q3: "Можно играть во время распаковки?", faq_a3: "Да, но они делят SSD. Игра может загружаться медленнее, а распаковка займёт больше времени.", faq_q4: "Можно играть во время установки PKG?", faq_a4: "Да, устанавливает сама PS5.", faq_q5: "Можно закрыть браузер или уйти со страницы?", faq_a5: "Да. Скачивает PS5, страница только управляет.", faq_q6: "PS5 выключили или перезапустили. Что теперь?", faq_a6: "Загрузка должна продолжиться с того же места, если со ссылкой всё в порядке.", faq_q7: "Сколько места нужно для распаковки?", faq_a7: "Архив плюс распакованное содержимое одновременно. Отметьте «Удалить архив», чтобы освободить место в конце.", faq_q8: "Можно удалить PKG после установки?", faq_a8: "Да. Игра останется.", faq_q9: "Можно скачивать на внешний диск?", faq_a9: "Да, но PKG нужно устанавливать во внутреннюю память консоли. И внешний диск должен быть в exFAT.", install: "Установить", pkg_installs: "Установки", no_installs: "Отсюда ещё ничего не устанавливали.",
     pkg_found: "PKG на PS5 и дисках", pkg_scan: "Искать снова", pkg_other: "Выбрать другой файл", pkg_scanning: "Поиск…", pkg_space: "Чтобы сэкономить место, можно удалить PKG уже установленных игр. Игра останется установленной.", pkg_delete: "Удалить PKG",
+    pkg_loc_data: "Внутренняя память", pkg_loc_ext: "Расширенное хранилище · {drive}",
     no_found: "PKG не найдены. Скопируйте файл на PS5 или диск, или скачайте его.", pkg_kind_game: "игра", pkg_kind_update: "обновление", pkg_kind_dlc: "DLC", rv_one: "1 пакет", rv_many: "Пакетов: {n}", rv_warn: "Перед установкой", rv_no_base: "{name}: похоже, это обновление или DLC. Без основной игры оно может не работать.", rv_installed: "{name} уже установлена на PS5{version}. PS5 может отказаться устанавливать её снова.",
     pkg_waiting: "в очереди", pkg_installing: "устанавливается", pkg_done: "установлено", pkg_failed: "не установлено", pkg_unknown: "неизвестно",
     pkg_take_off: "Убрать из списка", pkg_again: "Установить снова",
@@ -1634,7 +1650,7 @@ const I18N = {
     empty_folder: "このフォルダーは空です。", free_of: "{total} 中 {free} 空き", no_roots: "ドライブが見つかりません。",
     folder_name: "フォルダー名", new_name: "新しい名前",
     move_to: "どのフォルダーに移動しますか？", copy_to: "どのフォルダーにコピーしますか？", move_here: "ここに移動", copy_here: "ここにコピー", same_folder: "すでにこのフォルダーにあります。",
-    confirm_delete_t: "完全に削除しますか？", confirm_delete: "以下を削除します。この操作は元に戻せません:",
+    confirm_delete_t: "完全に削除しますか？", confirm_delete_pkg_t: "{drive}からこのPKGを削除しますか？", confirm_delete: "以下を削除します。この操作は元に戻せません:",
     and_more: "ほか {n} 件", yes_delete: "削除",
     job_copy: "コピー中", job_move: "移動中", job_delete: "削除中",
     job_done: "完了しました。", job_failed: "失敗: {error}", job_cancelled: "キャンセルしました。",
@@ -1658,6 +1674,7 @@ const I18N = {
     page_error: "このリンクはファイルではなくウェブページを開きます。",
     tab_pkg: "PKG をインストール", tab_help: "ヘルプ", rest_hint: "終わるまで PS5 をレストモードにしないでください。", faq_q1: "レストモード中にダウンロードできますか?", faq_a1: "いいえ。PS5 は数秒でネットワークを切ってアプリを止めます。復帰時にフリーズすることもあります。", faq_q2: "ダウンロード中にゲームをプレイできますか?", faq_a2: "はい。", faq_q3: "展開中にゲームをプレイできますか?", faq_a3: "はい。ただし両方で SSD を使うため、ゲームの読み込みが遅くなり、展開にも時間がかかります。", faq_q4: "PKG のインストール中にゲームをプレイできますか?", faq_a4: "はい。インストールは PS5 自身が行います。", faq_q5: "ブラウザーを閉じたりページを離れたりしてもいいですか?", faq_a5: "はい。ダウンロードするのは PS5 で、ページは操作するだけです。", faq_q6: "PS5 の電源を切った、または再起動しました。どうなりますか?", faq_a6: "リンクに問題がなければ、ダウンロードは途中から続きます。", faq_q7: "展開にはどれくらいの空き容量が必要ですか?", faq_a7: "アーカイブと展開後の中身の両方が同時に必要です。「アーカイブを削除する」にチェックすると、最後に空き容量が戻ります。", faq_q8: "インストール後に PKG を削除してもいいですか?", faq_a8: "はい。ゲームは残ります。", faq_q9: "外付けドライブにダウンロードできますか?", faq_a9: "はい。ただし PKG は本体の内蔵ストレージにインストールする必要があります。また、外付けドライブは exFAT である必要があります。", install: "インストール", pkg_installs: "インストール", no_installs: "ここからはまだ何もインストールしていません。",
     pkg_found: "PS5 とドライブ上の PKG", pkg_scan: "再検索", pkg_other: "別のファイルを選ぶ", pkg_scanning: "検索中…", pkg_space: "容量を節約するため、インストール済みゲームの PKG は削除できます。ゲームはインストールされたままです。", pkg_delete: "PKG を削除",
+    pkg_loc_data: "本体メモリ", pkg_loc_ext: "拡張ストレージ · {drive}",
     no_found: "PKG が見つかりません。PS5 かドライブにコピーするか、ダウンロードしてください。", pkg_kind_game: "ゲーム", pkg_kind_update: "アップデート", pkg_kind_dlc: "DLC", rv_one: "1 個のパッケージ", rv_many: "{n} 個のパッケージ", rv_warn: "インストール前に", rv_no_base: "{name}: このファイルはアップデートまたは DLC のようです。本編ゲームがないと動作しない場合があります。", rv_installed: "{name} はすでに PS5 にインストールされています{version}。PS5 が再インストールを拒否する場合があります。",
     pkg_waiting: "待機中", pkg_installing: "インストール中", pkg_done: "インストール済み", pkg_failed: "インストール失敗", pkg_unknown: "不明",
     pkg_take_off: "リストから削除", pkg_again: "再インストール",
@@ -2900,11 +2917,19 @@ function pkgRoom(p) {
     : t("pkg_no_room", { need: fmtBytes(p.size), free: fmtBytes(free), short: fmtBytes(p.size + margin - free) }) };
 }
 async function deletePkg(path) {
-  const ok = await modal({ title: t("confirm_delete_t"), text: t("confirm_delete"), items: [path], yes: t("yes_delete"), danger: true });
+  const d = driveOf(path);
+  const ok = await modal({ title: d ? t("confirm_delete_pkg_t", { drive: d.name }) : t("confirm_delete_t"), text: t("confirm_delete"), items: [path], yes: t("yes_delete"), danger: true });
   if (ok) startJob("/api/fs/delete", { paths: [path] });
 }
 function pkgFacts(p) {
-  return [t("pkg_kind_" + p.kind), p.size > 0 ? fmtBytes(p.size) : "", p.title_id, p.version ? "v" + p.version : "", p.path].filter(Boolean).join(" · ");
+  return [t("pkg_kind_" + p.kind), p.size > 0 ? fmtBytes(p.size) : "", p.title_id, p.version ? "v" + p.version : ""].filter(Boolean).join(" · ");
+}
+function pkgLocBadge(path) {
+  const d = driveOf(path);
+  if (!d) return null;
+  if (d.root === "/data") return el("span", "badge pkg-loc loc-data", t("pkg_loc_data"));
+  const cls = /^\/mnt\/ext/.test(d.root) ? "loc-ext" : "loc-usb";
+  return el("span", "badge pkg-loc " + cls, t("pkg_loc_ext", { drive: d.name }));
 }
 /* A package's name, with its picture when it has one */
 function pkgHead(p, title) {
@@ -2921,9 +2946,12 @@ function renderPkg() {
   const busy = {}, installed = {}, there = {};
   pkgData.found.forEach(function (p) { there[p.path] = true; });
   pkgData.installs.forEach(function (p) {
-    const box = el("div", "dl"), title = el("div", "name", p.name || baseName(p.path)), a = el("div", "actions");
+    const box = el("div", "dl"), title = el("div", "name pkg-name"), a = el("div", "actions");
+    title.appendChild(el("span", "", p.name || baseName(p.path)));
     if (p.state === "waiting" || p.state === "installing") busy[p.path] = true;
     if (p.state === "done") installed[p.path] = true;
+    const loc = pkgLocBadge(p.path);
+    if (loc) title.appendChild(loc);
     title.appendChild(el("span", "badge " + p.state, t("pkg_" + p.state)));
     box.appendChild(pkgHead(p, title));
     if (p.state === "installing") {
@@ -2932,6 +2960,7 @@ function renderPkg() {
       if (p.total > 0) box.appendChild(el("p", "hint", pct.toFixed(1) + "% · " + t("of", { done: fmtBytes(p.got), size: fmtBytes(p.total) })));
     }
     box.appendChild(el("p", "hint", (p.state === "done" ? fmtDate(p.time) + " · " : "") + pkgFacts(p)));
+    box.appendChild(el("p", "hint pkg-path", placeText(p.path)));
     if (p.error) box.appendChild(el("p", "msg bad", t("pkg_e_" + p.error, { code: "0x" + (p.code >>> 0).toString(16) })));
     if (p.state === "failed" && p.error !== "gone") a.appendChild(actionBtn(t("pkg_again"), function () { installPkgs([p.path]); }, "primary"));
     if (p.state === "done" && there[p.path] && !busy[p.path]) {
@@ -2949,10 +2978,14 @@ function renderPkg() {
   else if (!pkgData.found.length) found.appendChild(el("p", "empty", t("no_found")));
   pkgData.found.forEach(function (p) {
     const box = el("div", "dl"), a = el("div", "actions");
-    const title = el("div", "name", p.name || baseName(p.path));
+    const title = el("div", "name pkg-name");
+    title.appendChild(el("span", "", p.name || baseName(p.path)));
+    const loc = pkgLocBadge(p.path);
+    if (loc) title.appendChild(loc);
     if (installed[p.path]) title.appendChild(el("span", "badge done", t("pkg_done")));
     box.appendChild(pkgHead(p, title));
     box.appendChild(el("p", "hint", pkgFacts(p)));
+    box.appendChild(el("p", "hint pkg-path", placeText(p.path)));
     const room = installed[p.path] || busy[p.path] ? null : pkgRoom(p);
     if (installed[p.path]) box.appendChild(el("p", "msg ok", t("pkg_can_delete", { size: fmtBytes(p.size) })));
     else if (room) box.appendChild(el("p", room.fits ? "hint" : "msg bad", room.text));
