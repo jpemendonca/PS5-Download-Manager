@@ -224,6 +224,8 @@ select option { background: #0f172a; color: #f1f5ff; }
   padding: 11px 14px; background: rgba(5, 9, 20, .72); border: 1px solid var(--line);
   border-radius: 12px; word-break: break-all; color: var(--ps-cyan);
 }
+.folder b { display: block; font-family: var(--display, inherit); font-size: 1.08em; word-break: break-word; }
+.folder small { display: block; margin-top: 2px; color: var(--ink-dim); font-size: .85em; }
 
 /* The file job stays on top while the page scrolls: one line on a solid background, so the theme's art never shows through it */
 #job {
@@ -305,7 +307,8 @@ body.has-job .upd-toast { transform: translate(-50%, 60px); }
   border-color: rgba(56, 189, 248, .55);
   box-shadow: 0 8px 24px rgba(0, 112, 243, .22);
 }
-.roots .root-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
+.roots .root-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-family: ui-monospace, Consolas, monospace; gap: 10px; }
+.roots .root-top span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .roots small { display: block; font-weight: 400; color: var(--ink-dim); font-size: .82em; }
 .roots .root-meter { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .12); overflow: hidden; margin-top: 2px; }
 .roots .root-meter i { display: block; height: 100%; background: var(--ps-cyan); border-radius: 99px; }
@@ -588,9 +591,11 @@ main > .card, main > section:not(#page-dl), .dl-grid, footer { max-width: 1440px
 .faq p { margin: 0; padding: 0 14px 12px; color: var(--ink-dim); }
 .faq.warn { border-color: rgba(251, 191, 36, .5); background: rgba(251, 191, 36, .1); }
 .faq.warn summary { color: #fde68a; }
-.modal .dest { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--line-bright); color: var(--ink); }
+.modal .dest { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-soft); border: 1px solid var(--line-bright); color: var(--ink); }
 .modal .dest span { display: block; font-size: .85em; color: var(--ink-dim); }
-.modal .dest b { word-break: break-all; }
+.modal .dest b { display: block; word-break: break-word; color: var(--ps-cyan); font-size: 1.05em; }
+.modal .dest small { display: block; margin-top: 2px; font-family: ui-monospace, Consolas, monospace; font-size: .8em; color: var(--ink-dim); word-break: break-all; }
+.modal .dest small.why { font-family: inherit; font-size: .85em; word-break: normal; }
 .scroll-more svg { width: 22px; height: 22px; }
 .scroll-more.gone { opacity: 0; pointer-events: none; }
 @keyframes scroll-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(6px); } }
@@ -1081,6 +1086,7 @@ const I18N = {
     and_more: "and {n} more", yes_delete: "Delete",
     job_copy: "Copying", job_move: "Moving", job_delete: "Deleting",
     job_done: "Finished.", job_failed: "Failed: {error}", job_cancelled: "Cancelled.",
+    drive_data: "Console storage", drive_usb: "USB drive {n}", drive_ext: "Extended storage {n}", dl_pick_t: "Where to download?", dl_dest: "Will download into:", move_dest: "Will move into:", copy_dest: "Will copy into:", pkg_dest: "Will install to:", pkg_dest_why: "Games always go to the console storage, even when the PKG is on a USB drive.",
     pick_title: "Choose the folder", pick_this: "Use this folder", folder_set: "Downloads will go to {path}",
     exit: "Stop the payload", confirm_exit_t: "Stop PS5 Download Manager?", confirm_exit: "Running downloads are saved and resume on the next start.",
     yes_exit: "Stop", stopped: "The payload stopped. Send the ELF again to use it.", offline: "No answer from the PS5.",
@@ -1173,6 +1179,7 @@ const I18N = {
     and_more: "e mais {n}", yes_delete: "Apagar",
     job_copy: "Copiando", job_move: "Movendo", job_delete: "Apagando",
     job_done: "Concluído.", job_failed: "Falhou: {error}", job_cancelled: "Cancelado.",
+    drive_data: "Armazenamento do console", drive_usb: "Disco USB {n}", drive_ext: "Armazenamento estendido {n}", dl_pick_t: "Onde baixar?", dl_dest: "Vai baixar em:", move_dest: "Vai mover para:", copy_dest: "Vai copiar para:", pkg_dest: "Vai instalar em:", pkg_dest_why: "Os jogos sempre vão para o armazenamento do console, mesmo com o PKG num disco USB.",
     pick_title: "Escolha a pasta", pick_this: "Usar esta pasta", folder_set: "Os downloads vão para {path}",
     exit: "Parar o payload", confirm_exit_t: "Parar o PS5 Download Manager?", confirm_exit: "Os downloads em andamento são salvos e continuam no próximo início.",
     yes_exit: "Parar", stopped: "O payload parou. Mande o ELF de novo para usar.", offline: "O PS5 não responde.",
@@ -1265,6 +1272,7 @@ const I18N = {
     and_more: "y {n} más", yes_delete: "Borrar",
     job_copy: "Copiando", job_move: "Moviendo", job_delete: "Borrando",
     job_done: "Terminado.", job_failed: "Falló: {error}", job_cancelled: "Cancelado.",
+    drive_data: "Almacenamiento de la consola", drive_usb: "Unidad USB {n}", drive_ext: "Almacenamiento ampliado {n}", dl_pick_t: "¿Dónde descargar?", dl_dest: "Se descargará en:", move_dest: "Se moverá a:", copy_dest: "Se copiará en:", pkg_dest: "Se instalará en:", pkg_dest_why: "Los juegos siempre van al almacenamiento de la consola, aunque el PKG esté en una unidad USB.",
     pick_title: "Elige la carpeta", pick_this: "Usar esta carpeta", folder_set: "Las descargas irán a {path}",
     exit: "Detener el payload", confirm_exit_t: "¿Detener PS5 Download Manager?", confirm_exit: "Las descargas en curso se guardan y siguen en el próximo inicio.",
     yes_exit: "Detener", stopped: "El payload se detuvo. Envía el ELF de nuevo para usarlo.", offline: "La PS5 no responde.",
@@ -1357,6 +1365,7 @@ const I18N = {
     and_more: "et {n} de plus", yes_delete: "Supprimer",
     job_copy: "Copie", job_move: "Déplacement", job_delete: "Suppression",
     job_done: "Terminé.", job_failed: "Échec : {error}", job_cancelled: "Annulé.",
+    drive_data: "Stockage de la console", drive_usb: "Disque USB {n}", drive_ext: "Stockage étendu {n}", dl_pick_t: "Où télécharger ?", dl_dest: "Sera téléchargé dans :", move_dest: "Sera déplacé dans :", copy_dest: "Sera copié dans :", pkg_dest: "Sera installé dans :", pkg_dest_why: "Les jeux vont toujours dans le stockage de la console, même si le PKG est sur un disque USB.",
     pick_title: "Choisissez le dossier", pick_this: "Utiliser ce dossier", folder_set: "Les téléchargements iront dans {path}",
     exit: "Arrêter le payload", confirm_exit_t: "Arrêter PS5 Download Manager ?", confirm_exit: "Les téléchargements en cours sont enregistrés et reprennent au prochain démarrage.",
     yes_exit: "Arrêter", stopped: "Le payload s'est arrêté. Renvoyez l'ELF pour l'utiliser.", offline: "La PS5 ne répond pas.",
@@ -1449,6 +1458,7 @@ const I18N = {
     and_more: "und {n} weitere", yes_delete: "Löschen",
     job_copy: "Kopiere", job_move: "Verschiebe", job_delete: "Lösche",
     job_done: "Fertig.", job_failed: "Fehlgeschlagen: {error}", job_cancelled: "Abgebrochen.",
+    drive_data: "Konsolenspeicher", drive_usb: "USB-Laufwerk {n}", drive_ext: "Erweiterter Speicher {n}", dl_pick_t: "Wohin herunterladen?", dl_dest: "Wird heruntergeladen nach:", move_dest: "Wird verschoben nach:", copy_dest: "Wird kopiert nach:", pkg_dest: "Wird installiert auf:", pkg_dest_why: "Spiele landen immer im Konsolenspeicher, auch wenn das PKG auf einem USB-Laufwerk liegt.",
     pick_title: "Ordner wählen", pick_this: "Diesen Ordner verwenden", folder_set: "Downloads landen in {path}",
     exit: "Payload beenden", confirm_exit_t: "PS5 Download Manager beenden?", confirm_exit: "Laufende Downloads werden gespeichert und beim nächsten Start fortgesetzt.",
     yes_exit: "Beenden", stopped: "Der Payload wurde beendet. Sende die ELF erneut, um ihn zu nutzen.", offline: "Die PS5 antwortet nicht.",
@@ -1541,6 +1551,7 @@ const I18N = {
     and_more: "и ещё {n}", yes_delete: "Удалить",
     job_copy: "Копирование", job_move: "Перемещение", job_delete: "Удаление",
     job_done: "Готово.", job_failed: "Ошибка: {error}", job_cancelled: "Отменено.",
+    drive_data: "Память консоли", drive_usb: "USB-накопитель {n}", drive_ext: "Расширенное хранилище {n}", dl_pick_t: "Куда скачать?", dl_dest: "Будет скачано в:", move_dest: "Будет перемещено в:", copy_dest: "Будет скопировано в:", pkg_dest: "Будет установлено в:", pkg_dest_why: "Игры всегда устанавливаются в память консоли, даже если PKG лежит на USB-накопителе.",
     pick_title: "Выберите папку", pick_this: "Выбрать эту папку", folder_set: "Загрузки будут сохраняться в {path}",
     exit: "Остановить payload", confirm_exit_t: "Остановить PS5 Download Manager?", confirm_exit: "Текущие загрузки сохранятся и продолжатся при следующем запуске.",
     yes_exit: "Остановить", stopped: "Payload остановлен. Отправьте ELF снова, чтобы им пользоваться.", offline: "PS5 не отвечает.",
@@ -1633,6 +1644,7 @@ const I18N = {
     and_more: "ほか {n} 件", yes_delete: "削除",
     job_copy: "コピー中", job_move: "移動中", job_delete: "削除中",
     job_done: "完了しました。", job_failed: "失敗: {error}", job_cancelled: "キャンセルしました。",
+    drive_data: "本体ストレージ", drive_usb: "USBドライブ {n}", drive_ext: "拡張ストレージ {n}", dl_pick_t: "ダウンロード先", dl_dest: "ダウンロード先:", move_dest: "移動先:", copy_dest: "コピー先:", pkg_dest: "インストール先:", pkg_dest_why: "PKGがUSBドライブにあっても、ゲームは常に本体ストレージに入ります。",
     pick_title: "フォルダーを選択", pick_this: "このフォルダーを使う", folder_set: "ダウンロード先: {path}",
     exit: "ペイロードを停止", confirm_exit_t: "PS5 Download Manager を停止しますか？", confirm_exit: "実行中のダウンロードは保存され、次回起動時に再開します。",
     yes_exit: "停止", stopped: "ペイロードは停止しました。使うには ELF をもう一度送信してください。", offline: "PS5 が応答しません。",
@@ -2337,7 +2349,11 @@ $("limit").onchange = function () { const v = $("limit").value; act(function () 
 
 /* ---------- downloads ---------- */
 let dlFolder = store("ps5dm.folder") || "/data";
-function showFolder() { $("dl-folder").textContent = dlFolder; }
+function showFolder() {
+  const box = $("dl-folder"), p = placeNode("", dlFolder);
+  box.innerHTML = "";
+  while (p.firstChild) box.appendChild(p.firstChild);
+}
 const savedConns = store("ps5dm.conns");
 if (savedConns) $("conns").value = savedConns;
 $("conns").onchange = function () { store("ps5dm.conns", $("conns").value); };
@@ -2447,7 +2463,7 @@ $("url").addEventListener("input", function () {
   renderUseTb();
 });
 $("pick-folder").onclick = async function () {
-  const path = await pickFolder(dlFolder);
+  const path = await pickFolder(dlFolder, { title: t("dl_pick_t"), dest: { label: t("dl_dest") } });
   if (path) { dlFolder = path; store("ps5dm.folder", path); showFolder(); }
 };
 
@@ -2506,7 +2522,7 @@ function renderDownloads() {
     if (d.accepted) c += " · " + t("conns_accepted", { n: d.accepted });
     if (d.refused) c += " · " + t("conns_refused", { n: d.refused });
     if (d.state === "running" || d.accepted) stats.appendChild(stat(t("conns"), c));
-    stats.appendChild(stat(t("saved_in"), d.dir));
+    stats.appendChild(stat(t("saved_in"), placeText(d.dir)));
     box.appendChild(stats);
     if (d.state === "failed" && d.error && !page) { if (d.page_error) box.appendChild(el("p", "msg bad", t("page_error"))); else errBox(box, d.error); }
     const a = el("div", "actions");
@@ -2620,13 +2636,13 @@ function renderHistory() {
     const box = el("div", "dl"), title = el("div", "name", h.name), dir = parentOf(h.path), a = el("div", "actions");
     title.appendChild(el("span", "badge " + h.state, t("h_" + h.state)));
     box.appendChild(title);
-    box.appendChild(el("p", "hint", (h.size > 0 ? fmtBytes(h.size) + " · " : "") + fmtDate(h.time) + " · " + dir));
+    box.appendChild(el("p", "hint", (h.size > 0 ? fmtBytes(h.size) + " · " : "") + fmtDate(h.time) + " · " + placeText(dir)));
     if (h.state === "done") {
       a.appendChild(actionBtn(t("open_folder"), function () { showTab("fs"); openFolder(dir); }));
       if (PKG.test(h.name)) a.appendChild(actionBtn(t("install"), function () { installPkgs([h.path]); }, "primary"));
       if (firstPart(h.name)) a.appendChild(actionBtn(t("extract"), function () { extractFile(h.path); }, "primary"));
       a.appendChild(actionBtn(t("move"), async function () {
-        const to = await pickFolder(dir);
+        const to = await pickFolder(dir, { title: t("move_to"), dest: { label: t("move_dest") }, yes: t("move_here") });
         if (to && to !== dir) startJob("/api/fs/paste", { op: "move", from: [h.path], to: to });
       }));
       a.appendChild(actionBtn(t("delete_file"), async function () {
@@ -2670,7 +2686,7 @@ function renderExNow() {
   if (j.total > 0) stats.appendChild(stat(pct.toFixed(1) + "%", t("of", { done: fmtBytes(j.done), size: fmtBytes(j.total) })));
   const sp = stat(t("speed"), fmtSpeed(exSpeed.rate)); sp.lastChild.className = "speed"; stats.appendChild(sp);
   if (exSpeed.rate > 0 && j.total > j.done) stats.appendChild(stat(t("left"), fmtTime((j.total - j.done) / exSpeed.rate)));
-  stats.appendChild(stat(t("saved_in"), j.to));
+  stats.appendChild(stat(t("saved_in"), placeText(j.to)));
   if (j.current && j.current !== j.path) stats.appendChild(stat(t("ex_file"), baseName(j.current)));
   row.appendChild(stats);
   const a = el("div", "actions");
@@ -2756,6 +2772,12 @@ async function confirmInstall(paths) {
     if (!fits) box.appendChild(el("p", "msg bad", t("pkg_no_room", { need: fmtBytes(need), free: fmtBytes(free), short: fmtBytes(need + margin - free) })));
   } else box.appendChild(el("p", "hint", t("pkg_room_unknown")));
   const review = reviewPkgs(pkgs, errors);
+  /* Games go to the console whatever drive the package is on: the free space above is the console's */
+  const dest = el("div", "dest");
+  dest.appendChild(el("span", "", t("pkg_dest")));
+  dest.appendChild(el("b", "", t("drive_data")));
+  dest.appendChild(el("small", "why", t("pkg_dest_why")));
+  review.node.appendChild(dest);
   review.node.appendChild(box);
   const ok = await modal({
     title: pkgs.length === 1 ? t("pkg_confirm_one") : t("pkg_confirm_many", { n: pkgs.length }),
@@ -3059,6 +3081,28 @@ async function loadRoots() {
 function joinPath(dir, name) { return dir === "/" ? "/" + name : dir + "/" + name; }
 function baseName(p) { return p.slice(p.lastIndexOf("/") + 1); }
 function parentOf(p) { const i = p.lastIndexOf("/"); return i <= 0 ? "/" : p.slice(0, i); }
+/* The drive a path is on, by the name people know it by: /mnt/usb1 means nothing on a PS5 */
+function driveOf(path) {
+  let m;
+  if (path === "/data" || path.indexOf("/data/") === 0) return { root: "/data", name: t("drive_data") };
+  if ((m = /^\/mnt\/(usb|ext)(\d)(\/|$)/.exec(path))) return { root: "/mnt/" + m[1] + m[2], name: t("drive_" + m[1], { n: +m[2] + 1 }) };
+  return null;
+}
+/* "USB drive 2 › Games › PKG", or the path itself off the known drives */
+function placeText(path) {
+  const d = path && driveOf(path);
+  if (!d) return path || "";
+  const rest = path.slice(d.root.length).replace(/^\/+/, "");
+  return rest ? d.name + " › " + rest.split("/").join(" › ") : d.name;
+}
+/* A place, with its full path under it */
+function placeNode(cls, path, label) {
+  const box = el("div", cls);
+  if (label) box.appendChild(el("span", "", label));
+  box.appendChild(el("b", "", placeText(path)));
+  if (driveOf(path)) box.appendChild(el("small", "", path));
+  return box;
+}
 async function openFolder(path) {
   await loadRoots();
   if (!path && roots.length) path = roots[0].path;
@@ -3082,10 +3126,11 @@ function renderRoots(box, onPick, current) {
     const b = el("button", "btn root-btn" + (act ? " primary" : ""));
     const usedPct = r.total > 0 ? Math.min(100, Math.max(0, Math.round(((r.total - r.free) / r.total) * 100))) : 0;
     const top = el("span", "root-top");
-    top.appendChild(el("span", "", r.path));
+    const d = driveOf(r.path);
+    top.appendChild(el("span", "", d ? d.name : r.path));
     top.appendChild(el("span", "", usedPct + "%"));
     b.appendChild(top);
-    b.appendChild(el("small", "", t("free_of", { free: fmtBytes(r.free), total: fmtBytes(r.total) })));
+    b.appendChild(el("small", "", (d ? r.path + " · " : "") + t("free_of", { free: fmtBytes(r.free), total: fmtBytes(r.total) })));
     const meter = el("span", "root-meter"), fill = el("i"); fill.style.width = usedPct + "%"; meter.appendChild(fill);
     b.appendChild(meter);
     b.onclick = function () { onPick(r.path); };
@@ -3190,7 +3235,7 @@ $("fs-rename").onclick = async function () {
 };
 async function sendTo(op) {
   const sel = selectedPaths();
-  const to = await pickFolder(fsPath, { title: t(op + "_to"), yes: t(op + "_here") });
+  const to = await pickFolder(fsPath, { title: t(op + "_to"), dest: { label: t(op + "_dest") }, yes: t(op + "_here") });
   if (!to) return;
   if (op === "move" && to === fsPath) { fsMsg(t("same_folder"), true); return; }
   try { await api("POST", "/api/fs/paste", { op: op, from: sel, to: to }); selected = {}; renderFs(); jobWatch = true; poll(); }
@@ -3212,7 +3257,7 @@ $("fs-fav").onclick = function () { if (fsPath) setFavorite(fsPath, favorites().
 $("fs-here").onclick = function () {
   if (!fsPath) return;
   dlFolder = fsPath; store("ps5dm.folder", fsPath); showFolder();
-  fsMsg(t("folder_set", { path: fsPath }), false);
+  fsMsg(t("folder_set", { path: placeText(fsPath) }), false);
 };
 $("job-cancel").onclick = function () { api("POST", "/api/fs/job/cancel").catch(function () {}); };
 
@@ -3249,7 +3294,7 @@ async function pickFolder(start, opts) {
   await loadRoots();
   let cur = start && roots.some(function (r) { return start === r.path || start.indexOf(r.path + "/") === 0; }) ? start : (roots[0] && roots[0].path);
   const node = el("div");
-  const rootsBox = el("div", "roots"), pathBox = el("div", "path"), bar = el("div", "toolbar"), list = el("div", "list picker");
+  const rootsBox = el("div", "roots"), pathBox = el("div", "dest"), bar = el("div", "toolbar"), list = el("div", "list picker");
   const favBox = el("div", "favs");
   const up = el("button", "btn small", t("up")), mk = el("button", "btn small", t("new_folder"));
   bar.appendChild(up); bar.appendChild(mk);
@@ -3263,7 +3308,6 @@ async function pickFolder(start, opts) {
       const chip = el("span", "fav"), b = el("button", "", "★ " + p.slice(p.lastIndexOf("/") + 1));
       b.title = p; b.onclick = function () { go(p); }; chip.appendChild(b); favBox.appendChild(chip);
     });
-    pathBox.textContent = cur || "";
     showDest();
     up.disabled = !data || data.root;
     list.innerHTML = "";
@@ -3283,16 +3327,15 @@ async function pickFolder(start, opts) {
     if (!name || !name.trim()) return;
     try { await api("POST", "/api/fs/mkdir", { path: joinPath(cur, name.trim()) }); go(joinPath(cur, name.trim())); } catch (e) { pathBox.textContent = errText(e.message); }
   };
-  /* Where the work will land, said in full: the highlighted drive above is only where the browsing started */
-  const dest = opts.dest ? el("p", "dest") : null;
+  /* Where the work will land, by drive name and in full, above the folders: the highlighted drive is only
+   * where the browsing is */
+  const where = opts.dest;
   function showDest() {
-    if (!dest) return;
-    dest.innerHTML = "";
-    dest.appendChild(el("span", "", opts.dest.label));
-    dest.appendChild(el("b", "", cur ? opts.dest.path(cur) : ""));
+    const p = placeNode("", cur ? (where.path ? where.path(cur) : cur) : "", where.label);
+    pathBox.innerHTML = "";
+    while (p.firstChild) pathBox.appendChild(p.firstChild);
   }
   if (opts.extra) { node.appendChild(opts.extra); opts.extra.addEventListener("change", showDest); }
-  if (dest) node.appendChild(dest);
   if (cur) go(cur); else renderRoots(rootsBox, go, cur);
   const ok = await modal({ title: opts.title || t("pick_title"), text: opts.text, node: node, yes: opts.yes || t("pick_this") });
   return ok && data ? cur : null;
