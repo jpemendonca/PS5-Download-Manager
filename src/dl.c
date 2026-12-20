@@ -43,7 +43,11 @@
 #define AUTO_TB_MAX       4
 #define AUTO_EVAL_MS      20000             /* 20 s useful-speed evaluation interval */
 #define AUTO_SETTLE_MS    5000              /* warmup after changing worker count */
-#define AUTO_COOLDOWN_MS  120000            /* wait before probing higher again */
+#define AUTO_COOLDOWN_MS     120000         /* base wait before probing higher again */
+#define AUTO_COOLDOWN_MAX_MS 900000         /* max wait (15 min) after repeated flat probes */
+#define HEDGE_MIN_MS         4000           /* min wait before hedging a stuck head chunk */
+#define HEDGE_MAX_MS         12000          /* max wait before hedging a stuck head chunk */
+#define HEDGE_DEFAULT_MS     6000           /* wait before first chunk timing sample exists */
 #define AUTO_GAIN_PCT     112               /* +12% useful speed needed to accept/continue scaling up */
 #define AUTO_PROBE_DROP   90                /* < 90% of best while probing reverts immediately */
 #define AUTO_STEADY_DROP  80                /* < 80% of best in steady state triggers strike */
@@ -69,12 +73,19 @@ typedef struct dl dl_t;
 typedef struct {
     char *buf;
     int si;
-    long long len, ready;
+    long long off, len, ready;
+    int is_hedge, superseded;
 } block_t;
 
 typedef struct {
     pthread_t thread;
     int count, draining;
+    long long head_off, head_since;
+    int hedge_si, hedge_worker;
+    long long hedge_off, hedge_len;
+    long long chunk_ms_ema;
+    long long hedges_started, hedges_won;
+    int hedge_ms_override;
     block_t blocks[DL_MAX_CONNS];
 } window_t;
 
@@ -91,13 +102,13 @@ typedef struct {
 typedef struct {
     int enabled, target, cap;
     int best_conns, probing, prev_conns;
-    int drop_strikes, disk_strikes, settling;
+    int drop_strikes, disk_strikes, flat_probes, settling;
     double best_speed;
     long long changed_at, cooldown_until;
     long long win_t, win_done, win_recv;
     long long win_writes, win_write_ms, win_wait_ms, win_idle_ms;
     long long win_refused, win_errs, last_refused;
-    int eval_ms, settle_ms, cooldown_ms;
+    int eval_ms, settle_ms, cooldown_ms, cooldown_max_ms;
 } auto_t;
 
 struct dl {
@@ -623,38 +634,59 @@ static void pace(dl_t *d, long long bytes)
     }
 }
 
-/* Downloads one segment until it is done, the server refuses or it fails too often.
- * Returns 1 when it may take another segment, 0 when this worker should stop. */
-static int work_segment(worker_t *w, int si, char *buf, size_t size, long long *queued)
+/* Downloads one segment (or a hedged head chunk when hedge_b != NULL) until it is done,
+ * the server refuses or it fails too often. Returns 1 when the worker may continue, 0 to stop. */
+static int work_segment(worker_t *w, http_sess_t *sess, int si, char *buf, size_t size, long long *queued, block_t *hedge_b,
+                        long long h_pos, long long h_end)
 {
     dl_t *d = w->d;
     int fails = 0, use_original = 0;
     for (;;) {
         if (d->stop) return 0;
-        pthread_mutex_lock(&g_lock);
-        long long pos = d->seg[si].pos, end = d->seg[si].end;
-        pthread_mutex_unlock(&g_lock);
-        if (end >= 0 && pos > end) return 1;
+        long long pos, end;
+        if (hedge_b) {
+            pthread_mutex_lock(&g_lock);
+            int drop = hedge_b->superseded || d->done != h_pos;
+            pthread_mutex_unlock(&g_lock);
+            if (drop) return 1;
+            pos = h_pos;
+            end = h_end;
+        } else {
+            pthread_mutex_lock(&g_lock);
+            pos = d->seg[si].pos;
+            end = d->seg[si].end;
+            pthread_mutex_unlock(&g_lock);
+            if (end >= 0 && pos > end) return 1;
+        }
 
         http_info_t info;
         int ignored_range = 0;
         const char *url = use_original ? d->link : d->final_url;
-        http_conn_t *c = http_get(url, d->ranges ? pos : -1, d->ranges ? end : -1, d->insecure, &d->opts, d->url, &info, NULL, 0);
+        http_conn_t *c = http_get_reuse(sess, url, d->ranges ? pos : -1, d->ranges ? end : -1, d->insecure, &d->opts, d->url,
+                                        &info, NULL, 0);
         if (c && info.page) {
             /* It was a file when the download started: a link that works once, or has expired */
-            http_close(c);
+            http_close_reuse(c, 0);
             c = NULL;
             ignored_range = 1;
             d->page_error = 1;
             snprintf(info.error, sizeof(info.error), "%s", PAGE_MSG);
         }
         if (c && d->ranges && (info.status != 206 || info.range_start != pos)) {
-            http_close(c);
+            http_close_reuse(c, 0);
             c = NULL;
             ignored_range = 1;
             snprintf(info.error, sizeof(info.error), "the server ignored the range (HTTP %d)", info.status);
         }
         if (!c) {
+            if (hedge_b) {
+                pthread_mutex_lock(&g_lock);
+                int drop = hedge_b->superseded || d->done != h_pos;
+                pthread_mutex_unlock(&g_lock);
+                if (drop || d->stop) return !d->stop;
+                /* A hedge only gets one shot: don't hold a free worker retrying the slow head */
+                return 1;
+            }
             /* A signed redirect target can expire: go through the pasted link again */
             if (info.status == 403 && !use_original && strcmp(d->link, d->final_url)) {
                 use_original = 1;
@@ -669,7 +701,7 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size, long long *
                 pthread_mutex_lock(&g_lock);
                 d->refused++;
                 snprintf(d->werr, sizeof(d->werr), "%s", info.error);
-                d->seg[si].owner = -1;
+                if (d->seg[si].owner == w->idx) d->seg[si].owner = -1;
                 pthread_mutex_unlock(&g_lock);
                 log_line("dl %d: connection %d refused (%s); going on with %d", d->id, w->idx + 1, info.error, others);
                 return 0;
@@ -703,9 +735,23 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size, long long *
          * only when bytes are on disk. */
         long long got = 0, at = pos;
         size_t fill = 0;
-        int ended = 0, broken = 0, seg_done = 0, give_way = 0;
+        int ended = 0, broken = 0, seg_done = 0, give_way = 0, superseded = 0, eof_ok = 0;
         while (!seg_done) {
+            if (d->stop) break;
+            if (d->window) {
+                pthread_mutex_lock(&g_lock);
+                for (int bi = 0; bi < d->window->count; bi++) {
+                    if (d->window->blocks[bi].buf == buf && d->window->blocks[bi].superseded) {
+                        superseded = 1;
+                        break;
+                    }
+                }
+                pthread_mutex_unlock(&g_lock);
+                if (superseded) break;
+            }
             size_t room = size - fill;
+            if (d->window && end >= 0 && at + (long long)fill + (long long)room - 1 > end)
+                room = (size_t)(end - (at + (long long)fill) + 1);
             if (settings_limit() > 0 && room > LIMIT_READ) room = LIMIT_READ;
             int n = d->stop ? 0 : http_read(c, buf + fill, room);
             if (n > 0) {
@@ -715,15 +761,28 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size, long long *
                 d->recv += n;
                 pthread_mutex_unlock(&g_lock);
             }
-            if (n == 0 && !d->stop) ended = 1;
+            if (n == 0 && !d->stop) {
+                ended = 1;
+                eof_ok = 1;
+            }
             if (n < 0) broken = 1;
-            if (fill == size || n <= 0) {
-                pthread_mutex_lock(&g_lock);
-                long long e = d->seg[si].end;
-                pthread_mutex_unlock(&g_lock);
+            int win_full = d->window && end >= 0 && at + (long long)fill - 1 >= end;
+            if (fill == size || win_full || n <= 0) {
+                long long e;
+                if (hedge_b) {
+                    e = end;
+                } else {
+                    pthread_mutex_lock(&g_lock);
+                    e = d->seg[si].end;
+                    pthread_mutex_unlock(&g_lock);
+                }
                 long long k = (long long)fill;
                 if (e >= 0 && at + k - 1 > e) k = e - at + 1;  /* split off while reading */
                 if (k > 0 && d->window) {
+                    if (!eof_ok && e >= 0 && at + k - 1 == e && info.length == e - pos + 1 && !d->stop) {
+                        char eof_b;
+                        eof_ok = http_read(c, &eof_b, 1) == 0;
+                    }
                     *queued = k;
                     break;
                 }
@@ -763,19 +822,23 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size, long long *
         pthread_mutex_lock(&g_lock);
         w->conn = NULL;
         d->active--;
-        long long p = d->seg[si].pos, e = d->seg[si].end;
-        if (ended && e < 0) {
+        long long p = hedge_b ? (at + *queued) : d->seg[si].pos;
+        long long e = hedge_b ? end : d->seg[si].end;
+        if (!hedge_b && ended && e < 0) {
             /* No size from the server: the end of the body is the end of the file */
             d->seg[si].end = p - 1;
             d->size = p;
             e = p - 1;
         }
         pthread_mutex_unlock(&g_lock);
-        http_close(c);
+        int reusable = eof_ok && !d->stop && !w->retire && !superseded && (d->window ? *queued > 0 : (e >= 0 && p > e));
+        http_close_reuse(c, reusable);
         if (d->stop) return 0;
+        if (superseded) return 1;
         if (*queued) return 1;
         if (e >= 0 && p > e) return 1;
         if (give_way) return 1;  /* the worker lets the chunk go */
+        if (hedge_b) return 1;
 
         pthread_mutex_lock(&g_lock);
         d->errs++;
@@ -806,7 +869,7 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size, long long *
 
 static int window_target(const dl_t *d, int workers)
 {
-    int capacity = workers + (workers < 8 ? workers : 8);
+    int capacity = workers + (workers < 16 ? workers : 16);
     if (capacity > DL_MAX_CONNS) capacity = DL_MAX_CONNS;
     if (d->size > 0 && d->done < d->size) {
         long long chunks = (d->size - d->done - 1) / d->chunk + 1;
@@ -815,12 +878,84 @@ static int window_target(const dl_t *d, int workers)
     return capacity;
 }
 
-/* Reserve a buffer and the lowest unclaimed offset together. A full window
- * cannot strand the first missing chunk behind later network requests. */
+static int head_unclaimed_locked(const dl_t *d)
+{
+    for (int i = 0; i < d->nseg; i++) {
+        const seg_t *s = &d->seg[i];
+        if (s->owner < 0 && s->pos <= s->end && s->pos == d->done) return 1;
+    }
+    return 0;
+}
+
+static long long hedge_delay_ms(const window_t *q)
+{
+    if (q->hedge_ms_override > 0) return q->hedge_ms_override;
+    if (q->chunk_ms_ema <= 0) return HEDGE_DEFAULT_MS;
+    long long wait = q->chunk_ms_ema * 3;
+    if (wait < HEDGE_MIN_MS) wait = HEDGE_MIN_MS;
+    if (wait > HEDGE_MAX_MS) wait = HEDGE_MAX_MS;
+    return wait;
+}
+
+/* Races a stuck head chunk when a free buffer is available so one slow socket cannot stall the whole queue. */
+static block_t *try_hedge_locked(dl_t *d, worker_t *w)
+{
+    window_t *q = d->window;
+    if (!q || d->stop || w->retire || q->hedge_si >= 0) return NULL;
+    long long now = now_ms();
+    for (int i = 0; i < q->count; i++) {
+        if (q->blocks[i].len > 0 && q->blocks[i].off == d->done) {
+            q->head_off = d->done;
+            q->head_since = 0;
+            return NULL;
+        }
+    }
+    if (q->head_off != d->done || q->head_since == 0) {
+        q->head_off = d->done;
+        q->head_since = now;
+        return NULL;
+    }
+    if (now - q->head_since < hedge_delay_ms(q)) return NULL;
+    int head_si = -1;
+    for (int i = 0; i < d->nseg; i++) {
+        const seg_t *s = &d->seg[i];
+        if (s->owner >= 0 && s->owner != w->idx && s->pos <= s->end && s->pos == d->done) {
+            head_si = i;
+            break;
+        }
+    }
+    if (head_si < 0) return NULL;
+    int free_i = -1;
+    for (int i = 0; i < q->count; i++) {
+        if (q->blocks[i].si < 0) {
+            free_i = i;
+            break;
+        }
+    }
+    if (free_i < 0) return NULL;
+    block_t *b = &q->blocks[free_i];
+    b->si = head_si;
+    b->off = d->seg[head_si].pos;
+    b->len = 0;
+    b->ready = 0;
+    b->is_hedge = 1;
+    b->superseded = 0;
+    q->hedge_si = head_si;
+    q->hedge_worker = w->idx;
+    q->hedge_off = b->off;
+    q->hedge_len = d->seg[head_si].end - b->off + 1;
+    q->hedges_started++;
+    return b;
+}
+
+/* Reserve a buffer and the lowest unclaimed offset together. A full window cannot strand the first
+ * missing chunk behind later network requests, and an unclaimed head bypasses auto shrink limits. */
 static block_t *reserve_block(dl_t *d, worker_t *w)
 {
     window_t *q = d->window;
     while (!d->stop && !w->retire) {
+        block_t *hb = try_hedge_locked(d, w);
+        if (hb) return hb;
         int max_blocks = d->auto_conns ? window_target(d, d->target_conns) : q->count;
         if (max_blocks > q->count) max_blocks = q->count;
         if (max_blocks < 2 && q->count >= 2) max_blocks = 2;
@@ -829,12 +964,29 @@ static block_t *reserve_block(dl_t *d, worker_t *w)
             if (q->blocks[i].si >= 0) used++;
             else if (free_i < 0) free_i = i;
         }
-        if (free_i >= 0 && used < max_blocks) {
+        int head_free = head_unclaimed_locked(d);
+        /* Keep one spare buffer when possible to rescue/hedge a stalled head chunk */
+        int normal_max = max_blocks >= 10 ? max_blocks - 1 : max_blocks;
+        if (free_i >= 0 && (head_free || used < normal_max)) {
+            int si = acquire_chunk_locked(d, w->idx);
+            if (si < 0) return NULL;
             block_t *b = &q->blocks[free_i];
-            b->si = acquire_chunk_locked(d, w->idx);
-            return b->si >= 0 ? b : NULL;
+            b->si = si;
+            b->off = d->seg[si].pos;
+            b->len = 0;
+            b->ready = 0;
+            b->is_hedge = 0;
+            b->superseded = 0;
+            return b;
         }
-        pthread_cond_wait(&g_space, &g_lock);
+        struct timespec ts;
+        clock_gettime(CLOCK_REALTIME, &ts);
+        ts.tv_nsec += 200 * 1000 * 1000;
+        if (ts.tv_nsec >= 1000000000L) {
+            ts.tv_sec++;
+            ts.tv_nsec -= 1000000000L;
+        }
+        pthread_cond_timedwait(&g_space, &g_lock, &ts);
     }
     return NULL;
 }
@@ -851,13 +1003,17 @@ static void *writer_main(void *arg)
         block_t *b = NULL;
         for (int i = 0; i < q->count; i++) {
             block_t *next = &q->blocks[i];
-            if (next->len && d->seg[next->si].pos == d->done) {
+            if (next->len && next->off == d->done && !next->superseded) {
                 b = next;
                 break;
             }
         }
         if (!b) {
             if (q->draining) break;
+            if (q->head_off != d->done || q->head_since == 0) {
+                q->head_off = d->done;
+                q->head_since = now_ms();
+            }
             d->idle_since = now_ms();
             pthread_cond_wait(&g_ready, &g_lock);
             d->idle_ms += now_ms() - d->idle_since;
@@ -865,22 +1021,38 @@ static void *writer_main(void *arg)
             continue;
         }
         long long at = d->done;
+        long long b_len = b->len;
+        long long b_ready = b->ready;
+        int b_si = b->si;
         pthread_mutex_unlock(&g_lock);
         long long start = now_ms();
-        int ok = write_at(d, b->buf, b->len, at);
+        int ok = write_at(d, b->buf, b_len, at);
         long long finish = now_ms();
         pthread_mutex_lock(&g_lock);
         if (!ok) break;
-        seg_t *s = &d->seg[b->si];
-        s->pos += b->len;
+        seg_t *s = &d->seg[b_si];
+        s->pos += b_len;
         s->owner = -1;
         d->done = d->written = s->pos;
-        d->wait_ms += start - b->ready;
+        d->wait_ms += start - b_ready;
         d->write_ms += finish - start;
         d->writes++;
+        if (q->hedge_si == b_si && q->hedge_off == at) {
+            q->hedge_si = -1;
+            q->hedge_worker = -1;
+        }
+        for (int i = 0; i < q->count; i++) {
+            if (&q->blocks[i] != b && q->blocks[i].si == b_si && q->blocks[i].off == at)
+                q->blocks[i].superseded = 1;
+        }
         b->si = -1;
+        b->off = -1;
         b->len = 0;
-        pthread_cond_signal(&g_space);
+        b->is_hedge = 0;
+        b->superseded = 0;
+        q->head_off = d->done;
+        q->head_since = 0;
+        pthread_cond_broadcast(&g_space);
     }
     pthread_cond_broadcast(&g_space);
     pthread_mutex_unlock(&g_lock);
@@ -896,9 +1068,12 @@ static void close_window(dl_t *d)
     pthread_cond_signal(&g_ready);
     pthread_mutex_unlock(&g_lock);
     pthread_join(q->thread, NULL);
+    if (q->hedges_started > 0)
+        log_line("dl %d: %lld head hedge(s) started, %lld won", d->id, q->hedges_started, q->hedges_won);
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < q->count; i++)
-        if (q->blocks[i].si >= 0) d->seg[q->blocks[i].si].owner = -1;
+        if (q->blocks[i].si >= 0 && !q->blocks[i].is_hedge && !q->blocks[i].superseded)
+            d->seg[q->blocks[i].si].owner = -1;
     pthread_mutex_unlock(&g_lock);
     for (int i = 0; i < q->count; i++) free(q->blocks[i].buf);
     free(q);
@@ -912,10 +1087,16 @@ static void open_window(dl_t *d, int workers)
     if (capacity < 2) return;
     window_t *q = calloc(1, sizeof(*q));
     if (!q) return;
+    q->hedge_si = -1;
+    q->hedge_worker = -1;
+#ifndef __PROSPERO__
+    if (getenv("PS5DM_HEDGE_MS")) q->hedge_ms_override = atoi(getenv("PS5DM_HEDGE_MS"));
+#endif
     for (int i = 0; i < capacity; i++) {
         q->blocks[i].buf = malloc((size_t)d->chunk);
         if (!q->blocks[i].buf) break;
         q->blocks[i].si = -1;
+        q->blocks[i].off = -1;
         q->count++;
     }
     d->window = q;
@@ -949,8 +1130,11 @@ static int grow_window(dl_t *d, int workers)
         if (q == d->window && !d->stop && q->count < want && q->count < DL_MAX_CONNS) {
             q->blocks[q->count].buf = buf;
             q->blocks[q->count].si = -1;
+            q->blocks[q->count].off = -1;
             q->blocks[q->count].len = 0;
             q->blocks[q->count].ready = 0;
+            q->blocks[q->count].is_hedge = 0;
+            q->blocks[q->count].superseded = 0;
             q->count++;
             pthread_cond_signal(&g_space);
             buf = NULL;
@@ -988,6 +1172,13 @@ static int slot_owns_seg_locked(const dl_t *d, int idx)
 
 static void *worker_main(void *arg);
 
+static int worker_owns_head_locked(const dl_t *d, int idx)
+{
+    for (int i = 0; i < d->nseg; i++)
+        if (d->seg[i].owner == idx && d->seg[i].pos == d->done) return 1;
+    return 0;
+}
+
 /* Reaps finished workers and adjusts live worker count to target without tearing down the round. */
 static void scale_workers(dl_t *d, int target)
 {
@@ -1022,18 +1213,23 @@ static void scale_workers(dl_t *d, int target)
     pthread_mutex_unlock(&g_lock);
 
     while (live > target) {
-        int picked = 0;
-        for (int i = DL_MAX_CONNS - 1; i >= 0; i--) {
-            worker_t *w = &d->w[i];
-            if (w->joinable && !__atomic_load_n(&w->finished, __ATOMIC_ACQUIRE) && !w->retire) {
-                w->retire = 1;
-                live--;
-                shrunk = 1;
-                picked = 1;
+        int picked = -1;
+        pthread_mutex_lock(&g_lock);
+        for (int pass = 0; pass < 2 && picked < 0; pass++) {
+            for (int i = DL_MAX_CONNS - 1; i >= 0; i--) {
+                worker_t *w = &d->w[i];
+                if (!w->joinable || __atomic_load_n(&w->finished, __ATOMIC_ACQUIRE) || w->retire) continue;
+                /* First pass avoids retiring the worker currently fetching the head chunk */
+                if (pass == 0 && d->in_order && worker_owns_head_locked(d, i)) continue;
+                picked = i;
                 break;
             }
         }
-        if (!picked) break;
+        pthread_mutex_unlock(&g_lock);
+        if (picked < 0) break;
+        d->w[picked].retire = 1;
+        live--;
+        shrunk = 1;
     }
     if (shrunk) {
         pthread_mutex_lock(&g_lock);
@@ -1074,31 +1270,90 @@ static void *worker_main(void *arg)
     log_thread_name(w->name);
     size_t size = d->in_order ? (size_t)d->chunk : BUF_SIZE;
     char *buf = d->window ? NULL : malloc(size);
+    http_sess_t *sess = http_sess_new();
     if (!d->window && !buf) log_line("dl %d: connection %d has no memory for its buffer", d->id, w->idx + 1);
     while ((buf || d->window) && !d->stop && !w->retire) {
         pthread_mutex_lock(&g_lock);
         block_t *b = d->window ? reserve_block(d, w) : NULL;
         int si = d->window ? (b ? b->si : -1) : acquire_locked(d, w->idx);
+        int is_hedge = b ? b->is_hedge : 0;
+        long long h_pos = b ? b->off : 0;
+        long long h_end = (b && is_hedge) ? (b->off + d->window->hedge_len - 1) : -1;
         if (si < 0 && d->window) pthread_cond_broadcast(&g_space);
         pthread_mutex_unlock(&g_lock);
         if (si < 0) break;
-        long long queued = 0;
-        int ok = work_segment(w, si, b ? b->buf : buf, size, &queued);
+        long long queued = 0, t0 = now_ms();
+        int ok = work_segment(w, sess, si, b ? b->buf : buf, size, &queued, is_hedge ? b : NULL, h_pos, h_end);
+        long long elapsed = now_ms() - t0;
         if (b) {
             pthread_mutex_lock(&g_lock);
-            if (ok && queued) {
+            window_t *q = d->window;
+            if (is_hedge) {
+                if (q && q->hedge_worker == w->idx) {
+                    q->hedge_si = -1;
+                    q->hedge_worker = -1;
+                }
+                if (ok && queued > 0 && !b->superseded && !d->stop && d->done == b->off && d->seg[si].pos == b->off) {
+                    b->ready = now_ms();
+                    b->len = queued;
+                    if (q) q->hedges_won++;
+                    /* Abort the slow original fetch so it stops wasting bandwidth */
+                    if (q) {
+                        for (int i = 0; i < q->count; i++) {
+                            if (&q->blocks[i] != b && q->blocks[i].si == si && q->blocks[i].off == b->off)
+                                q->blocks[i].superseded = 1;
+                        }
+                    }
+                    int orig = d->seg[si].owner;
+                    if (orig >= 0 && orig != w->idx && d->w[orig].conn) http_abort(d->w[orig].conn);
+                    pthread_cond_signal(&g_ready);
+                } else {
+                    b->si = -1;
+                    b->off = -1;
+                    b->len = 0;
+                    b->is_hedge = 0;
+                    b->superseded = 0;
+                    pthread_cond_broadcast(&g_space);
+                }
+            } else if (b->superseded) {
+                /* A hedge already won this exact chunk: keep going without treating it as an error */
+                b->si = -1;
+                b->off = -1;
+                b->len = 0;
+                b->is_hedge = 0;
+                b->superseded = 0;
+                pthread_cond_broadcast(&g_space);
+                ok = 1;
+            } else if (ok && queued > 0) {
+                if (q && elapsed > 0)
+                    q->chunk_ms_ema = q->chunk_ms_ema > 0 ? (q->chunk_ms_ema * 3 + elapsed) / 4 : elapsed;
                 b->ready = now_ms();
                 b->len = queued;
+                if (q && q->hedge_si == si && q->hedge_off == b->off) {
+                    int hw = q->hedge_worker;
+                    q->hedge_si = -1;
+                    q->hedge_worker = -1;
+                    for (int i = 0; i < q->count; i++) {
+                        if (&q->blocks[i] != b && q->blocks[i].is_hedge && q->blocks[i].si == si && q->blocks[i].off == b->off)
+                            q->blocks[i].superseded = 1;
+                    }
+                    if (hw >= 0 && hw != w->idx && d->w[hw].conn) http_abort(d->w[hw].conn);
+                }
                 pthread_cond_signal(&g_ready);
             } else {
                 if (d->seg[si].owner == w->idx) d->seg[si].owner = -1;
                 b->si = -1;
-                pthread_cond_signal(&g_space);
+                b->off = -1;
+                b->len = 0;
+                b->is_hedge = 0;
+                b->superseded = 0;
+                pthread_cond_broadcast(&g_space);
             }
             pthread_mutex_unlock(&g_lock);
         } else if (ok) release(d, si);
         if (!ok || w->retire) break;
     }
+    http_sess_free(sess);
     free(buf);
     __atomic_store_n(&w->finished, 1, __ATOMIC_RELEASE);
     return NULL;
@@ -1315,6 +1570,7 @@ static void auto_init(auto_t *a, dl_t *d, long long now)
     a->eval_ms = AUTO_EVAL_MS;
     a->settle_ms = AUTO_SETTLE_MS;
     a->cooldown_ms = AUTO_COOLDOWN_MS;
+    a->cooldown_max_ms = AUTO_COOLDOWN_MAX_MS;
 #ifndef __PROSPERO__
     if (getenv("PS5DM_AUTO_MS")) {
         int v = atoi(getenv("PS5DM_AUTO_MS"));
@@ -1322,6 +1578,7 @@ static void auto_init(auto_t *a, dl_t *d, long long now)
             a->eval_ms = v;
             a->settle_ms = v / 4;
             a->cooldown_ms = v * 4;
+            a->cooldown_max_ms = v * 16;
         }
     }
 #endif
@@ -1475,6 +1732,7 @@ static int auto_tick(auto_t *a, dl_t *d, int alive, long long now, const char **
             a->best_speed = useful;
             a->probing = 0;
             a->drop_strikes = 0;
+            a->flat_probes = 0;
             int up = auto_step_up(prev);
             if (up > prev && up <= a->cap && !disk_busy && auto_can_probe(d, up)) {
                 a->prev_conns = prev;
@@ -1486,7 +1744,11 @@ static int auto_tick(auto_t *a, dl_t *d, int alive, long long now, const char **
             next = a->prev_conns > 0 ? a->prev_conns : auto_step_down(prev);
             a->probing = 0;
             a->drop_strikes = 0;
-            a->cooldown_until = now + a->cooldown_ms;
+            a->flat_probes++;
+            int shift = a->flat_probes > 4 ? 3 : a->flat_probes - 1;
+            long long cd = (long long)a->cooldown_ms * (1 << shift);
+            if (cd > a->cooldown_max_ms) cd = a->cooldown_max_ms;
+            a->cooldown_until = now + cd;
             why = useful < a->best_speed * ((double)AUTO_PROBE_DROP / 100.0) ? "probe_slower" : "probe_flat";
         }
     } else {

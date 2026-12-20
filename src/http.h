@@ -6,6 +6,7 @@
 #define HTTP_URL_MAX 4096
 
 typedef struct http_conn http_conn_t;
+typedef struct http_sess http_sess_t;
 
 /* What the user's browser sends with a link, "" for none */
 typedef struct {
@@ -60,6 +61,20 @@ int http_read(http_conn_t *c, void *buf, size_t n);
 
 /* From another thread: makes a blocked http_read return. */
 void http_abort(http_conn_t *c);
+
+/* Creates a reusable HTTP/HTTPS keep-alive session owned by one worker thread. */
+http_sess_t *http_sess_new(void);
+
+/* Closes and frees a reusable session and any cached connection. */
+void http_sess_free(http_sess_t *s);
+
+/* Like http_get, but tries to reuse the keep-alive connection in s (NULL disables reuse). */
+http_conn_t *http_get_reuse(http_sess_t *s, const char *url, long long start, long long end, int insecure,
+                            const http_opts_t *opts, const char *site, http_info_t *info, char *final_url,
+                            size_t final_n);
+
+/* Closes the response; keeps the underlying socket in s when reusable is 1 and EOF was reached cleanly. */
+void http_close_reuse(http_conn_t *c, int reusable);
 
 /* Closes the response. */
 void http_close(http_conn_t *c);
