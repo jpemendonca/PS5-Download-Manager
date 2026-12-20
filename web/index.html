@@ -294,6 +294,7 @@ body.has-job .upd-toast { transform: translate(-50%, 60px); }
 .roots .root-btn {
   text-align: left; border-radius: 16px; padding: 14px 16px;
   display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+  min-width: 0; max-width: 100%; overflow: hidden;
   background: rgba(255, 255, 255, .04); border: 1px solid var(--line);
 }
 .roots .root-btn.primary {
@@ -393,18 +394,28 @@ pre.log {
 }
 @keyframes hz-fade { from { opacity: 0; } to { opacity: 1; } }
 .modal {
+  display: flex; flex-direction: column;
   background: linear-gradient(180deg, #162038 0%, #0f1628 100%);
   border-radius: 22px; border: 1px solid var(--line-bright);
-  padding: 22px; width: 100%; max-width: 560px; max-height: 88vh; overflow: auto;
+  padding: 22px; width: 100%; max-width: 680px; max-height: 90vh; overflow: hidden;
   box-shadow: 0 24px 70px rgba(0, 0, 0, .65);
   animation: hz-pop .2s cubic-bezier(.22, 1, .36, 1);
 }
+.modal.wide { max-width: 900px; }
 @keyframes hz-pop { from { opacity: 0; transform: scale(.96) translateY(8px); } to { opacity: 1; transform: none; } }
-.modal h3 { margin: 0 0 12px; font-size: 1.12em; color: #fff; }
+.modal h3 { flex: none; margin: 0 0 12px; font-size: 1.12em; color: #fff; }
+#modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
 .modal p { margin: 0 0 10px; color: var(--ink-dim); }
 .modal ul { margin: 8px 0 12px; padding-left: 20px; word-break: break-all; color: #fca5a5; }
-.modal .actions { justify-content: flex-end; }
-.picker { max-height: 40vh; overflow: auto; }
+.modal .actions { flex: none; justify-content: flex-end; }
+.modal .roots { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.picker { max-height: 36vh; min-height: 110px; overflow: auto; }
+@media (max-width: 640px) {
+  .modal-back { padding: 10px; }
+  .modal { padding: 16px; border-radius: 16px; max-height: 92vh; }
+  .modal .roots { grid-template-columns: 1fr; }
+  .picker { max-height: 34vh; }
+}
 
 .by-hand {
   display: block; margin: 0 auto 18px; border: 1px solid var(--line);
@@ -2004,7 +2015,7 @@ function showSupport() {
     }
     box.appendChild(c);
   });
-  modal({ title: t("support_t"), text: t("support_text") + (TV ? " " + t("support_scan") : ""), node: box, yes: t("support_close"), no: null });
+  modal({ title: t("support_t"), text: t("support_text") + (TV ? " " + t("support_scan") : ""), node: box, yes: t("support_close"), no: null, wide: true });
 }
 $("support").onclick = showSupport;
 $("support-foot").onclick = showSupport;
@@ -2281,8 +2292,17 @@ function modal(opts) {
     $("modal-no").textContent = opts.no || t("back");
     $("modal-no").hidden = opts.no === null;
     $("modal").hidden = false;
+    const dlg = $("modal").firstElementChild;
+    dlg.classList.toggle("wide", !!opts.wide);
+    body.scrollTop = 0;
+    dlg.scrollTop = 0;
     modalDone = function (ok) { $("modal").hidden = true; modalDone = null; resolve(ok ? (input ? input.value : true) : null); };
-    setTimeout(function () { (input || $("modal-yes")).focus(); }, 30);
+    setTimeout(function () {
+      const target = input || $("modal-yes");
+      try { target.focus({ preventScroll: true }); } catch (e) { target.focus(); }
+      body.scrollTop = 0;
+      dlg.scrollTop = 0;
+    }, 30);
   });
 }
 $("modal-yes").onclick = function () { if (modalDone) modalDone(true); };
@@ -2816,7 +2836,7 @@ async function confirmInstall(paths) {
   review.node.appendChild(box);
   const ok = await modal({
     title: pkgs.length === 1 ? t("pkg_confirm_one") : t("pkg_confirm_many", { n: pkgs.length }),
-    node: review.node, yes: fits ? t("install") : t("back"), no: fits ? undefined : null
+    node: review.node, yes: fits ? t("install") : t("back"), no: fits ? undefined : null, wide: true
   });
   return ok && fits ? review.order : [];
 }
@@ -3389,7 +3409,7 @@ async function pickFolder(start, opts) {
   }
   if (opts.extra) { node.appendChild(opts.extra); opts.extra.addEventListener("change", showDest); }
   if (cur) go(cur); else renderRoots(rootsBox, go, cur);
-  const ok = await modal({ title: opts.title || t("pick_title"), text: opts.text, node: node, yes: opts.yes || t("pick_this") });
+  const ok = await modal({ title: opts.title || t("pick_title"), text: opts.text, node: node, yes: opts.yes || t("pick_this"), wide: true });
   return ok && data ? cur : null;
 }
 
