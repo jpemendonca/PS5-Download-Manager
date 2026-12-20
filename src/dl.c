@@ -32,6 +32,7 @@
  * the last of 32 segments made the drive zero most of the file while every connection waited
  * (issue 7, USB drive, Dec). */
 #define CHUNK         (4 * 1024 * 1024)
+#define HOLE_WAIT_MS  5000                  /* how long a part nobody works on may hold the others back */
 #define MAX_TRIES     6                     /* failures in a row before a connection gives up */
 #define MAX_ROUNDS    2                     /* rounds of connections with no progress before failing */
 #define SPACE_MARGIN  (16LL * 1024 * 1024)
@@ -91,6 +92,7 @@ struct dl {
     int fd;
     int in_order;               /* the drive has no sparse files: write from start to end */
     long long written;          /* in order: the file is written up to here */
+    long long chunk;            /* in order: what a connection takes at a time */
     worker_t w[DL_MAX_CONNS];
 };
 
@@ -374,7 +376,8 @@ static int acquire_locked(dl_t *d, int idx)
 }
 
 /* In order: the first chunk of what nobody works on, lowest first. A finished segment's slot is reused,
- * so the list stays short. Called with g_lock held. */
+ * so the list stays short: a 126 GB file is 32000 chunks, and with the slots full one connection took all
+ * that was left (PS5, 20 Dec). Called with g_lock held. */
 static int acquire_chunk_locked(dl_t *d, int idx)
 {
     int lo = -1, slot = -1;
@@ -389,32 +392,48 @@ static int acquire_chunk_locked(dl_t *d, int idx)
     }
     if (lo < 0) return -1;
     seg_t *s = &d->seg[lo];
-    if (s->end - s->pos + 1 <= CHUNK || (slot < 0 && d->nseg >= MAX_SEG)) {
+    if (s->end - s->pos + 1 <= d->chunk || (slot < 0 && d->nseg >= MAX_SEG)) {
         s->owner = idx;
         return lo;
     }
     if (slot < 0) slot = d->nseg++;
     seg_t *c = &d->seg[slot];
     c->start = c->pos = s->pos;
-    c->end = s->pos + CHUNK - 1;
+    c->end = s->pos + d->chunk - 1;
     c->owner = idx;
-    s->start = s->pos = s->pos + CHUNK;
+    s->start = s->pos = s->pos + d->chunk;
     return slot;
 }
 
 /* In order: waits until everything before at is on disk. Returns 1 then, 0 when the download stops first,
- * and -1 when a part before at has nobody on it (its connection gave up): the caller leaves its own chunk and
- * takes that part, or every connection would wait for it. */
+ * and -1 when a part before at has had nobody on it for a while (its connection gave up) and the caller is
+ * the nearest connection above it: the caller leaves its own chunk and takes that part, or every connection
+ * would wait for it. Only the nearest, and only after a while, so that one hole does not make every waiting
+ * connection throw its chunk away. */
 static int wait_turn(dl_t *d, long long at)
 {
+    long long hole_since = 0;
     pthread_mutex_lock(&g_lock);
     while (d->in_order && at > d->written && !d->stop) {
+        int hole = -1;
         for (int i = 0; i < d->nseg; i++) {
             const seg_t *s = &d->seg[i];
-            if (s->owner < 0 && s->pos <= s->end && s->pos < at) {
+            if (s->owner < 0 && s->pos <= s->end && s->pos < at && (hole < 0 || s->pos < d->seg[hole].pos)) hole = i;
+        }
+        if (hole >= 0) {
+            int nearest = 1;
+            for (int i = 0; i < d->nseg; i++) {
+                const seg_t *s = &d->seg[i];
+                if (s->owner >= 0 && s->pos <= s->end && s->pos > d->seg[hole].pos && s->pos < at) nearest = 0;
+            }
+            long long now = now_ms();
+            if (!hole_since) hole_since = now;
+            if (nearest && now - hole_since >= HOLE_WAIT_MS) {
                 pthread_mutex_unlock(&g_lock);
                 return -1;
             }
+        } else {
+            hole_since = 0;
         }
         struct timespec ts;
         clock_gettime(CLOCK_REALTIME, &ts);
@@ -623,10 +642,7 @@ static int work_segment(worker_t *w, int si, char *buf, size_t size)
         http_close(c);
         if (d->stop) return 0;
         if (e >= 0 && p > e) return 1;
-        if (give_way) {
-            release(d, si);
-            return 1;
-        }
+        if (give_way) return 1;  /* the worker lets the chunk go */
 
         if (got > 0) fails = 0;
         if (!d->ranges) {
@@ -653,7 +669,7 @@ static void *worker_main(void *arg)
     worker_t *w = arg;
     dl_t *d = w->d;
     log_thread_name(w->name);
-    size_t size = d->in_order ? CHUNK : BUF_SIZE;
+    size_t size = d->in_order ? (size_t)d->chunk : BUF_SIZE;
     char *buf = malloc(size);
     if (!buf) log_line("dl %d: connection %d has no memory for its buffer", d->id, w->idx + 1);
     while (buf && !d->stop) {
@@ -661,6 +677,7 @@ static void *worker_main(void *arg)
         int si = acquire_locked(d, w->idx);
         pthread_mutex_unlock(&g_lock);
         if (si < 0 || !work_segment(w, si, buf, size)) break;
+        release(d, si);
     }
     free(buf);
     __atomic_store_n(&w->finished, 1, __ATOMIC_RELEASE);
@@ -939,9 +956,14 @@ static void run(dl_t *d)
     struct stat st;
     int in_order = fs_writes_in_order(d->dir, fstype, sizeof(fstype));
     long long written = fstat(d->fd, &st) == 0 ? (long long)st.st_size : 0;
+    long long chunk = CHUNK;
+#ifndef __PROSPERO__
+    if (getenv("PS5DM_CHUNK")) chunk = atoll(getenv("PS5DM_CHUNK"));  /* host tests: many chunks in a small file */
+#endif
     pthread_mutex_lock(&g_lock);
     d->in_order = in_order;
     d->written = written;
+    d->chunk = chunk;
     pthread_mutex_unlock(&g_lock);
     log_line("dl %d: drive %s, %s", d->id, fstype, in_order ? "written in order" : "written where each part goes");
 

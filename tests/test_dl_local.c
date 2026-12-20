@@ -208,7 +208,7 @@ static int start_server(void)
 typedef struct {
     char state[16], name[256], error[192];
     long long done, size;
-    int accepted, refused, found, page;
+    int accepted, refused, active, found, page;
 } view_t;
 
 static view_t view(int id)
@@ -231,6 +231,7 @@ static view_t view(int id)
         v.size = json_num(item, "size", 0);
         v.page = json_bool(item, "page_error", 0);
         v.accepted = (int)json_num(item, "accepted", 0);
+        v.active = (int)json_num(item, "active", 0);
         v.refused = (int)json_num(item, "refused", 0);
     }
     jb_free(&b);
@@ -775,6 +776,35 @@ static void test_dl_in_order_drive_file_never_runs_ahead(void)
     remove_file("game.bin");
 }
 
+static void test_dl_in_order_more_chunks_than_slots_keeps_every_connection(void)
+{
+    /* arrange: 16 KiB chunks make the file 768 chunks, past the 256 slots of the list */
+    server(1, 0, 0, 2000);
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "16384", 1);
+    /* act */
+    int id = add("/files/game.bin", 4);
+    int late = 0, many = 0;
+    view_t v;
+    for (int i = 0; i < 3000; i++) {
+        v = view(id);
+        if (strcmp(v.state, "queued") && strcmp(v.state, "running")) break;
+        if (v.done > 300 * 16384 && v.done < FILE_SIZE - 1024 * 1024) {
+            late++;
+            if (v.active > 1) many++;
+        }
+        sleep_ms(5);
+    }
+    v = wait_for(id, 0);
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "past the slots: done, bytes match");
+    check(late > 5 && many * 2 > late, "past the slots: still several connections at once");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
 static void test_dl_in_order_drive_refused_and_cut_connections_file_matches(void)
 {
     /* arrange */
@@ -817,6 +847,7 @@ int main(void)
     test_dl_server_limits_connections_goes_on_with_accepted();
     test_dl_cut_connections_retry_file_matches();
     test_dl_in_order_drive_file_never_runs_ahead();
+    test_dl_in_order_more_chunks_than_slots_keeps_every_connection();
     test_dl_in_order_drive_refused_and_cut_connections_file_matches();
     test_dl_redirect_followed_file_matches();
     test_http_get_redirect_loop_stops_at_first_return();
