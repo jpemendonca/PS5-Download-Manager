@@ -209,7 +209,7 @@ static int start_server(void)
 typedef struct {
     char state[16], name[256], error[192];
     long long done, size;
-    int accepted, refused, active, found, page;
+    int conns, auto_conns, accepted, refused, active, found, page;
 } view_t;
 
 static view_t view(int id)
@@ -231,6 +231,8 @@ static view_t view(int id)
         v.done = json_num(item, "done", 0);
         v.size = json_num(item, "size", 0);
         v.page = json_bool(item, "page_error", 0);
+        v.conns = (int)json_num(item, "conns", 0);
+        v.auto_conns = json_bool(item, "auto_conns", 0);
         v.accepted = (int)json_num(item, "accepted", 0);
         v.active = (int)json_num(item, "active", 0);
         v.refused = (int)json_num(item, "refused", 0);
@@ -902,6 +904,102 @@ static void test_dl_in_order_drive_refused_and_cut_connections_file_matches(void
     remove_file("game.bin");
 }
 
+static void test_dl_auto_in_order_starts_at_eight_and_scales_up(void)
+{
+    /* arrange: slow per-connection reads make 8 -> 16 give a large useful-speed gain */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    setenv("PS5DM_AUTO_MS", "350", 1);
+    server(1, 0, 0, 8000);
+    /* act */
+    int id = add("/files/game.bin", DL_CONNS_AUTO);
+    view_t start_v = view(id);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_AUTO_MS");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(start_v.auto_conns == 1 && start_v.conns == 8, "auto: starts with 8 connections");
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "auto scale up: done and bytes match");
+    check(v.auto_conns == 1 && v.conns >= 16 && v.accepted >= 16, "auto scale up: grew from 8 to at least 16");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_server_limit_scales_down_and_caps(void)
+{
+    /* arrange */
+    setenv("PS5DM_AUTO_MS", "300", 1);
+    server(1, 2, 0, 2000);
+    /* act */
+    int id = add("/files/game.bin", DL_CONNS_AUTO);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_AUTO_MS");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "auto limit of 2: done and bytes match");
+    check(v.auto_conns == 1 && v.refused > 0 && v.conns <= 2 && v.accepted == 2, "auto limit of 2: capped at server limit");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_manual_option_stays_fixed(void)
+{
+    /* arrange */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    setenv("PS5DM_AUTO_MS", "300", 1);
+    server(1, 0, 0, 6000);
+    /* act */
+    int id = add("/files/game.bin", 4);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_AUTO_MS");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "manual with auto env: done and bytes match");
+    check(v.auto_conns == 0 && v.conns == 4 && v.accepted <= 4, "manual: stays fixed at 4 connections");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_pause_restart_resume_keeps_mode(void)
+{
+    /* arrange */
+    setenv("PS5DM_AUTO_MS", "300", 1);
+    server(1, 0, 0, 4000);
+    int id = add("/files/game.bin", DL_CONNS_AUTO);
+    wait_for(id, FILE_SIZE / 3);
+    dl_pause(id);
+    wait_state(id, "paused");
+    /* act */
+    dl_stop();
+    dl_init(g_state);
+    view_t loaded = view(id);
+    server(1, 0, 0, 0);
+    dl_resume(id);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_AUTO_MS");
+    /* assert */
+    check(!strcmp(loaded.state, "paused") && loaded.auto_conns == 1 && loaded.done > 0, "auto resume: mode and progress kept");
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "auto resume: done and bytes match");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
+static void test_dl_auto_torbox_url_capped_at_four(void)
+{
+    /* arrange: pause scheduler before adding so no external request is ever made */
+    char err[192];
+    dl_stop();
+    /* act */
+    int id = dl_add("https://api.torbox.app/v1/api/torrents/requestdl?torrent_id=1&file_id=0", g_dl_dir, "", DL_CONNS_AUTO, 1, NULL, err, sizeof(err));
+    view_t v = view(id);
+    dl_remove(id);
+    dl_init(g_state);
+    /* assert */
+    check(id > 0 && v.auto_conns == 1 && v.conns == 4, "auto TorBox URL: capped at 4 connections");
+}
+
 int main(void)
 {
     char tmpl[] = "/tmp/ps5dm_dl_XXXXXX";
@@ -932,6 +1030,11 @@ int main(void)
     test_dl_in_order_more_chunks_than_slots_keeps_every_connection();
     test_dl_in_order_drive_refused_and_cut_connections_file_matches();
     test_dl_window_delayed_head_bounds_read_ahead();
+    test_dl_auto_in_order_starts_at_eight_and_scales_up();
+    test_dl_auto_server_limit_scales_down_and_caps();
+    test_dl_auto_manual_option_stays_fixed();
+    test_dl_auto_pause_restart_resume_keeps_mode();
+    test_dl_auto_torbox_url_capped_at_four();
     test_dl_redirect_followed_file_matches();
     test_http_get_redirect_loop_stops_at_first_return();
     test_dl_pause_restart_resume_keeps_what_was_done();

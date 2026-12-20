@@ -903,10 +903,10 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
           <label data-t="folder"></label>
           <div class="row"><div class="folder grow" id="dl-folder"></div><button class="btn" id="pick-folder" data-t="choose"></button></div>
           <div class="favs" id="dl-favs"></div>
-          <div class="row" style="margin-top:6px">
+          <div class="row" style="margin-top:6px;align-items:flex-start">
             <div class="grow">
               <label for="conns" data-t="connections"></label>
-              <select id="conns"><option>1</option><option>2</option><option>4</option><option>8</option><option>16</option><option selected>32</option><option>64</option></select>
+              <select id="conns"><option value="0" selected data-t="conns_auto"></option><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option><option value="16">16</option><option value="32">32</option><option value="64">64</option></select>
             </div>
             <div class="grow">
               <label for="limit" data-t="limit"></label>
@@ -1054,6 +1054,7 @@ const I18N = {
     st_queued: "queued", st_running: "downloading", st_paused: "paused", st_done: "done", st_failed: "failed", st_page: "page open on the TV",
     of: "{done} of {size}", unknown_size: "{done} (size unknown)",
     speed: "Speed", average: "Average", left: "Time left", conns: "Connections",
+    conns_auto: "Automatic (recommended)", conns_auto_val: "Auto · {active} open of {asked}", conns_auto_idle: "Auto ({n})",
     conns_val: "{active} open of {asked}", conns_accepted: "server took {n}", conns_refused: "{n} refused", no_ranges: "1 (the server cannot split)",
     saved_in: "Folder",
     pause: "Pause", resume: "Resume", cancel: "Cancel", retry: "Try again",
@@ -1149,6 +1150,7 @@ const I18N = {
     st_queued: "na fila", st_running: "baixando", st_paused: "pausado", st_done: "concluído", st_failed: "falhou", st_page: "página aberta na TV",
     of: "{done} de {size}", unknown_size: "{done} (tamanho desconhecido)",
     speed: "Velocidade", average: "Média", left: "Falta", conns: "Conexões",
+    conns_auto: "Automático (recomendado)", conns_auto_val: "Auto · {active} abertas de {asked}", conns_auto_idle: "Auto ({n})",
     conns_val: "{active} abertas de {asked}", conns_accepted: "servidor aceitou {n}", conns_refused: "{n} recusadas", no_ranges: "1 (o servidor não divide)",
     saved_in: "Pasta",
     pause: "Pausar", resume: "Continuar", cancel: "Cancelar", retry: "Tentar de novo",
@@ -1244,6 +1246,7 @@ const I18N = {
     st_queued: "en cola", st_running: "descargando", st_paused: "en pausa", st_done: "terminado", st_failed: "falló", st_page: "página abierta en la TV",
     of: "{done} de {size}", unknown_size: "{done} (tamaño desconocido)",
     speed: "Velocidad", average: "Media", left: "Tiempo restante", conns: "Conexiones",
+    conns_auto: "Automático (recomendado)", conns_auto_val: "Auto · {active} abiertas de {asked}", conns_auto_idle: "Auto ({n})",
     conns_val: "{active} abiertas de {asked}", conns_accepted: "el servidor aceptó {n}", conns_refused: "{n} rechazadas", no_ranges: "1 (el servidor no puede dividir)",
     saved_in: "Carpeta",
     pause: "Pausar", resume: "Reanudar", cancel: "Cancelar", retry: "Reintentar",
@@ -1339,6 +1342,7 @@ const I18N = {
     st_queued: "en attente", st_running: "en cours", st_paused: "en pause", st_done: "terminé", st_failed: "échec", st_page: "page ouverte sur la TV",
     of: "{done} sur {size}", unknown_size: "{done} (taille inconnue)",
     speed: "Vitesse", average: "Moyenne", left: "Temps restant", conns: "Connexions",
+    conns_auto: "Automatique (recommandé)", conns_auto_val: "Auto · {active} ouvertes sur {asked}", conns_auto_idle: "Auto ({n})",
     conns_val: "{active} ouvertes sur {asked}", conns_accepted: "le serveur en a pris {n}", conns_refused: "{n} refusées", no_ranges: "1 (le serveur ne peut pas découper)",
     saved_in: "Dossier",
     pause: "Pause", resume: "Reprendre", cancel: "Annuler", retry: "Réessayer",
@@ -1434,6 +1438,7 @@ const I18N = {
     st_queued: "wartet", st_running: "lädt", st_paused: "pausiert", st_done: "fertig", st_failed: "fehlgeschlagen", st_page: "Seite auf dem TV geöffnet",
     of: "{done} von {size}", unknown_size: "{done} (Größe unbekannt)",
     speed: "Geschwindigkeit", average: "Durchschnitt", left: "Restzeit", conns: "Verbindungen",
+    conns_auto: "Automatisch (empfohlen)", conns_auto_val: "Auto · {active} offen von {asked}", conns_auto_idle: "Auto ({n})",
     conns_val: "{active} offen von {asked}", conns_accepted: "Server hat {n} angenommen", conns_refused: "{n} abgelehnt", no_ranges: "1 (Server kann nicht aufteilen)",
     saved_in: "Ordner",
     pause: "Pause", resume: "Fortsetzen", cancel: "Abbrechen", retry: "Erneut versuchen",
@@ -1529,6 +1534,7 @@ const I18N = {
     st_queued: "в очереди", st_running: "загружается", st_paused: "на паузе", st_done: "готово", st_failed: "ошибка", st_page: "страница открыта на ТВ",
     of: "{done} из {size}", unknown_size: "{done} (размер неизвестен)",
     speed: "Скорость", average: "Средняя", left: "Осталось", conns: "Соединения",
+    conns_auto: "Автоматически (рекомендуется)", conns_auto_val: "Авто · {active} открыто из {asked}", conns_auto_idle: "Авто ({n})",
     conns_val: "{active} открыто из {asked}", conns_accepted: "сервер принял {n}", conns_refused: "{n} отклонено", no_ranges: "1 (сервер не умеет делить)",
     saved_in: "Папка",
     pause: "Пауза", resume: "Продолжить", cancel: "Отменить", retry: "Повторить",
@@ -1624,6 +1630,7 @@ const I18N = {
     st_queued: "待機中", st_running: "ダウンロード中", st_paused: "一時停止", st_done: "完了", st_failed: "失敗", st_page: "TVでページを表示中",
     of: "{done} / {size}", unknown_size: "{done}（サイズ不明）",
     speed: "速度", average: "平均", left: "残り時間", conns: "接続数",
+    conns_auto: "自動（推奨）", conns_auto_val: "自動 · {asked} 本中 {active} 本が接続中", conns_auto_idle: "自動（{n} 本）",
     conns_val: "{asked} 本中 {active} 本が接続中", conns_accepted: "サーバーが {n} 本を受け入れ", conns_refused: "{n} 本が拒否", no_ranges: "1（サーバーが分割に非対応）",
     saved_in: "フォルダー",
     pause: "一時停止", resume: "再開", cancel: "キャンセル", retry: "再試行",
@@ -2362,7 +2369,8 @@ function showFolder() {
   while (p.firstChild) box.appendChild(p.firstChild);
 }
 const savedConns = store("ps5dm.conns");
-if (savedConns) $("conns").value = savedConns;
+if (savedConns !== null && Array.prototype.some.call($("conns").options, function (o) { return o.value === savedConns; }))
+  $("conns").value = savedConns;
 $("conns").onchange = function () { store("ps5dm.conns", $("conns").value); };
 
 /* ---------- links with headers ---------- */
@@ -2525,10 +2533,13 @@ function renderDownloads() {
     } else if (d.avg > 0) {
       stats.appendChild(stat(t("average"), fmtSpeed(d.avg)));
     }
-    let c = d.ranges || d.state !== "running" ? t("conns_val", { active: d.active, asked: d.conns }) : t("no_ranges");
+    let c;
+    if (!d.ranges && d.state === "running") c = t("no_ranges");
+    else if (d.auto_conns) c = d.state === "running" ? t("conns_auto_val", { active: d.active, asked: d.conns }) : t("conns_auto_idle", { n: d.conns });
+    else c = t("conns_val", { active: d.active, asked: d.conns });
     if (d.accepted) c += " · " + t("conns_accepted", { n: d.accepted });
     if (d.refused) c += " · " + t("conns_refused", { n: d.refused });
-    if (d.state === "running" || d.accepted) stats.appendChild(stat(t("conns"), c));
+    if (d.state === "running" || d.accepted || d.auto_conns) stats.appendChild(stat(t("conns"), c));
     stats.appendChild(stat(t("saved_in"), placeText(d.dir)));
     box.appendChild(stats);
     if (d.state === "failed" && d.error && !page) { if (d.page_error) box.appendChild(el("p", "msg bad", t("page_error"))); else errBox(box, d.error); }
