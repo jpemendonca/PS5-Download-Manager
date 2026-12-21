@@ -23,6 +23,9 @@ int saved_mark_downloaded(int id);
 /* Drops a link. Returns 1 if it existed. */
 int saved_remove(int id);
 
+/* A copy of link i, counted from 0, to be freed; NULL past the last one. */
+char *saved_link(int i);
+
 /* {"saved":[{id,url,note,added,downloaded}]}, newest first; downloaded is 0 until it was. */
 void saved_json(jb_t *b);
 

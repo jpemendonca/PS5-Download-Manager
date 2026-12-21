@@ -3,6 +3,7 @@
 #include "history.h"
 #include "http.h"
 #include "log.h"
+#include "saved.h"
 #include "ui_text.h"
 #include "util.h"
 
@@ -44,6 +45,7 @@
 #define MIN_FILE     (1024 * 1024)
 #define MAX_OLD      2048
 #define MAX_TAKEN    64
+#define SAME_NAME    4           /* characters of a file's name that tell it is the same one */
 #define OLD_MS       15000       /* the most the links already there may take to read */
 
 enum { C_IDLE, C_OPENING, C_WATCHING, C_CHOOSE, C_ADDED, C_FAILED, C_CANCELLED };
@@ -81,8 +83,10 @@ static struct {
     int score;
 } g_wait[MAX_SEEN];              /* found in what was just read, to be asked for */
 static int g_nwait;
-static uint64_t g_old[MAX_OLD];   /* links that were in the browser before the page opened */
+static char *g_old[MAX_OLD];      /* links that were in the browser before the page opened */
 static int g_nold, g_reading_old;
+static char *g_saved[SAVED_MAX];  /* links of the Saved tab, which our own page brings into the browser */
+static int g_nsaved, g_ndamaged;
 static struct {
     uint64_t link, page;
 } g_taken[MAX_TAKEN];             /* files found before and the page each came from, while the payload runs */
@@ -202,10 +206,11 @@ static int has_ext(const char *s, size_t len, const char *const *list)
     return 0;
 }
 
+static const char *const k_files[] = { "zip", "rar", "7z", "pkg", "fpkg", "ffpkg", "ffpfs", "ffpfsc", "exfat", "tar", "tgz", "txz", "gz", "xz",
+                                     "zst", "bin", "iso", "img", "elf", "r00", "001", NULL };
+
 int catch_score(const char *page, const char *link)
 {
-    static const char *const files[] = { "zip", "rar", "7z", "pkg", "fpkg", "ffpkg", "ffpfs", "ffpfsc", "exfat", "tar", "tgz", "txz", "gz", "xz",
-                                         "zst", "bin", "iso", "img", "elf", "r00", "001", NULL };
     static const char *const parts[] = { "html", "htm", "php", "asp", "aspx", "js", "mjs", "css", "json", "xml", "txt", "svg", "png", "jpg",
                                          "jpeg", "gif", "webp", "avif", "ico", "woff", "woff2", "ttf", "map", "wasm", "mp3", "mp4", "webm", "m3u8", "apk", "exe", NULL };
     static const char *const ways[] = { "/d/", "/dl/", "/download", "/get/", "/dload", NULL };
@@ -219,9 +224,9 @@ int catch_score(const char *page, const char *link)
     for (const char *p = path; p < path + len; p++)
         if (*p == '/') last = p + 1;
     size_t last_len = (size_t)(path + len - last);
-    if (has_ext(last, last_len, files)) return 2;
+    if (has_ext(last, last_len, k_files)) return 2;
     /* A signed link to a store often names the file in its query */
-    if (*query == '?' && (strstr(query, "filename") || strstr(query, "disposition")) && has_ext(query, strlen(query), files)) return 2;
+    if (*query == '?' && (strstr(query, "filename") || strstr(query, "disposition")) && has_ext(query, strlen(query), k_files)) return 2;
     if (!same_site(h, ph) || len < 2 || has_ext(last, last_len, parts)) return 0;
     for (int i = 0; ways[i]; i++)
         if (!strncasecmp(path, ways[i], strlen(ways[i]))) return 1;
@@ -262,18 +267,59 @@ int catch_old_kept(const char *page, const char *link)
     return 0;
 }
 
+/* Where the last part of a link's path starts, and its length; 0 without a path */
+static size_t last_part(const char *link, size_t *len)
+{
+    char h[128];
+    const char *path;
+    *len = 0;
+    if (!split(link, h, sizeof(h), &path) || *path != '/') return 0;
+    size_t end = strcspn(path, "?#"), at = end;
+    while (path[at - 1] != '/') at--;
+    *len = end - at;
+    return (size_t)(path - link) + at;
+}
+
+/* The browser wrote a certificate over the end of an old link, and what was left passed for a new
+ * one: ".../Rayman.Legend-----BEGIN" (PS5, 21 Dec) */
+int catch_damaged(const char *known, const char *link)
+{
+    size_t klen, len, same = 0;
+    size_t kat = last_part(known, &klen), at = last_part(link, &len);
+    if (!kat || !at || !has_ext(known + kat, klen, k_files)) return 0;
+    while (known[same] && known[same] == link[same]) same++;
+    if (same >= kat + klen) {
+        /* All of it and then more; name.zip.001 is another file */
+        const char *more = link + kat + klen;
+        return *more && *more != '?' && *more != '#' && !(*more == '.' && isalnum((unsigned char)more[1]));
+    }
+    return same >= kat + SAME_NAME && !has_ext(link + at, len, k_files);
+}
+
+static int is_known(char *const *list, int n, const char *link, int damaged)
+{
+    for (int i = 0; i < n; i++)
+        if (damaged ? catch_damaged(list[i], link) : !strcmp(list[i], link)) return 1;
+    return 0;
+}
+
 static void note_link(void *ctx, const char *link)
 {
     const char *page = ctx;
     int score = catch_score(page, link);
     if (!score || g_nwait == MAX_SEEN || strlen(link) >= URL_MAX_LEN) return;
     uint64_t h = hash_of(link);
-    for (int i = 0; i < g_nold; i++)
-        if (g_old[i] == h) return;
+    if (is_known(g_old, g_nold, link, 0)) return;
     if (g_reading_old) {
         /* A file found here before is still in the browser when the same page is opened again */
         if (catch_old_kept(page, link)) return;
-        if (g_nold < MAX_OLD) g_old[g_nold++] = h;
+        if (g_nold < MAX_OLD && (g_old[g_nold] = strdup(link)) != NULL) g_nold++;
+        return;
+    }
+    if (is_known(g_old, g_nold, link, 1) || is_known(g_saved, g_nsaved, link, 1)) {
+        char shown[300];
+        http_url_for_log(link, shown, sizeof(shown));
+        if (!g_ndamaged++) log_line("catch: %s is what is left of an older link, left out", shown);
         return;
     }
     for (int i = 0; i < g_nseen; i++)
@@ -321,7 +367,8 @@ static int is_file(const char *link, int score, const char *page, int insecure, 
     return 1;
 }
 
-/* Asks for the links that were just found. Returns how many new files there are. */
+/* Asks for the links that were just found. Returns how many new files there are, without those that
+ * look like one from before. */
 static int try_links(const char *page, int insecure)
 {
     static file_t f;
@@ -346,15 +393,16 @@ static int try_links(const char *page, int insecure)
             if (!is_file(g_wait[i].url, score, page, insecure, &f)) continue;
             s->again = -1;
             catch_taken(page, g_wait[i].url);
-            f.earlier = f.name[0] && f.size > 0 && (history_has_file(f.name, f.size) || dl_has_file(f.name, f.size, g_c.download));
-            if (f.earlier) log_line("catch: %s has the name and size of a download from before", f.host);
+            f.earlier = (f.name[0] && f.size > 0 && (history_has_file(f.name, f.size) || dl_has_file(f.name, f.size, g_c.download))) ||
+                        is_known(g_saved, g_nsaved, g_wait[i].url, 0);
+            if (f.earlier) log_line("catch: %s has a file from before, the page stays open", f.host);
             pthread_mutex_lock(&g_lock);
             int known = g_c.nfile == MAX_FILES;
             for (int k = 0; k < g_c.nfile; k++)
                 known |= (!strcmp(g_c.file[k].name, f.name) && g_c.file[k].size == f.size);
             if (!known) {
                 g_c.file[g_c.nfile++] = f;
-                files++;
+                files += !f.earlier;
             }
             pthread_mutex_unlock(&g_lock);
         }
@@ -512,7 +560,9 @@ static void note_old_links(char *page)
     proc_t list[MAX_PROC];
     long long start = now_ms();
     int n = find_browsers(list, MAX_PROC);
-    g_nold = 0;
+    while (g_nold) free(g_old[--g_nold]);
+    while (g_nsaved) free(g_saved[--g_nsaved]);
+    while (g_nsaved < SAVED_MAX && (g_saved[g_nsaved] = saved_link(g_nsaved)) != NULL) g_nsaved++;
     g_reading_old = 1;
     for (int i = 0; i < n; i++) {
         do read_slice(&list[i], page);
@@ -565,7 +615,7 @@ static void *watch(void *arg)
     port = g_c.port;
     insecure = g_c.insecure;
     pthread_mutex_unlock(&g_lock);
-    g_nseen = g_nwait = g_tries = g_guesses = 0;
+    g_nseen = g_nwait = g_tries = g_guesses = g_ndamaged = 0;
     note_old_links(page);
     if (!open_browser(page)) {
         pthread_mutex_lock(&g_lock);

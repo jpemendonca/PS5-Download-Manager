@@ -242,6 +242,14 @@ int saved_remove(int id)
     return found;
 }
 
+char *saved_link(int i)
+{
+    pthread_mutex_lock(&g_lock);
+    char *url = i >= 0 && i < g_n ? strdup(g_list[i].url) : NULL;
+    pthread_mutex_unlock(&g_lock);
+    return url;
+}
+
 void saved_json(jb_t *b)
 {
     pthread_mutex_lock(&g_lock);

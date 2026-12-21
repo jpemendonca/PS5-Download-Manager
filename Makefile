@@ -48,7 +48,7 @@ test: $(DEPS_O)
 	./$(BUILD)/test_settings
 	$(CC_HOST) $(HFLAGS) $(CORE) src/pkg.c tests/test_pkg.c -lpthread -o $(BUILD)/test_pkg
 	./$(BUILD)/test_pkg
-	$(CC_HOST) $(HFLAGS) $(CORE) src/catch.c tests/test_catch.c -lpthread -o $(BUILD)/test_catch
+	$(CC_HOST) $(HFLAGS) $(CORE) src/catch.c src/saved.c tests/test_catch.c -lpthread -o $(BUILD)/test_catch
 	./$(BUILD)/test_catch
 	$(CC_HOST) $(HFLAGS) $(CORE) tests/test_torbox.c -lpthread -o $(BUILD)/test_torbox
 	./$(BUILD)/test_torbox

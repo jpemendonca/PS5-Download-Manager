@@ -38,4 +38,7 @@ void catch_taken(const char *page, const char *link);
 /* 1 when link, already in the browser before page opened, was found on that same page before. */
 int catch_old_kept(const char *page, const char *link);
 
+/* 1 when link is known, the link of a file, with its end written over by something else. */
+int catch_damaged(const char *known, const char *link);
+
 #endif /* CATCH_H */

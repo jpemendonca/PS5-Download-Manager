@@ -111,6 +111,32 @@ static void test_catch_old_kept_same_page_again_finds_its_file(void)
     check(!never, "a link never found before is not kept");
 }
 
+static void test_catch_damaged_rest_of_an_old_link_is_left_out(void)
+{
+    /* arrange */
+    const char *old = "https://vikingfile.com/d/etTUojg37C/%5BSPSX%5D-Rayman.Legends.Retold-PPSA34056.pkg";
+    /* act */
+    int cut = catch_damaged(old, "https://vikingfile.com/d/etTUojg37C/%5BSPSX%5D-Rayman.Legend-----BEGIN");
+    int longer = catch_damaged(old, "https://vikingfile.com/d/etTUojg37C/%5BSPSX%5D-Rayman.Legends.Retold-PPSA34056.pkg:");
+    /* assert */
+    check(cut, "a certificate over the end of the name");
+    check(longer, "something else right after the name");
+}
+
+static void test_catch_damaged_other_files_are_kept(void)
+{
+    /* arrange */
+    const char *old = "https://vikingfile.com/d/etTUojg37C/game.part1.rar";
+    /* act, assert */
+    check(!catch_damaged(old, old), "the link itself is whole");
+    check(!catch_damaged(old, "https://vikingfile.com/d/Zx81/game.part1.rar"), "another code of the site");
+    check(!catch_damaged(old, "https://vikingfile.com/d/etTUojg37C/game.part2.rar"), "another part");
+    check(!catch_damaged(old, "https://vikingfile.com/d/etTUojg37C/game.part1.rar?t=2"), "a new token");
+    check(!catch_damaged("https://a.example.com/x/game.zip", "https://a.example.com/x/game.zip.001"), "a longer name");
+    check(!catch_damaged("https://a.example.com/download/10023456", "https://a.example.com/download/10023499"), "numbers that start the same");
+    check(!catch_damaged("https://a.example.com", "https://a.example.com/d/1") && !catch_damaged("magnet:?xt=1", old), "no file's name to compare");
+}
+
 int main(void)
 {
     test_catch_links_every_form_is_found_whole();
@@ -118,6 +144,8 @@ int main(void)
     test_catch_score_tells_files_from_the_rest();
     test_catch_old_kept_file_of_another_page_is_left_out();
     test_catch_old_kept_same_page_again_finds_its_file();
+    test_catch_damaged_rest_of_an_old_link_is_left_out();
+    test_catch_damaged_other_files_are_kept();
     printf("test_catch: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0;
 }
