@@ -32,7 +32,7 @@ DEPS_C := $(LA_C) $(XZ_C) $(Z_C) $(ZSTD_C) $(MBED_C)
 DEPS_O := $(patsubst $(TP)/%.c,$(DEPS_BUILD)/%.o,$(DEPS_C))
 
 # Third-party code: its warnings are not ours to fix
-$(DEPS_BUILD)/%.o: $(TP)/%.c src/deps/config.h src/deps/psdm_mbedtls.h deps.mk
+$(DEPS_BUILD)/%.o: $(TP)/%.c src/deps/config.h src/deps/psdm_mbedtls.h tools/mk/deps.mk
 	@mkdir -p $(dir $@)
 	@$(DEPS_CC) -O2 -w $(DEPS_FLAGS) -DHAVE_CONFIG_H -DLIBARCHIVE_STATIC -DLZMA_API_STATIC -DZSTD_DISABLE_ASM=1 $(DEPS_INC) \
 	    -I$(XZ)/common -I$(XZ_L)/common -I$(XZ_L)/check -I$(XZ_L)/lz -I$(XZ_L)/lzma -I$(XZ_L)/rangecoder -I$(XZ_L)/delta \

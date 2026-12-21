@@ -5,7 +5,7 @@ include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 DEPS_CC := $(CC)
 DEPS_BUILD := build/ps5/deps
 all:
-include deps.mk
+include tools/mk/deps.mk
 
 VERSION   := $(shell sed -E -n 's/.*define PSDM_VERSION[[:space:]]+"([^"]+)".*/\1/p' src/version.h | tr -d '\r')
 BUILD_NUM := $(shell sed -E -n 's/.*define PSDM_BUILD[[:space:]]+([0-9]+).*/\1/p' src/version.h | tr -d '\r')
@@ -57,7 +57,7 @@ $(GEN)/launcher_icon.h: assets/launcher/icon0.png tools/embed_web.py
 	python3 tools/embed_web.py $< $@ LAUNCHER_ICON
 $(BUILD)/launcher.o: $(GEN)/launcher_icon.h
 
-$(GEN)/certs_pem.h: certs/mozilla-roots.pem tools/embed_web.py
+$(GEN)/certs_pem.h: assets/certs/mozilla-roots.pem tools/embed_web.py
 	@mkdir -p $(GEN)
 	python3 tools/embed_web.py $< $@ CERTS_PEM
 $(BUILD)/http.o: $(GEN)/certs_pem.h

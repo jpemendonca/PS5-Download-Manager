@@ -15,7 +15,7 @@ all: ps5
 
 DEPS_CC := $(CC_HOST)
 DEPS_BUILD := $(BUILD)/deps
-include deps.mk
+include tools/mk/deps.mk
 ARC := src/arc.c src/arc_rar.c src/arc_7z.c src/arc_zip.c src/extract.c
 HDEPS := $(DEPS_INC) -DHAVE_CONFIG_H -D__LIBARCHIVE_BUILD
 
@@ -23,7 +23,7 @@ ps5:
 ifndef PS5_PAYLOAD_SDK
 	$(error PS5_PAYLOAD_SDK is undefined: export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk)
 endif
-	$(MAKE) -f ps5.mk
+	$(MAKE) -f tools/mk/ps5.mk
 
 test: $(DEPS_O)
 	@mkdir -p $(GEN)

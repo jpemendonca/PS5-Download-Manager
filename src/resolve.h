@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-/* The link of the file itself, for the page links of the sites in SPECS.md. Asks the site for its
+/* The link of the file itself, for the page links of the sites in docs/SPECS.md. Asks the site for its
  * page when that is the only way. Returns 0 for any other link, and when the page has no file. */
 int resolve_link(const char *url, int insecure, const http_opts_t *opts, char *out, size_t n);
 

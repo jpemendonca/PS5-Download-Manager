@@ -1,7 +1,7 @@
 #ifndef WEB_H
 #define WEB_H
 
-/* The page and its HTTP API on `port`, served from its own thread. The routes are in SPECS.md,
+/* The page and its HTTP API on `port`, served from its own thread. The routes are in docs/SPECS.md,
  * "Contracts". */
 
 /* Starts the server. log_path is the file /api/log reads. Returns 1 on success. */

@@ -324,7 +324,7 @@ static void reuse_record_fallback(int *sess_fails, int *sess_no_reuse, const cha
 
 #ifdef __PROSPERO__
 
-#include "certs_pem.h"  /* generated from certs/mozilla-roots.pem by tools/embed_web.py */
+#include "certs_pem.h"  /* generated from assets/certs/mozilla-roots.pem by tools/embed_web.py */
 
 int sceNetInit(void);
 int sceNetPoolCreate(const char *name, int size, int flags);
