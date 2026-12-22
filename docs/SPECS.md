@@ -19,7 +19,7 @@ In scope:
 - Page and notifications in English, Portuguese, Spanish, French, German, Russian and Japanese, following the console's language (English for any other). The page can also be switched by hand.
 
 Out of scope:
-- Torrents, Mega, and signing in to sites. A link that needs the browser's cookies is taken with them, pasted by the user.
+- Mega, and signing in to sites. A link that needs the browser's cookies is taken with them, pasted by the user.
 - Saves, payload loading, or anything else ProsperoMgr does beyond files and PKGs.
 - Uploading files from the PC to the console.
 
@@ -54,7 +54,8 @@ One process, with these threads:
 | link check | `dl.c` | Looks at a link given while another download runs, so that a page opens without waiting |
 | pkg, pkg scan | `pkg.c` | Hands packages to the PS5's installer one at a time; looks for packages when asked |
 | catch | `catch.c` | Only while a site's page is open for a download: looks for its link |
-| torbox | `torbox.c` | Only while a magnet link is in the list: sends it to TorBox and follows it until its files can be downloaded |
+| torrent | `torrent.cpp` | The torrent list: starts, stops, saves and follows them. libtorrent has its own threads for the network (1), the disk (4) and hashing (2), while its session is open |
+| torbox | `torbox.c` | Only while a link is in the TorBox list: sends it to TorBox and follows it until its files can be downloaded |
 
 Shared state goes through small mutex-guarded structs. No thread holds a lock while doing network or disk I/O.
 
@@ -102,11 +103,42 @@ Only links are kept, in memory, and they are gone when it ends. The log has host
 
 The site cannot be shown inside our own page: the sites refuse frames, and a page cannot read the clicks of another site. Sites that need their own cookie for the file may still refuse the payload.
 
+### Torrents
+
+`torrent.cpp` downloads and seeds torrents on the console with libtorrent-rasterbar 2.1.3 (maintainer, 21 Dec). libtorrent needs only Boost's headers, and OpenSSL is a static library, so nothing is needed on the console. The ELF went from 3.4 MB to about 17 MB.
+
+- `torrent.h` is plain C (`tor_*`). No exception crosses it. `tor_rules.c` holds the decisions that need no engine. If libtorrent does not start, the rest of the payload works and the tab says so.
+- **Who it talks to.** Trackers, DHT nodes (first `dht.libtorrent.org`) and the other people in a torrent, who all see the console's IP address. The page says so once, and `accepted` is kept: before it nothing can be added. The session opens when a torrent first needs it and closes 30 s after the last one leaves, so who uses no torrents never contacts anyone.
+- **Looking for people.** The DHT is asked again 4 s after a torrent starts, then at growing intervals up to 5 minutes, while nobody is found. libtorrent asks once, before its DHT knows anybody, and again only 15 minutes later.
+- **The list is ours.** A torrent is in libtorrent's session only while it gets its details, downloads or seeds. Paused, waiting for the choice of files, finished and failed ones exist only in the list and in their `.resume` file.
+- **States:** `getting` (details of a magnet, or the `.torrent` of a link), `choosing`, `downloading`, `seeding`, `finished`, `failed`. `sub` says more: `checking`, `paused`, `queued`, `no_peers`, `no_drive`. `why` says how a finished one ended: `ratio`, `user`, `noseed`, `moved`, `deleted`, `missing`.
+- **Nothing is downloaded before the user chooses** the files and the folder.
+- **Limits:** 3 downloading and 5 seeding at once, the others wait in line; 200 connections; 64 MB waiting for the disk; at most 200 torrents in the list and 20,000 files in one. Port 28130, or one of the next 20 when it is taken, opened on the router with UPnP and NAT-PMP unless the user turns that off.
+
+Drives:
+
+- On the internal drive pieces go where they belong, in any order.
+- On exFAT and FAT32 (`fs_writes_in_order()`) a write far past the end makes the drive fill the gap with zeros (issue 7). There, pieces are asked for in order inside a window of 256 MB, or 16 pieces if that is more, that starts at the first missing one. When that piece has nobody to give it for 60 s, the window doubles. The file grows as it is written: libtorrent's `ftruncate` to the full size is replaced by `tor_set_file_size`. Not measured on the PS5 yet.
+- Names go through the same cleaning as downloads. Symbolic links in a torrent are never created. A torrent with a file over 4 GB is refused on FAT32. The files chosen and 256 MB must fit before it starts.
+- When files with the torrent's names exist, they are checked first, without writing. If every wanted one that exists has something of the torrent, it goes on from there, which is also how to seed what is already on the drive. If not, the torrent goes to `<name> (1)`. A file that is not from the torrent is never written over.
+- A drive taken out holds its torrents until it is back.
+
+Seeding:
+
+- It starts when the download ends and stops at a ratio of 1.0. The settings and each torrent can say another ratio, never to stop, or not to seed. Our thread does the stopping: libtorrent only lowers the priority.
+- The upload limit is 2 MB/s at first. The speed limit of the Downloads tab holds for HTTP and torrents together: torrents get what HTTP leaves, never less than a tenth, which HTTP leaves free while one downloads.
+- Downloading keeps the console awake and refuses an update, until it goes 10 minutes without data. Seeding does neither, unless the user asks to stay awake.
+- The file manager asks for the files before it moves, renames or deletes them (`fs_set_let_go`). The torrent closes them, the work is done, and seeding goes on from the new place. When only a part was moved, or something was deleted, seeding ends and the page says why. A torrent that has not finished keeps its files locked, as a download does, and the search for packages leaves its files out.
+
+After rest mode the session's sockets are opened again. The log has the first 8 characters of a torrent's hash and our id, never a magnet, a tracker's path (it often carries the user's key) or somebody's address.
+
+libtorrent makes its threads with the system's stack, which is small on the PS5, so `pthread_create` is wrapped at link time to give 1 MB to any thread that asks for no size.
+
 ### TorBox
 
-A magnet link goes through the user's TorBox account (`torbox.c`, maintainer, 5 Dec), and so does any other link when the user ticks "Use TorBox" under the link box (maintainer, 6 Dec). The box shows only with a key saved; a magnet link ticks it and locks it. TorBox downloads the torrent, or the file of the site, on its servers, and the PS5 downloads the files from TorBox over HTTPS with the usual engine. There is no torrent code in the payload.
+A link goes through the user's TorBox account (`torbox.c`, maintainer, 5 Dec) when "Use TorBox" is ticked under the link box. The box shows only with a key saved. It comes ticked for a magnet link, unless the user unticked it for the last one; unticked, or without a key, a magnet goes to "Torrents" above. TorBox downloads the torrent, or the file of the site, on its servers, and the PS5 downloads the files from TorBox over HTTPS with the usual engine.
 
-1. The user saves a TorBox API key on the page. It is checked with `GET /user/me` and kept in `settings.json`. It is never shown again, never sent to the page, and never logged. Without a key, a magnet link is refused with a message that says what is missing.
+1. The user saves a TorBox API key on the page. It is checked with `GET /user/me` and kept in `settings.json`. It is never shown again, never sent to the page, and never logged.
 2. A pasted `magnet:` link is sent to `POST /torrents/createtorrent` (multipart, field `magnet`); another link to `POST /webdl/createwebdownload` (field `link`). One already in TorBox's cache is ready at once.
 3. Every 5 seconds `GET /torrents/mylist?id=` or `/webdl/mylist?id=` (with `bypass_cache`) gives its progress, which the page shows. It is ready when `download_finished` and `download_present` are true. A torrent TorBox queued comes back without an id: it is looked for by its hash in the list.
 4. One file: it becomes a download. Several: the page asks which, all ticked at first.
@@ -136,7 +168,7 @@ The payload updates itself from this repository's latest GitHub release (`update
 5. The downloaded file stays in `/data/ps5dm/update/` alongside `version.txt`. When an older copy is started later (after a reboot, from a USB drive, Payload Manager, ProsperoMgr or any loader, even offline), before showing its notification or starting its server, it checks `/data/ps5dm/update/`: if a valid newer copy of PS5 Download Manager is waiting there (checked by `ps5dm-version:<version>` in the binary, falling back to `version.txt` for 1.3.0), it sends it to `127.0.0.1:9021` and exits, just as ProsperoMgr does (maintainer, 12 Dec). If a newer copy is started by hand, any older staged file in `update/` is removed.
 6. Without elfldr on 9021, the file waits in `/data/ps5dm/update/` and a notification and the page say to send it with the loader.
 
-An update is refused while `console_busy()` is true (a download running or queued, a file job, an install, a page being read, a TorBox link): the page says to wait for them to finish. There are no automatic updates and no setting for them: the first version had both, behind a click on the version in the header, and the maintainer found it too hidden (PS5, 10 Dec). The balloon can be closed; it comes back on the next visit or the next version.
+An update is refused while `console_busy()` is true (a download running or queued, a file job, an install, a page being read, a TorBox link, a torrent downloading): the page says to wait for them to finish. There are no automatic updates and no setting for them: the first version had both, behind a click on the version in the header, and the maintainer found it too hidden (PS5, 10 Dec). The balloon can be closed; it comes back on the next visit or the next version.
 
 What the PC cannot check: that the loader has elfldr on 9021, and that the hand-over works on the PS5.
 
@@ -150,7 +182,7 @@ The tile opens `/start` (`web/start.html`), not the page. Its AppCache manifest 
 
 - The page sends it directly from the browser with `fetch`, to `https://omnipad-diagnostics.omnipad-diagnostics.workers.dev/v1/reports`. The payload sends nothing.
 - The button opens a dialog that says what goes, with an optional message. Nothing leaves until the user presses Send in it.
-- A report holds the end of the log (up to 200 KB, read in `/api/log` pages), a diagnostics text the page builds, the version, build, firmware and the message. The text has the downloads (host and path, never the query), the file job, the TorBox list, the settings (whether a TorBox key is saved, never the key), the last finished downloads and the browser's user agent.
+- A report holds the end of the log (up to 200 KB, read in `/api/log` pages), a diagnostics text the page builds, the version, build, firmware and the message. The text has the downloads (host and path, never the query), the file job, the TorBox list, the torrents (state, sizes, speeds, ratio and counts, never a name, a folder or a message), the settings (whether a TorBox key is saved, never the key), the last finished downloads and the browser's user agent.
 - A body too big is sent again with half the log. The answer's 4-character code is shown to copy. 429 and 503 say to try later; when the request fails, the page says to send it from a phone on the same network, or to copy the diagnostics into an issue.
 
 ### PKGs
@@ -214,6 +246,10 @@ The tile opens `/start` (`web/start.html`), not the page. Its AppCache manifest 
 | `/data/ps5dm/pkg.json` | Packages waiting, being installed, and done |
 | `/data/ps5dm/settings.json` | Speed limit, favourite folders and the TorBox key |
 | `/data/ps5dm/torbox.json` | Magnet links waiting for TorBox |
+| `/data/ps5dm/torrents.json` | The torrents and their settings |
+| `/data/ps5dm/torrents/<hash>.resume`, `/data/ps5dm/torrents/session` | What libtorrent needs to go on with each torrent, the torrent inside; its DHT nodes. Saved on every change, every minute while something downloads, and on the way out |
+| `/data/ps5dm/roots.pem` | The Mozilla roots, for OpenSSL to check HTTPS trackers |
+| `.<hash>.parts`, in the torrent's folder | Pieces shared with files that were left out. Goes with the torrent |
 | `/user/app/PSDM00001/sce_sys/` | Media tab tile: `param.json` (`deeplinkUri` `http://127.0.0.1:8130/start`) and `icon0.png` |
 
 ## Contracts
@@ -254,6 +290,15 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `POST /api/torbox/key` | `{key}`: check the key with TorBox and save it; `""` removes it |
 | `POST /api/torbox/pick` | `{id, files: [file ids]}`: download these files of a torrent that asks |
 | `DELETE /api/torbox/<id>` | Take a magnet link off the list. It stays in the TorBox account. |
+| `POST /api/torrents` | `{link, dir}`: a magnet, or a link to a `.torrent`. Returns the id. Nothing downloads until `/start` |
+| `POST /api/torrents/file?dir=` | The same with the bytes of a `.torrent` as the body, up to 10 MB |
+| `POST /api/torrents/open` | `{path, dir}`: the same with a `.torrent` on a drive |
+| `GET /api/torrents/<id>` | `{id, state, hash, piece, name, dir, error, files: [{i, size, done, want, path}], trackers: [{ok, host, answer}]}` |
+| `POST /api/torrents/<id>/start`, `/files` | `{files: [i], dir?}`: start with these files, in this folder; change which ones are wanted |
+| `POST /api/torrents/<id>/pause`, `/resume`, `/check` | Pause, go on (also after a failure), check the files again |
+| `POST /api/torrents/<id>/seed` | `{on, goal?}`: seed, or stop. `goal` is the ratio times 100, 0 for none, -1 without end, -2 as the settings say |
+| `DELETE /api/torrents/<id>?files=0\|1` | Take it off the list; with `1`, delete its files too |
+| `POST /api/torrents/settings` | Any of `{up_limit, ratio, awake, map_port, accepted}`. `/api/state` has them in `torrent`, with the speeds, the port and whether it is `open`, `mapped` or `closed`; `torrents` is the list |
 | `GET /api/fs/roots` | Mounted roots with free and total space |
 | `GET /api/fs/list?path=` | Entries: name, type, size, modified time |
 | `POST /api/fs/mkdir` | `{path}` |
@@ -269,7 +314,7 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `GET /api/log[?since=N]` | Up to 32 KB of the log: the end, or from `since` on. `X-Log-Offset` says where the next read starts. |
 | `POST /api/exit` | Stop the payload. Running downloads are saved and resume on the next start. |
 
-Notifications: started (with the address), stopped (not when a newer copy replaces it: that "stopped" came after the new copy's "started", PS5 10 Dec), updating, update downloaded but not started, download started (also on resume), download finished, download failed, extraction finished, extraction failed (not when it only needs the password), package installed, package not installed, link found on an open page.
+Notifications: started (with the address), stopped (not when a newer copy replaces it: that "stopped" came after the new copy's "started", PS5 10 Dec), updating, update downloaded but not started, download started (also on resume), download finished, download failed, torrent finished, torrent failed, extraction finished, extraction failed (not when it only needs the password), package installed, package not installed, link found on an open page.
 
 The console draws its notifications and closes them by itself. On the page, the card of a file job and the card of a link search get a close button once they end; a closed card comes back only with the next job or search. A file job that worked goes by itself after 8 s; one that failed stays until it is closed, so its reason is not missed. The update and support balloons have their own close button.
 
@@ -281,6 +326,7 @@ The policy is to test the main path only.
 
 - Host tests (`make test`) cover what runs without a PS5: the segment planner and the split rule, `Content-Range` and `Content-Disposition` parsing, file name cleaning, the state file round trip, and the path checks of the file manager.
 - `tests/test_dl_local.c` runs the real engine over the host HTTP client against a local server written in the test. The server can refuse ranges, cut connections, answer slowly per connection, and change the file between runs. It checks that the file comes out byte for byte, that resume keeps what was done, and that a changed file restarts.
+- `tests/test_torrent.cpp` runs the real torrent engine against other libtorrent sessions on `127.0.0.1`, with DHT, local peers and port mapping off, so nothing leaves the PC: files byte for byte, one left out, a magnet, a restart in the middle on both kinds of drive, the end of seeding, a move while seeding, a file of somebody else in the way, a damaged piece, and hostile `.torrent` files. `tests/test_tor_rules.c` covers the rules.
 - File manager operations are tested on a temporary folder on the host.
 - `tests/test_pkg.c` covers what packages say about themselves, the order of installation and the extraction history, over a stand-in installer. `tests/test_catch.c` covers finding links in bytes and telling files from the rest. Reading the browser and the real installer exist only on the PS5.
 - `tests/test_resolve.c` covers the page links, `tests/test_settings.c` the settings, and `tests/test_curl.js` the cURL reader (run where node is installed).
@@ -303,12 +349,13 @@ GitHub releases on `jpemendonca/PS5-Download-Manager`. Asset: `PS5-Download-Mana
 
 ## Decisions
 
+- **2026-12-21: torrents on the console itself** (maintainer), with a tab to follow them and stop seeding. This replaces the decision of 5 Dec; TorBox stays as an option. libtorrent was chosen over libtransmission (it wants C++20 and about ten more libraries), aria2 (no uTP and no port mapping) and an engine of our own (years of work). Seeding is on with an end, ratio 1.0, so that the PS5 gives back what it took and then stops.
 - **2026-12-20: files on exFAT and FAT32 are written in order** (maintainer, after issue 7). Downloads to a USB drive crawled and could not be paused or cancelled, and the space was taken by the `.part` file. Writing the parts where they go made the drive fill the file with zeros first. Connections now fetch 4 MiB chunks in order and wait to write them; the internal drive keeps the segments. This costs up to 4 MiB of memory per connection on those drives, against 1 MiB elsewhere.
 
 - **2026-12-18: a Help tab, an extraction section, and rest mode left to the warnings** (maintainer, after b58 on the PS5 and report 6MFA). A friend of the maintainer put the PS5 in rest mode during a download and it crashed on waking: the log shows the page's socket closing, every connection losing the network, then nothing. The maintainer judged rest mode a known weakness of jailbroken consoles, not ours, so the payload does nothing about it; a Help tab answers the common questions with it first, and a line under Downloads asks not to use rest mode while something downloads or extracts. The extraction running now is shown like a download, with its history, in one Extractions card on the Downloads tab; the file job notice at the top stays, one line on a solid background (theme art showed through it). The extract window says in full where the files will go, the archive password is typed in plain view, and the QR screen on the PS5 has an arrow saying the page goes on below.
 - **2026-12-18: pictures of games, and a review by game before installing** (maintainer, after ProsperoMgr 1.2.1; no code taken from it). Packages show the `icon0.png` they carry, game and app folders show `sce_sys/icon0.png` and their name, and anything else falls back to the installed game's picture in `/user/appmeta`. The PS5's own app database would find more pictures, but reading it needs SQLite, a new dependency. The window before installing groups packages by game, numbers them in install order, colours their type and warns about a missing base game or a game already installed. Picking several packages at once in the Install PKG tab and skipping the updates of a base game that failed were left out (maintainer: they could complicate things).
 - **2026-12-18: a support balloon now and then** (maintainer). At the top of the page, where the update balloon goes, and never with it: "Enjoying PS5 Download Manager? If it helped you, consider supporting the project.", with Support (the same window) and a close button. It comes from the second finished download in the history. Closed, it comes back 7 days later; after Support, 30 days later. The PS5 keeps the date in `settings.json` (`support_after`), so an answer on the phone also holds on the TV. The maintainer first heard "after the 5th download" and found it too rare.
-- **2026-12-05: magnet links through TorBox, not torrent code** (maintainer). A torrent library needs Boost and OpenSSL ported to the PS5; TorBox needs only the HTTP client. `api.torbox.app` is the one host the payload asks on its own, and only with the user's key. A file found on a page is no longer taken for another page's file, and one like a download from before is asked about.
+- **2026-12-05: magnet links through TorBox, not torrent code** (maintainer; replaced on 21 Dec). A torrent library needs Boost and OpenSSL ported to the PS5; TorBox needs only the HTTP client. `api.torbox.app` is the one host the payload asks on its own, and only with the user's key. A file found on a page is no longer taken for another page's file, and one like a download from before is asked about.
 
 - **2026-12-04: a Support button on the page** (maintainer). It opens a window with LivePix (Pix, from Brazil) and Ko-fi (card or PayPal), each with a QR code drawn by the page itself and, off the TV, a link. Nothing is fetched: the user's phone opens the site. Ko-fi replaces Buy Me a Coffee, which keeps 5% of each gift.
 - **2026-12-04: free space is checked before an installation** (maintainer). Games go to the console's own storage (`/user`), so a package is refused when it does not fit there with 512 MB to spare, both when it is queued and when its turn comes. The page shows the space left after it, as ProsperoMgr does. Every Install button first asks, in a window with what the packages need, what is free now and what will be free after; when they do not fit, the window only goes back. Downloads and extractions already checked their space; their message is now shown in the user's language.

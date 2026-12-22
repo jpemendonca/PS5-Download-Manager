@@ -1,6 +1,8 @@
 # Torrents: the plan
 
-Branch `feat/torrents`, off `main` at 2.1.0 plus the automatic connections fix. Written 21 Dec 2026. Nothing here is built yet.
+Branch `feat/torrents`, off `main` at 2.1.0 plus the automatic connections fix. Written 21 Dec 2026.
+
+**Status, 21 Dec:** steps 1, 3, 4 and 5 are done and pass on the PC; what they settled is in `docs/SPECS.md`, "Torrents". The ELF is about 17 MB. The probe of step 2 is ready on `spike/torrent-ps5` and was not run on the PS5 yet, so its table has no answers, and the rule for exFAT was only checked on the PC. Step 6 is the test on the PS5.
 
 The maintainer asked for downloading torrents on the PS5 itself, with a good engine that also seeds, and a Torrents tab to follow them and stop seeding. The choices below were left to the agent. This replaces the decision of 5 Dec ("magnet links through TorBox, not torrent code"). TorBox stays as an option.
 
