@@ -606,6 +606,13 @@ static int note_open(int id)
     return 1;
 }
 
+/* The download shows as failed a moment before its page is opened */
+static int opened_times(int count)
+{
+    for (int i = 0; i < 200 && g_open_count < count; i++) sleep_ms(10);
+    return g_open_count == count;
+}
+
 static void test_dl_page_link_just_given_is_opened_once(void)
 {
     /* arrange: one download runs, slowly */
@@ -618,7 +625,7 @@ static void test_dl_page_link_just_given_is_opened_once(void)
     int id = add("/page", 4);
     view_t v = wait_for(id, 0);
     /* assert */
-    check(!strcmp(v.state, "failed") && v.page && g_opened == id && g_open_count == 1, "open: a page is opened though another download runs");
+    check(!strcmp(v.state, "failed") && v.page && opened_times(1) && g_opened == id, "open: a page is opened though another download runs");
     check(!strcmp(view(busy).state, "running"), "open: which goes on");
     dl_remove(busy);
     for (int i = 0; i < 200 && exists_in_dl("game.bin.part"); i++) sleep_ms(50);
@@ -628,7 +635,7 @@ static void test_dl_page_link_just_given_is_opened_once(void)
     check(v.page && g_open_count == 1, "open: a link found by the payload itself is not");
     dl_retry(id, -1);
     wait_for(id, 0);
-    check(g_open_count == 2, "open: a retry by the user is");
+    check(opened_times(2), "open: a retry by the user is");
     dl_set_page_opener(NULL);
     dl_remove(id);
 }
