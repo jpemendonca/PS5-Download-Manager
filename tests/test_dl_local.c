@@ -109,7 +109,13 @@ static void *serve_one(void *arg)
             send_all(fd, hdr, (size_t)k);
             break;
         }
+        /* A connection the client just closed counts as open until the next write to it fails */
         pthread_mutex_lock(&S.lock);
+        for (int i = 0; i < 10 && S.max_conns && S.open >= S.max_conns; i++) {
+            pthread_mutex_unlock(&S.lock);
+            sleep_ms(5);
+            pthread_mutex_lock(&S.lock);
+        }
         int seed = S.seed, ranges = S.ranges, slow = S.slow_us, full = S.max_conns && S.open >= S.max_conns;
         long long cut = -1;
         if (!full) {
