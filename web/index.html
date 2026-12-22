@@ -432,6 +432,17 @@ footer .support-foot { color: #f9a8d4; }
 .saved-name { word-break: break-word; }
 .saved-link { margin: 2px 0 0; font-size: .82em; color: var(--ink-dim); word-break: break-all; }
 #page-saved input[type=text] { width: 100%; }
+.tab-n { min-width: 1.5em; padding: 0 .4em; border-radius: 999px; background: var(--ps-cyan); color: #04101f; font-size: .8em; line-height: 1.5; text-align: center; }
+.tor-now { display: flex; flex-wrap: wrap; gap: 6px 22px; margin: 0 0 16px; font-size: .92em; color: var(--ink-dim); font-variant-numeric: tabular-nums; }
+.tor-now b { color: var(--ink); }
+.badge.seeding { color: #6ee7b7; background: rgba(52, 211, 153, .16); border-color: rgba(52, 211, 153, .35); }
+.tor-files { max-height: 40vh; overflow: auto; margin: 8px 0; padding-right: 6px; }
+.tor-files .check { margin-top: 8px; }
+.tor-files .check span, .tor-tr { min-width: 0; overflow-wrap: anywhere; }
+.tor-files small { color: var(--ink-dim); white-space: nowrap; }
+#tor-lists .name + .stats { margin-top: 8px; }
+.modal h4 { margin: 16px 0 4px; }
+.tor-hash { font-family: ui-monospace, Consolas, monospace; font-size: .8em; overflow-wrap: anywhere; }
 #page-saved .card > .hint { margin-bottom: 12px; }
 .report-code { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 4px 0 10px; }
 .report-code b { font-family: ui-monospace, Consolas, monospace; font-size: 1.8em; letter-spacing: .12em; color: #fff; }
@@ -615,6 +626,7 @@ main > .card, main > section:not(#page-dl), .dl-grid, footer { max-width: 1440px
 /* Only the PS5's browser hides that the page scrolls; phones and computers show it */
 body:not(.tv) .scroll-more { display: none; }
 body.tv .scene { padding-bottom: max(3vw, 64px); }
+@media (max-width: 520px) { #tab-tor { position: relative; } #tor-n { position: absolute; top: 2px; left: calc(50% + 8px); font-size: .9em; } }
 @media (max-width: 520px) { #tab-help { flex: 0 0 auto; } #tab-help span { display: none; } }
 .scene .or { font: 700 max(14px,1.05vw) var(--display); text-transform: uppercase; }
 .scene .addr { display: block; font: 900 4vw/1.18 Consolas,monospace; letter-spacing: -.055em; }
@@ -662,8 +674,10 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
 [data-theme="cartucho"] #fs-list .nm, [data-theme="arcade"] #fs-list .nm { flex-basis: 100%; font: bold 1em var(--display); }
 [data-theme="cartucho"] #fs-list .dt, [data-theme="arcade"] #fs-list .dt { font-size: .72em; white-space: normal; }
 [data-theme="cartucho"] #fs-list .go, [data-theme="arcade"] #fs-list .go { margin-left: auto; }
+@media (min-width: 1361px) and (max-width: 1700px) { nav button { padding-inline: 10px; } }
 @media (min-width: 1151px) and (max-width: 1360px) {
-  nav button { padding-inline: 10px; }
+  nav { gap: 0; }
+  nav button { padding-inline: 7px; gap: 5px; }
   header h1 { font-size: .9em; }
 }
 @media (max-width: 980px) {
@@ -862,6 +876,10 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
         <span data-t="tab_downloads"></span>
       </button>
+      <button id="tab-tor" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 20V5m0 0L4 9m4-4 4 4"/><path d="M16 4v15m0 0-4-4m4 4 4-4"/></svg>
+        <span data-t="tab_tor"></span><b class="tab-n" id="tor-n" hidden></b>
+      </button>
       <button id="tab-saved" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
         <span data-t="tab_saved"></span>
@@ -963,6 +981,39 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
     </div>
   </section>
 
+  <section id="page-tor" hidden>
+    <div class="dl-grid">
+      <div class="dl-side">
+        <div class="card">
+          <h2 data-t="tor_add_t"></h2>
+          <label for="tor-url" data-t="tor_link"></label>
+          <textarea id="tor-url" rows="1" spellcheck="false" autocomplete="off" placeholder="magnet:?xt=urn:btih:…"></textarea>
+          <label data-t="folder"></label>
+          <div class="row"><div class="folder grow" id="tor-folder"></div><button class="btn" id="tor-pick" data-t="choose"></button></div>
+          <div class="row" style="margin-top:16px"><button class="btn primary grow" id="tor-add" data-t="tor_add"></button><button class="btn" id="tor-file-btn" data-t="tor_file"></button></div>
+          <input type="file" id="tor-file" hidden>
+          <p class="msg" id="tor-msg" hidden></p>
+        </div>
+        <details class="card" id="tor-set">
+          <summary data-t="tor_set"></summary>
+          <label for="tor-up" data-t="tor_up_limit"></label>
+          <select id="tor-up"></select>
+          <label for="tor-goal" data-t="tor_goal"></label>
+          <select id="tor-goal"></select>
+          <label class="check"><input type="checkbox" id="tor-awake"><span data-t="tor_awake"></span></label>
+          <label class="check"><input type="checkbox" id="tor-map"><span data-t="tor_map"></span></label>
+          <p class="hint" data-t="tor_set_hint"></p>
+        </details>
+      </div>
+      <div class="dl-main">
+        <p class="msg bad" id="tor-off" hidden></p>
+        <div class="tor-now" id="tor-now" hidden></div>
+        <p class="rest-hint" id="tor-rest" data-t="rest_hint" hidden></p>
+        <div id="tor-lists"></div>
+      </div>
+    </div>
+  </section>
+
   <section id="page-saved" hidden>
     <div class="dl-grid">
       <div class="dl-side">
@@ -1001,6 +1052,7 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
           <b class="count" id="fs-count"></b>
           <button class="btn small primary" id="fs-install"></button>
           <button class="btn small primary" id="fs-extract"></button>
+          <button class="btn small primary" id="fs-torrent"></button>
           <button class="btn small" id="fs-move"></button>
           <button class="btn small" id="fs-copy"></button>
           <button class="btn small" id="fs-rename"></button>
@@ -1141,17 +1193,31 @@ const I18N = {
     catch_failed_nothing: "No file link appeared in 2 minutes. Try again and press the site's download button on the TV.",
     catch_failed_download: "A link appeared, but the site did not give the file to the PS5 Download Manager. Use \"New link\".",
     catch_stop: "Stop", catch_take: "Download this one", tb_use: "Use TorBox",
-    tb_hint: "Paste a magnet link, or tick Use TorBox under the link box, and TorBox downloads it for the PS5. It needs your TorBox API key: torbox.app, Settings, API key.",
-    tb_key: "TorBox API key", tb_save: "Save key", tb_saved: "TorBox key saved. Magnet links go through TorBox, and any other link when you tick Use TorBox.", tb_remove_key: "Remove key",
-    tb_key_ok: "Key accepted.", tb_need_key: "A magnet link needs your TorBox key. Save it in the TorBox box.",
+    tb_hint: "TorBox is an optional service that downloads for you. Tick Use TorBox under the link box and it sends the file to the PS5. It needs your TorBox API key: torbox.app, Settings, API key.",
+    tb_key: "TorBox API key", tb_save: "Save key", tb_saved: "TorBox key saved. A link goes through TorBox when Use TorBox is ticked. For magnet links it starts ticked.", tb_remove_key: "Remove key",
+    tb_key_ok: "Key accepted.",
     tb_magnet: "Magnet link",
     tb_st_adding: "Sending to TorBox", tb_st_waiting: "In TorBox", tb_st_choose: "Choose", tb_st_failed: "Failed",
     tb_in: "TorBox has", tb_choose: "Which files do you want?", tb_take: "Download the ticked files", tb_none: "Tick at least one file.",
     tb_retrying: "TorBox did not answer. Trying again. ({error})", tb_remove: "Remove",
     tb_bad_key: "TorBox did not accept this key.", tb_not_key: "This is not a TorBox key. It is at torbox.app, Settings, API key.",
     tb_gone: "This torrent is no longer in your TorBox account.",
+    tab_tor: "Torrents", tor_add_t: "Add a torrent", tor_link: "Magnet link, or link to a .torrent", tor_add: "Add", tor_file: "Open a .torrent file", tor_open: "Open torrent",
+    tor_set: "Torrent settings", tor_up_limit: "Upload limit", tor_goal: "Stop seeding", tor_goal_n: "After sending {n}x its size", tor_goal_never: "Only when I stop it", tor_goal_none: "Do not seed",
+    tor_goal_def: "As in the settings", tor_awake: "Keep the PS5 awake while seeding", tor_map: "Open the port on the router by itself", tor_set_hint: "The speed limit on the Downloads tab holds for torrents too.", tor_rate_down: "Receiving", tor_rate_up: "Sending",
+    tor_port: "Port {n}", tor_port_open: "open", tor_port_mapped: "opened on the router", tor_port_closed: "closed: it works, with fewer peers", tor_port_wait: "checking", tor_l_down: "Downloading",
+    tor_l_seed: "Seeding", tor_l_done: "Finished", tor_none: "No torrents yet. Paste a magnet link or open a .torrent file.", tor_seed_hint: "What is finished here is being sent to other people. Stopping keeps the files.", tor_st_getting: "getting the details", tor_st_choosing: "choose the files",
+    tor_st_checking: "checking", tor_st_downloading: "downloading", tor_st_no_peers: "looking for people", tor_st_queued: "in line", tor_st_paused: "paused", tor_st_seeding: "seeding",
+    tor_st_no_drive: "drive not connected", tor_st_finished: "finished", tor_st_failed: "failed", tor_peers: "People", tor_peers_v: "{n}, {s} with everything", tor_sent: "Sent",
+    tor_sent_v: "{size} ({ratio}x)", tor_until: "Stops", tor_choose: "Choose the files", tor_sel: "{n} of {total} files · {size} · {free} free on the drive", tor_more: "And {n} more files. They follow Select all.", tor_later: "Not now",
+    tor_stop: "Stop seeding", tor_again: "Seed again", tor_details: "Details", tor_files: "Files", tor_trackers: "Trackers", tor_tr_ok: "answering",
+    tor_tr_wait: "no answer yet", tor_check: "Check the files again", tor_rm_t: "Remove this torrent?", tor_rm_text: "It leaves the list. The files stay on the drive, unless you tick the box.", tor_rm_files: "Delete the files too", tor_why_ratio: "Seeding ended: it sent what was asked.",
+    tor_why_user: "You stopped seeding it.", tor_why_noseed: "Not seeded, as you chose.", tor_why_moved: "Seeding ended: only a part of its files was moved.", tor_why_deleted: "Its files were deleted.", tor_why_missing: "Its files are no longer where they were.", tor_notice_t: "Before your first torrent",
+    tor_notice: "Other people sharing a torrent can see your IP address. Only download what you have the right to.", tor_notice_yes: "I understand", tor_del_seed: "A torrent is using it. Deleting it ends the seeding.", te_dup: "This torrent is already in the list.", te_list: "The list of torrents is full. Remove one first.", te_link: "This is not a torrent. Paste a magnet link, or a link to a .torrent file.",
+    te_unusable: "This torrent cannot be used on the PS5.", te_site: "The site did not give the .torrent file. Remove this one and try the link again.", te_gone: "Its files are gone from the drive. Remove it and add it again.", te_data: "What the PS5 kept about this torrent was lost. Remove it and add it again: the files are used from where they are.", te_drive: "The drive gave an error. Check that it is well connected, then press Resume.", te_off: "Torrents did not start on this PS5. Restart the app and try again.",
+    te_later: "The files of this torrent cannot be changed right now.", faq_q10: "What is seeding a torrent?", faq_a10: "After it finishes, the PS5 sends the files to other people, as they did for you. It stops by itself after sending as much as the file's size, and you can change that or stop it on the Torrents tab. You can move, install and extract the files meanwhile.",
     e_resume: "Can't resume safely. Check the drive and the original link. The partial file was left untouched.",
-    e_space_extract: "It does not fit: once extracted, the files take {need} and this drive has {free} free. The archive itself stays on the drive while it is extracted. Free up space, or extract to an external drive.", e_full: "The drive is full. Free up space, or choose an external drive.", e_http_denied: "{host} refused the link (HTTP {code}). The link has probably expired or needs a login on the site.", e_http_gone: "There is no file at this link (HTTP {code}). The link is wrong, or the file was taken down. Check the link, or get a new one from the site.", e_http_limit: "{host} is limiting downloads (HTTP {code}). Wait a few minutes, or try again with fewer connections.", e_http_server: "{host} has a problem right now (HTTP {code}). Try again later.", e_http_other: "{host} did not give the file (HTTP {code}). Get a new link and try again.", e_no_host: "The site {host} was not found. Check that the link is right and that the PS5 is connected to the internet.", e_no_answer: "{host} did not answer. Check the PS5's internet connection, or try again later.", e_cert: "The PS5 does not trust the certificate of {host}, so it refused the connection. The site's address may be wrong.", e_ssl: "The secure connection to {host} failed. Try again. If it keeps failing, this site may not work on the PS5.", e_cut: "The connection to the site dropped before the end of the file. Try again.", e_no_ranges: "The site would not send the file in pieces. Try again with 1 connection.", e_redirects: "The link goes round in redirects and never reaches the file. Get a new link from the site.", e_link_scheme: "The link must start with http://, https:// or magnet:.", e_link_long: "This link is too long.", e_create: "The file could not be created in this folder. Choose another folder.", e_write: "The files could not be written to the drive. Check that the drive is connected and has free space.", e_fat32: "This drive is FAT32, which cannot hold files larger than 4 GB, and the archive has one. Use an exFAT drive.", e_need_password: "This archive has a password. Type it and try again.", e_wrong_password: "Wrong password. Check it and try again.", e_damaged_pw: "The password is wrong, or the archive is damaged.", e_damaged: "The archive is damaged or incomplete. Download it again.", e_missing: "A part of the archive is missing. Put all the parts in the same folder and try again.", e_unsupported: "This kind of archive is not supported.", e_not_archive: "This file is not a zip, rar, 7z or tar archive.", e_part_busy: "A part is still downloading. Wait for the download to finish.", e_left_over: "A folder {name}.extracting is left from an earlier extraction. Delete it and try again.", e_name_exists: "A file or folder with that name already exists.", e_inside_itself: "A folder cannot go inside itself.", e_in_use: "A download or an installation is using this file. Wait for it to finish.", e_fs_busy: "Another file operation is running. Wait for it to finish.", e_outside: "This place is outside the drives the manager can use.", e_bad_name: "This name cannot be used.", e_drive: "A whole drive cannot be moved or deleted.", e_detail: "Details: {text}",
+    e_space_extract: "It does not fit: once extracted, the files take {need} and this drive has {free} free. The archive itself stays on the drive while it is extracted. Free up space, or extract to an external drive.", e_full: "The drive is full. Free up space, or choose an external drive.", e_http_denied: "{host} refused the link (HTTP {code}). The link has probably expired or needs a login on the site.", e_http_gone: "There is no file at this link (HTTP {code}). The link is wrong, or the file was taken down. Check the link, or get a new one from the site.", e_http_limit: "{host} is limiting downloads (HTTP {code}). Wait a few minutes, or try again with fewer connections.", e_http_server: "{host} has a problem right now (HTTP {code}). Try again later.", e_http_other: "{host} did not give the file (HTTP {code}). Get a new link and try again.", e_no_host: "The site {host} was not found. Check that the link is right and that the PS5 is connected to the internet.", e_no_answer: "{host} did not answer. Check the PS5's internet connection, or try again later.", e_cert: "The PS5 does not trust the certificate of {host}, so it refused the connection. The site's address may be wrong.", e_ssl: "The secure connection to {host} failed. Try again. If it keeps failing, this site may not work on the PS5.", e_cut: "The connection to the site dropped before the end of the file. Try again.", e_no_ranges: "The site would not send the file in pieces. Try again with 1 connection.", e_redirects: "The link goes round in redirects and never reaches the file. Get a new link from the site.", e_link_scheme: "The link must start with http://, https:// or magnet:.", e_link_long: "This link is too long.", e_create: "The file could not be created in this folder. Choose another folder.", e_write: "The files could not be written to the drive. Check that the drive is connected and has free space.", e_fat32: "This drive is FAT32, which cannot hold files larger than 4 GB, and the archive has one. Use an exFAT drive.", e_need_password: "This archive has a password. Type it and try again.", e_wrong_password: "Wrong password. Check it and try again.", e_damaged_pw: "The password is wrong, or the archive is damaged.", e_damaged: "The archive is damaged or incomplete. Download it again.", e_missing: "A part of the archive is missing. Put all the parts in the same folder and try again.", e_unsupported: "This kind of archive is not supported.", e_not_archive: "This file is not a zip, rar, 7z or tar archive.", e_part_busy: "A part is still downloading. Wait for the download to finish.", e_left_over: "A folder {name}.extracting is left from an earlier extraction. Delete it and try again.", e_name_exists: "A file or folder with that name already exists.", e_inside_itself: "A folder cannot go inside itself.", e_in_use: "A download, a torrent or an installation is using this file. Wait for it to finish.", e_fs_busy: "Another file operation is running. Wait for it to finish.", e_outside: "This place is outside the drives the manager can use.", e_bad_name: "This name cannot be used.", e_drive: "A whole drive cannot be moved or deleted.", e_detail: "Details: {text}",
     catch_choose_earlier: "This file has the name and size of one you downloaded before. It may be from the last page you opened. Is it the one you want?",
     catch_earlier: "downloaded before",
     report_btn: "Send report", report_t: "Send a report to the developer", report_text: "Help fix the problem by sending the log to the developer. Nothing leaves the PS5 until you press Send.", report_msg: "What happened? (optional)", report_send: "Send", report_sending: "Sending…", report_sent_t: "Report sent", report_sent: "Your report code:", report_code_hint: "Put this code in your message on GitHub or Reddit. It is how the developer finds your report.", report_copy: "Copy code", report_copied: "Copied", report_later: "Too many reports right now. Try again later.", report_tomorrow: "Today's report limit was reached. Try again tomorrow.", report_fail: "Could not send. If the PS5 has no internet, open this page on your phone, on the same network, and send it from there. Or copy the diagnostics and open an issue on GitHub.", report_copy_diag: "Copy diagnostics", report_close: "Close", report_privacy: "The report is deleted after 90 days. Your IP address is not stored.",
@@ -1238,17 +1304,31 @@ const I18N = {
     catch_failed_nothing: "Nenhum link de arquivo apareceu em 2 minutos. Tente de novo e aperte o botão de baixar do site na TV.",
     catch_failed_download: "Um link apareceu, mas o site não entregou o arquivo ao PS5 Download Manager. Use \"Novo link\".",
     catch_stop: "Parar", catch_take: "Baixar este", tb_use: "Usar TorBox",
-    tb_hint: "Cole um link magnet, ou marque Usar TorBox embaixo do link, e o TorBox baixa para o PS5. Precisa da sua chave da API do TorBox: torbox.app, Settings, API key.",
-    tb_key: "Chave da API do TorBox", tb_save: "Salvar chave", tb_saved: "Chave do TorBox salva. Links magnet passam pelo TorBox, e qualquer outro link quando você marca Usar TorBox.", tb_remove_key: "Remover chave",
-    tb_key_ok: "Chave aceita.", tb_need_key: "Um link magnet precisa da sua chave do TorBox. Salve ela na caixa do TorBox.",
+    tb_hint: "O TorBox é um serviço opcional que baixa para você. Marque Usar TorBox embaixo do link e ele manda o arquivo para o PS5. Precisa da sua chave da API do TorBox: torbox.app, Settings, API key.",
+    tb_key: "Chave da API do TorBox", tb_save: "Salvar chave", tb_saved: "Chave do TorBox salva. O link passa pelo TorBox quando Usar TorBox está marcado. Em links magnet ele já vem marcado.", tb_remove_key: "Remover chave",
+    tb_key_ok: "Chave aceita.",
     tb_magnet: "Link magnet",
     tb_st_adding: "Enviando ao TorBox", tb_st_waiting: "No TorBox", tb_st_choose: "Escolha", tb_st_failed: "Falhou",
     tb_in: "O TorBox tem", tb_choose: "Quais arquivos você quer?", tb_take: "Baixar os marcados", tb_none: "Marque pelo menos um arquivo.",
     tb_retrying: "O TorBox não respondeu. Tentando de novo. ({error})", tb_remove: "Remover",
     tb_bad_key: "O TorBox não aceitou essa chave.", tb_not_key: "Isso não é uma chave do TorBox. Ela fica em torbox.app, Settings, API key.",
     tb_gone: "Este torrent não está mais na sua conta do TorBox.",
+    tab_tor: "Torrents", tor_add_t: "Adicionar um torrent", tor_link: "Link magnet ou link de um .torrent", tor_add: "Adicionar", tor_file: "Abrir um arquivo .torrent", tor_open: "Abrir torrent",
+    tor_set: "Ajustes de torrent", tor_up_limit: "Limite de envio", tor_goal: "Parar de semear", tor_goal_n: "Depois de enviar {n}x o tamanho", tor_goal_never: "Só quando eu parar", tor_goal_none: "Não semear",
+    tor_goal_def: "Como nos ajustes", tor_awake: "Manter o PS5 ligado enquanto semeia", tor_map: "Abrir a porta no roteador sozinho", tor_set_hint: "O limite de velocidade da aba Downloads vale para torrents também.", tor_rate_down: "Recebendo", tor_rate_up: "Enviando",
+    tor_port: "Porta {n}", tor_port_open: "aberta", tor_port_mapped: "aberta no roteador", tor_port_closed: "fechada: funciona, com menos gente", tor_port_wait: "verificando", tor_l_down: "Baixando",
+    tor_l_seed: "Semeando", tor_l_done: "Terminados", tor_none: "Nenhum torrent ainda. Cole um link magnet ou abra um arquivo .torrent.", tor_seed_hint: "O que terminou aqui está sendo enviado para outras pessoas. Parar não apaga os arquivos.", tor_st_getting: "buscando os detalhes", tor_st_choosing: "escolha os arquivos",
+    tor_st_checking: "verificando", tor_st_downloading: "baixando", tor_st_no_peers: "procurando gente", tor_st_queued: "na fila", tor_st_paused: "pausado", tor_st_seeding: "semeando",
+    tor_st_no_drive: "HD não conectado", tor_st_finished: "terminado", tor_st_failed: "falhou", tor_peers: "Pessoas", tor_peers_v: "{n}, {s} com tudo", tor_sent: "Enviado",
+    tor_sent_v: "{size} ({ratio}x)", tor_until: "Para", tor_choose: "Escolher os arquivos", tor_sel: "{n} de {total} arquivos · {size} · {free} livres no disco", tor_more: "E mais {n} arquivos. Eles seguem o Selecionar tudo.", tor_later: "Agora não",
+    tor_stop: "Parar de semear", tor_again: "Semear de novo", tor_details: "Detalhes", tor_files: "Arquivos", tor_trackers: "Trackers", tor_tr_ok: "respondendo",
+    tor_tr_wait: "sem resposta ainda", tor_check: "Verificar os arquivos de novo", tor_rm_t: "Remover este torrent?", tor_rm_text: "Ele sai da lista. Os arquivos ficam no disco, a menos que você marque a caixa.", tor_rm_files: "Apagar os arquivos também", tor_why_ratio: "Terminou de semear: enviou o combinado.",
+    tor_why_user: "Você parou de semear.", tor_why_noseed: "Não foi semeado, como você escolheu.", tor_why_moved: "Parou de semear: só uma parte dos arquivos foi movida.", tor_why_deleted: "Os arquivos dele foram apagados.", tor_why_missing: "Os arquivos dele não estão mais onde estavam.", tor_notice_t: "Antes do primeiro torrent",
+    tor_notice: "Quem compartilha um torrent consegue ver o seu endereço IP. Baixe só o que você tem direito de baixar.", tor_notice_yes: "Entendi", tor_del_seed: "Um torrent está usando isso. Apagar encerra o envio.", te_dup: "Este torrent já está na lista.", te_list: "A lista de torrents está cheia. Remova um antes.", te_link: "Isto não é um torrent. Cole um link magnet ou o link de um arquivo .torrent.",
+    te_unusable: "Este torrent não pode ser usado no PS5.", te_site: "O site não entregou o arquivo .torrent. Remova este e tente o link de novo.", te_gone: "Os arquivos dele sumiram do disco. Remova e adicione de novo.", te_data: "O que o PS5 guardava deste torrent se perdeu. Remova e adicione de novo: os arquivos são aproveitados.", te_drive: "O disco deu erro. Veja se ele está bem conectado e aperte Continuar.", te_off: "Os torrents não iniciaram neste PS5. Reinicie o app e tente de novo.",
+    te_later: "Os arquivos deste torrent não podem ser mudados agora.", faq_q10: "O que é semear um torrent?", faq_a10: "Depois de terminar, o PS5 envia os arquivos para outras pessoas, como elas fizeram com você. Para sozinho depois de enviar o equivalente ao tamanho do arquivo, e na aba Torrents você muda isso ou para na hora. Enquanto isso dá para mover, instalar e extrair os arquivos.",
     e_resume: "Não foi possível retomar com segurança. Confira o disco e o link original. O arquivo parcial não foi alterado.",
-    e_space_extract: "Não cabe: depois de extraídos, os arquivos ocupam {need} e esse disco tem {free} livres. O arquivo compactado continua no disco enquanto é extraído. Libere espaço ou extraia para um HD externo.", e_full: "O disco está cheio. Libere espaço ou escolha um HD externo.", e_http_denied: "{host} recusou o link (HTTP {code}). O link provavelmente expirou ou exige login no site.", e_http_gone: "Não há arquivo nesse link (HTTP {code}). O link está errado ou o arquivo foi removido. Confira o link ou pegue um novo no site.", e_http_limit: "{host} está limitando os downloads (HTTP {code}). Espere alguns minutos ou tente de novo com menos conexões.", e_http_server: "{host} está com problema agora (HTTP {code}). Tente mais tarde.", e_http_other: "{host} não entregou o arquivo (HTTP {code}). Pegue um link novo e tente de novo.", e_no_host: "O site {host} não foi encontrado. Confira se o link está certo e se o PS5 está conectado à internet.", e_no_answer: "{host} não respondeu. Confira a internet do PS5 ou tente mais tarde.", e_cert: "O PS5 não confia no certificado de {host} e recusou a conexão. O endereço do site pode estar errado.", e_ssl: "A conexão segura com {host} falhou. Tente de novo. Se continuar falhando, esse site pode não funcionar no PS5.", e_cut: "A conexão com o site caiu antes do fim do arquivo. Tente de novo.", e_no_ranges: "O site não aceitou enviar o arquivo em partes. Tente de novo com 1 conexão.", e_redirects: "O link fica redirecionando e nunca chega no arquivo. Pegue um link novo no site.", e_link_scheme: "O link precisa começar com http://, https:// ou magnet:.", e_link_long: "Esse link é longo demais.", e_create: "Não deu para criar o arquivo nessa pasta. Escolha outra pasta.", e_write: "Não deu para gravar os arquivos no disco. Confira se o disco está conectado e tem espaço livre.", e_fat32: "Esse disco é FAT32, que não aceita arquivos maiores que 4 GB, e o arquivo compactado tem um. Use um disco exFAT.", e_need_password: "Esse arquivo tem senha. Digite a senha e tente de novo.", e_wrong_password: "Senha errada. Confira e tente de novo.", e_damaged_pw: "A senha está errada ou o arquivo está corrompido.", e_damaged: "O arquivo está corrompido ou incompleto. Baixe de novo.", e_missing: "Falta uma parte do arquivo. Coloque todas as partes na mesma pasta e tente de novo.", e_unsupported: "Esse tipo de arquivo compactado não é suportado.", e_not_archive: "Esse arquivo não é zip, rar, 7z nem tar.", e_part_busy: "Uma parte ainda está baixando. Espere o download terminar.", e_left_over: "Sobrou uma pasta {name}.extracting de uma extração anterior. Apague ela e tente de novo.", e_name_exists: "Já existe um arquivo ou pasta com esse nome.", e_inside_itself: "Uma pasta não pode ir para dentro dela mesma.", e_in_use: "Um download ou uma instalação está usando esse arquivo. Espere terminar.", e_fs_busy: "Outra operação de arquivos está rodando. Espere terminar.", e_outside: "Esse lugar fica fora dos discos que o gerenciador pode usar.", e_bad_name: "Esse nome não pode ser usado.", e_drive: "Um disco inteiro não pode ser movido nem apagado.", e_detail: "Detalhes: {text}",
+    e_space_extract: "Não cabe: depois de extraídos, os arquivos ocupam {need} e esse disco tem {free} livres. O arquivo compactado continua no disco enquanto é extraído. Libere espaço ou extraia para um HD externo.", e_full: "O disco está cheio. Libere espaço ou escolha um HD externo.", e_http_denied: "{host} recusou o link (HTTP {code}). O link provavelmente expirou ou exige login no site.", e_http_gone: "Não há arquivo nesse link (HTTP {code}). O link está errado ou o arquivo foi removido. Confira o link ou pegue um novo no site.", e_http_limit: "{host} está limitando os downloads (HTTP {code}). Espere alguns minutos ou tente de novo com menos conexões.", e_http_server: "{host} está com problema agora (HTTP {code}). Tente mais tarde.", e_http_other: "{host} não entregou o arquivo (HTTP {code}). Pegue um link novo e tente de novo.", e_no_host: "O site {host} não foi encontrado. Confira se o link está certo e se o PS5 está conectado à internet.", e_no_answer: "{host} não respondeu. Confira a internet do PS5 ou tente mais tarde.", e_cert: "O PS5 não confia no certificado de {host} e recusou a conexão. O endereço do site pode estar errado.", e_ssl: "A conexão segura com {host} falhou. Tente de novo. Se continuar falhando, esse site pode não funcionar no PS5.", e_cut: "A conexão com o site caiu antes do fim do arquivo. Tente de novo.", e_no_ranges: "O site não aceitou enviar o arquivo em partes. Tente de novo com 1 conexão.", e_redirects: "O link fica redirecionando e nunca chega no arquivo. Pegue um link novo no site.", e_link_scheme: "O link precisa começar com http://, https:// ou magnet:.", e_link_long: "Esse link é longo demais.", e_create: "Não deu para criar o arquivo nessa pasta. Escolha outra pasta.", e_write: "Não deu para gravar os arquivos no disco. Confira se o disco está conectado e tem espaço livre.", e_fat32: "Esse disco é FAT32, que não aceita arquivos maiores que 4 GB, e o arquivo compactado tem um. Use um disco exFAT.", e_need_password: "Esse arquivo tem senha. Digite a senha e tente de novo.", e_wrong_password: "Senha errada. Confira e tente de novo.", e_damaged_pw: "A senha está errada ou o arquivo está corrompido.", e_damaged: "O arquivo está corrompido ou incompleto. Baixe de novo.", e_missing: "Falta uma parte do arquivo. Coloque todas as partes na mesma pasta e tente de novo.", e_unsupported: "Esse tipo de arquivo compactado não é suportado.", e_not_archive: "Esse arquivo não é zip, rar, 7z nem tar.", e_part_busy: "Uma parte ainda está baixando. Espere o download terminar.", e_left_over: "Sobrou uma pasta {name}.extracting de uma extração anterior. Apague ela e tente de novo.", e_name_exists: "Já existe um arquivo ou pasta com esse nome.", e_inside_itself: "Uma pasta não pode ir para dentro dela mesma.", e_in_use: "Um download, um torrent ou uma instalação está usando esse arquivo. Espere terminar.", e_fs_busy: "Outra operação de arquivos está rodando. Espere terminar.", e_outside: "Esse lugar fica fora dos discos que o gerenciador pode usar.", e_bad_name: "Esse nome não pode ser usado.", e_drive: "Um disco inteiro não pode ser movido nem apagado.", e_detail: "Detalhes: {text}",
     catch_choose_earlier: "Este arquivo tem o nome e o tamanho de um que você já baixou. Ele pode ser da última página que você abriu. É este que você quer?",
     catch_earlier: "já baixado",
     report_btn: "Enviar relatório", report_t: "Enviar um relatório ao desenvolvedor", report_text: "Ajude a corrigir o problema enviando o log para o desenvolvedor. Nada sai do PS5 sem você apertar Enviar.", report_msg: "O que aconteceu? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Relatório enviado", report_sent: "Código do seu relatório:", report_code_hint: "Coloque esse código na sua mensagem no GitHub ou no Reddit. É com ele que o desenvolvedor acha o seu relatório.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Muitos envios agora. Tente de novo mais tarde.", report_tomorrow: "O limite de relatórios de hoje acabou. Tente de novo amanhã.", report_fail: "Não deu para enviar. Se o PS5 estiver sem internet, abra esta página no celular, na mesma rede, e envie de lá. Ou copie o diagnóstico e abra uma issue no GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Fechar", report_privacy: "O relatório é apagado em 90 dias. Seu endereço IP não é guardado.",
@@ -1335,17 +1415,31 @@ const I18N = {
     catch_failed_nothing: "No apareció ningún enlace de archivo en 2 minutos. Inténtalo de nuevo y pulsa el botón de descarga del sitio en la TV.",
     catch_failed_download: "Apareció un enlace, pero el sitio no entregó el archivo a PS5 Download Manager. Usa \"Nuevo enlace\".",
     catch_stop: "Detener", catch_take: "Descargar este", tb_use: "Usar TorBox",
-    tb_hint: "Pega un enlace magnet, o marca Usar TorBox bajo el enlace, y TorBox lo descarga para la PS5. Necesita tu clave de API de TorBox: torbox.app, Settings, API key.",
-    tb_key: "Clave de API de TorBox", tb_save: "Guardar clave", tb_saved: "Clave de TorBox guardada. Los enlaces magnet pasan por TorBox, y cualquier otro enlace cuando marcas Usar TorBox.", tb_remove_key: "Quitar clave",
-    tb_key_ok: "Clave aceptada.", tb_need_key: "Un enlace magnet necesita tu clave de TorBox. Guárdala en la caja de TorBox.",
+    tb_hint: "TorBox es un servicio opcional que descarga por ti. Marca Usar TorBox bajo el enlace y envía el archivo a la PS5. Necesita tu clave de API de TorBox: torbox.app, Settings, API key.",
+    tb_key: "Clave de API de TorBox", tb_save: "Guardar clave", tb_saved: "Clave de TorBox guardada. El enlace pasa por TorBox cuando Usar TorBox está marcado. En los enlaces magnet ya viene marcado.", tb_remove_key: "Quitar clave",
+    tb_key_ok: "Clave aceptada.",
     tb_magnet: "Enlace magnet",
     tb_st_adding: "Enviando a TorBox", tb_st_waiting: "En TorBox", tb_st_choose: "Elegir", tb_st_failed: "Falló",
     tb_in: "TorBox tiene", tb_choose: "¿Qué archivos quieres?", tb_take: "Descargar los marcados", tb_none: "Marca al menos un archivo.",
     tb_retrying: "TorBox no respondió. Reintentando. ({error})", tb_remove: "Quitar",
     tb_bad_key: "TorBox no aceptó esta clave.", tb_not_key: "Esto no es una clave de TorBox. Está en torbox.app, Settings, API key.",
     tb_gone: "Este torrent ya no está en tu cuenta de TorBox.",
+    tab_tor: "Torrents", tor_add_t: "Añadir un torrent", tor_link: "Enlace magnet o enlace a un .torrent", tor_add: "Añadir", tor_file: "Abrir un archivo .torrent", tor_open: "Abrir torrent",
+    tor_set: "Ajustes de torrents", tor_up_limit: "Límite de subida", tor_goal: "Dejar de compartir", tor_goal_n: "Tras enviar {n}x su tamaño", tor_goal_never: "Solo cuando yo lo pare", tor_goal_none: "No compartir",
+    tor_goal_def: "Como en los ajustes", tor_awake: "Mantener la PS5 encendida mientras comparte", tor_map: "Abrir el puerto en el router automáticamente", tor_set_hint: "El límite de velocidad de la pestaña Descargas también vale para los torrents.", tor_rate_down: "Recibiendo", tor_rate_up: "Enviando",
+    tor_port: "Puerto {n}", tor_port_open: "abierto", tor_port_mapped: "abierto en el router", tor_port_closed: "cerrado: funciona, con menos gente", tor_port_wait: "comprobando", tor_l_down: "Descargando",
+    tor_l_seed: "Compartiendo", tor_l_done: "Terminados", tor_none: "Aún no hay torrents. Pega un enlace magnet o abre un archivo .torrent.", tor_seed_hint: "Lo que terminó aquí se está enviando a otras personas. Pararlo no borra los archivos.", tor_st_getting: "buscando los detalles", tor_st_choosing: "elige los archivos",
+    tor_st_checking: "comprobando", tor_st_downloading: "descargando", tor_st_no_peers: "buscando gente", tor_st_queued: "en cola", tor_st_paused: "en pausa", tor_st_seeding: "compartiendo",
+    tor_st_no_drive: "disco no conectado", tor_st_finished: "terminado", tor_st_failed: "falló", tor_peers: "Personas", tor_peers_v: "{n}, {s} con todo", tor_sent: "Enviado",
+    tor_sent_v: "{size} ({ratio}x)", tor_until: "Se detiene", tor_choose: "Elegir los archivos", tor_sel: "{n} de {total} archivos · {size} · {free} libres en el disco", tor_more: "Y {n} archivos más. Siguen a Seleccionar todo.", tor_later: "Ahora no",
+    tor_stop: "Dejar de compartir", tor_again: "Volver a compartir", tor_details: "Detalles", tor_files: "Archivos", tor_trackers: "Trackers", tor_tr_ok: "responde",
+    tor_tr_wait: "sin respuesta aún", tor_check: "Comprobar los archivos de nuevo", tor_rm_t: "¿Quitar este torrent?", tor_rm_text: "Sale de la lista. Los archivos se quedan en el disco, salvo que marques la casilla.", tor_rm_files: "Borrar también los archivos", tor_why_ratio: "Terminó de compartir: envió lo pedido.",
+    tor_why_user: "Dejaste de compartirlo.", tor_why_noseed: "No se compartió, como elegiste.", tor_why_moved: "Dejó de compartirse: solo se movió una parte de los archivos.", tor_why_deleted: "Sus archivos se borraron.", tor_why_missing: "Sus archivos ya no están donde estaban.", tor_notice_t: "Antes de tu primer torrent",
+    tor_notice: "Quienes comparten un torrent pueden ver tu dirección IP. Descarga solo aquello a lo que tengas derecho.", tor_notice_yes: "Entendido", tor_del_seed: "Un torrent lo está usando. Borrarlo termina de compartirlo.", te_dup: "Este torrent ya está en la lista.", te_list: "La lista de torrents está llena. Quita uno antes.", te_link: "Esto no es un torrent. Pega un enlace magnet o un enlace a un archivo .torrent.",
+    te_unusable: "Este torrent no se puede usar en la PS5.", te_site: "El sitio no entregó el archivo .torrent. Quita este y prueba el enlace otra vez.", te_gone: "Sus archivos ya no están en el disco. Quítalo y añádelo de nuevo.", te_data: "Se perdió lo que la PS5 guardaba de este torrent. Quítalo y añádelo de nuevo: se aprovechan los archivos.", te_drive: "El disco dio un error. Comprueba que esté bien conectado y pulsa Reanudar.", te_off: "Los torrents no se iniciaron en esta PS5. Reinicia la app e inténtalo de nuevo.",
+    te_later: "Los archivos de este torrent no se pueden cambiar ahora.", faq_q10: "¿Qué es compartir un torrent?", faq_a10: "Al terminar, la PS5 envía los archivos a otras personas, como hicieron contigo. Se detiene sola tras enviar lo que pesa el archivo, y en la pestaña Torrents puedes cambiarlo o pararlo. Mientras tanto puedes mover, instalar y extraer los archivos.",
     e_resume: "No se puede reanudar de forma segura. Comprueba el disco y el enlace original. El archivo parcial no se ha modificado.",
-    e_space_extract: "No cabe: una vez extraídos, los archivos ocupan {need} y este disco tiene {free} libres. El archivo comprimido sigue en el disco mientras se extrae. Libera espacio o extrae a un disco externo.", e_full: "El disco está lleno. Libera espacio o elige un disco externo.", e_http_denied: "{host} rechazó el enlace (HTTP {code}). Probablemente el enlace caducó o el sitio pide iniciar sesión.", e_http_gone: "No hay ningún archivo en este enlace (HTTP {code}). El enlace está mal o el archivo fue eliminado. Revisa el enlace o consigue uno nuevo en el sitio.", e_http_limit: "{host} está limitando las descargas (HTTP {code}). Espera unos minutos o vuelve a intentarlo con menos conexiones.", e_http_server: "{host} tiene un problema ahora mismo (HTTP {code}). Inténtalo más tarde.", e_http_other: "{host} no entregó el archivo (HTTP {code}). Consigue un enlace nuevo y vuelve a intentarlo.", e_no_host: "No se encontró el sitio {host}. Revisa que el enlace esté bien y que la PS5 tenga internet.", e_no_answer: "{host} no respondió. Revisa la conexión a internet de la PS5 o inténtalo más tarde.", e_cert: "La PS5 no confía en el certificado de {host} y rechazó la conexión. Puede que la dirección del sitio esté mal.", e_ssl: "Falló la conexión segura con {host}. Vuelve a intentarlo. Si sigue fallando, puede que este sitio no funcione en la PS5.", e_cut: "La conexión con el sitio se cortó antes del final del archivo. Vuelve a intentarlo.", e_no_ranges: "El sitio no quiso enviar el archivo por partes. Vuelve a intentarlo con 1 conexión.", e_redirects: "El enlace redirige una y otra vez y nunca llega al archivo. Consigue un enlace nuevo en el sitio.", e_link_scheme: "El enlace debe empezar por http://, https:// o magnet:.", e_link_long: "Este enlace es demasiado largo.", e_create: "No se pudo crear el archivo en esta carpeta. Elige otra carpeta.", e_write: "No se pudieron escribir los archivos en el disco. Revisa que el disco esté conectado y tenga espacio libre.", e_fat32: "Este disco es FAT32, que no admite archivos de más de 4 GB, y el archivo comprimido tiene uno. Usa un disco exFAT.", e_need_password: "Este archivo tiene contraseña. Escríbela y vuelve a intentarlo.", e_wrong_password: "Contraseña incorrecta. Revísala y vuelve a intentarlo.", e_damaged_pw: "La contraseña es incorrecta o el archivo está dañado.", e_damaged: "El archivo está dañado o incompleto. Descárgalo de nuevo.", e_missing: "Falta una parte del archivo. Pon todas las partes en la misma carpeta y vuelve a intentarlo.", e_unsupported: "Este tipo de archivo comprimido no es compatible.", e_not_archive: "Este archivo no es zip, rar, 7z ni tar.", e_part_busy: "Una parte aún se está descargando. Espera a que termine la descarga.", e_left_over: "Quedó una carpeta {name}.extracting de una extracción anterior. Bórrala y vuelve a intentarlo.", e_name_exists: "Ya existe un archivo o una carpeta con ese nombre.", e_inside_itself: "Una carpeta no puede ir dentro de sí misma.", e_in_use: "Una descarga o una instalación está usando este archivo. Espera a que termine.", e_fs_busy: "Hay otra operación de archivos en curso. Espera a que termine.", e_outside: "Este lugar está fuera de los discos que el gestor puede usar.", e_bad_name: "Este nombre no se puede usar.", e_drive: "Un disco entero no se puede mover ni borrar.", e_detail: "Detalles: {text}",
+    e_space_extract: "No cabe: una vez extraídos, los archivos ocupan {need} y este disco tiene {free} libres. El archivo comprimido sigue en el disco mientras se extrae. Libera espacio o extrae a un disco externo.", e_full: "El disco está lleno. Libera espacio o elige un disco externo.", e_http_denied: "{host} rechazó el enlace (HTTP {code}). Probablemente el enlace caducó o el sitio pide iniciar sesión.", e_http_gone: "No hay ningún archivo en este enlace (HTTP {code}). El enlace está mal o el archivo fue eliminado. Revisa el enlace o consigue uno nuevo en el sitio.", e_http_limit: "{host} está limitando las descargas (HTTP {code}). Espera unos minutos o vuelve a intentarlo con menos conexiones.", e_http_server: "{host} tiene un problema ahora mismo (HTTP {code}). Inténtalo más tarde.", e_http_other: "{host} no entregó el archivo (HTTP {code}). Consigue un enlace nuevo y vuelve a intentarlo.", e_no_host: "No se encontró el sitio {host}. Revisa que el enlace esté bien y que la PS5 tenga internet.", e_no_answer: "{host} no respondió. Revisa la conexión a internet de la PS5 o inténtalo más tarde.", e_cert: "La PS5 no confía en el certificado de {host} y rechazó la conexión. Puede que la dirección del sitio esté mal.", e_ssl: "Falló la conexión segura con {host}. Vuelve a intentarlo. Si sigue fallando, puede que este sitio no funcione en la PS5.", e_cut: "La conexión con el sitio se cortó antes del final del archivo. Vuelve a intentarlo.", e_no_ranges: "El sitio no quiso enviar el archivo por partes. Vuelve a intentarlo con 1 conexión.", e_redirects: "El enlace redirige una y otra vez y nunca llega al archivo. Consigue un enlace nuevo en el sitio.", e_link_scheme: "El enlace debe empezar por http://, https:// o magnet:.", e_link_long: "Este enlace es demasiado largo.", e_create: "No se pudo crear el archivo en esta carpeta. Elige otra carpeta.", e_write: "No se pudieron escribir los archivos en el disco. Revisa que el disco esté conectado y tenga espacio libre.", e_fat32: "Este disco es FAT32, que no admite archivos de más de 4 GB, y el archivo comprimido tiene uno. Usa un disco exFAT.", e_need_password: "Este archivo tiene contraseña. Escríbela y vuelve a intentarlo.", e_wrong_password: "Contraseña incorrecta. Revísala y vuelve a intentarlo.", e_damaged_pw: "La contraseña es incorrecta o el archivo está dañado.", e_damaged: "El archivo está dañado o incompleto. Descárgalo de nuevo.", e_missing: "Falta una parte del archivo. Pon todas las partes en la misma carpeta y vuelve a intentarlo.", e_unsupported: "Este tipo de archivo comprimido no es compatible.", e_not_archive: "Este archivo no es zip, rar, 7z ni tar.", e_part_busy: "Una parte aún se está descargando. Espera a que termine la descarga.", e_left_over: "Quedó una carpeta {name}.extracting de una extracción anterior. Bórrala y vuelve a intentarlo.", e_name_exists: "Ya existe un archivo o una carpeta con ese nombre.", e_inside_itself: "Una carpeta no puede ir dentro de sí misma.", e_in_use: "Una descarga, un torrent o una instalación está usando este archivo. Espera a que termine.", e_fs_busy: "Hay otra operación de archivos en curso. Espera a que termine.", e_outside: "Este lugar está fuera de los discos que el gestor puede usar.", e_bad_name: "Este nombre no se puede usar.", e_drive: "Un disco entero no se puede mover ni borrar.", e_detail: "Detalles: {text}",
     catch_choose_earlier: "Este archivo tiene el nombre y el tamaño de uno que ya descargaste. Puede ser de la última página que abriste. ¿Es el que quieres?",
     catch_earlier: "ya descargado",
     report_btn: "Enviar informe", report_t: "Enviar un informe al desarrollador", report_text: "Ayuda a corregir el problema enviando el registro al desarrollador. Nada sale de la PS5 hasta que pulses Enviar.", report_msg: "¿Qué pasó? (opcional)", report_send: "Enviar", report_sending: "Enviando…", report_sent_t: "Informe enviado", report_sent: "Código de tu informe:", report_code_hint: "Pon este código en tu mensaje en GitHub o Reddit. Con él, el desarrollador encuentra tu informe.", report_copy: "Copiar código", report_copied: "Copiado", report_later: "Demasiados envíos ahora. Inténtalo más tarde.", report_tomorrow: "Se alcanzó el límite de informes de hoy. Inténtalo mañana.", report_fail: "No se pudo enviar. Si la PS5 no tiene internet, abre esta página en el móvil, en la misma red, y envíalo desde allí. O copia el diagnóstico y abre una issue en GitHub.", report_copy_diag: "Copiar diagnóstico", report_close: "Cerrar", report_privacy: "El informe se borra a los 90 días. Tu dirección IP no se guarda.",
@@ -1432,17 +1526,31 @@ const I18N = {
     catch_failed_nothing: "Aucun lien de fichier n'est apparu en 2 minutes. Réessayez et appuyez sur le bouton de téléchargement du site sur la TV.",
     catch_failed_download: "Un lien est apparu, mais le site n'a pas donné le fichier à PS5 Download Manager. Utilisez \"Nouveau lien\".",
     catch_stop: "Arrêter", catch_take: "Télécharger celui-ci", tb_use: "Utiliser TorBox",
-    tb_hint: "Collez un lien magnet, ou cochez Utiliser TorBox sous le lien, et TorBox le télécharge pour la PS5. Il faut votre clé d'API TorBox : torbox.app, Settings, API key.",
-    tb_key: "Clé d'API TorBox", tb_save: "Enregistrer la clé", tb_saved: "Clé TorBox enregistrée. Les liens magnet passent par TorBox, et tout autre lien quand vous cochez Utiliser TorBox.", tb_remove_key: "Retirer la clé",
-    tb_key_ok: "Clé acceptée.", tb_need_key: "Un lien magnet a besoin de votre clé TorBox. Enregistrez-la dans l'encadré TorBox.",
+    tb_hint: "TorBox est un service facultatif qui télécharge pour vous. Cochez Utiliser TorBox sous le lien et il envoie le fichier à la PS5. Il faut votre clé d'API TorBox : torbox.app, Settings, API key.",
+    tb_key: "Clé d'API TorBox", tb_save: "Enregistrer la clé", tb_saved: "Clé TorBox enregistrée. Un lien passe par TorBox quand Utiliser TorBox est coché. Pour les liens magnet, c'est coché d'avance.", tb_remove_key: "Retirer la clé",
+    tb_key_ok: "Clé acceptée.",
     tb_magnet: "Lien magnet",
     tb_st_adding: "Envoi à TorBox", tb_st_waiting: "Dans TorBox", tb_st_choose: "Choisir", tb_st_failed: "Échec",
     tb_in: "TorBox a", tb_choose: "Quels fichiers voulez-vous ?", tb_take: "Télécharger les fichiers cochés", tb_none: "Cochez au moins un fichier.",
     tb_retrying: "TorBox n'a pas répondu. Nouvel essai. ({error})", tb_remove: "Retirer",
     tb_bad_key: "TorBox n'a pas accepté cette clé.", tb_not_key: "Ce n'est pas une clé TorBox. Elle se trouve sur torbox.app, Settings, API key.",
     tb_gone: "Ce torrent n'est plus dans votre compte TorBox.",
+    tab_tor: "Torrents", tor_add_t: "Ajouter un torrent", tor_link: "Lien magnet, ou lien vers un .torrent", tor_add: "Ajouter", tor_file: "Ouvrir un fichier .torrent", tor_open: "Ouvrir le torrent",
+    tor_set: "Réglages des torrents", tor_up_limit: "Limite d'envoi", tor_goal: "Arrêter le partage", tor_goal_n: "Après avoir envoyé {n}x sa taille", tor_goal_never: "Seulement quand je l'arrête", tor_goal_none: "Ne pas partager",
+    tor_goal_def: "Comme dans les réglages", tor_awake: "Garder la PS5 allumée pendant le partage", tor_map: "Ouvrir le port sur le routeur automatiquement", tor_set_hint: "La limite de vitesse de l'onglet Téléchargements vaut aussi pour les torrents.", tor_rate_down: "Réception", tor_rate_up: "Envoi",
+    tor_port: "Port {n}", tor_port_open: "ouvert", tor_port_mapped: "ouvert sur le routeur", tor_port_closed: "fermé : ça marche, avec moins de monde", tor_port_wait: "vérification", tor_l_down: "En téléchargement",
+    tor_l_seed: "En partage", tor_l_done: "Terminés", tor_none: "Pas encore de torrents. Collez un lien magnet ou ouvrez un fichier .torrent.", tor_seed_hint: "Ce qui est terminé ici est envoyé à d'autres personnes. L'arrêter garde les fichiers.", tor_st_getting: "recherche des détails", tor_st_choosing: "choisissez les fichiers",
+    tor_st_checking: "vérification", tor_st_downloading: "téléchargement", tor_st_no_peers: "recherche de pairs", tor_st_queued: "en attente", tor_st_paused: "en pause", tor_st_seeding: "en partage",
+    tor_st_no_drive: "disque non connecté", tor_st_finished: "terminé", tor_st_failed: "échec", tor_peers: "Pairs", tor_peers_v: "{n}, dont {s} complets", tor_sent: "Envoyé",
+    tor_sent_v: "{size} ({ratio}x)", tor_until: "S'arrête", tor_choose: "Choisir les fichiers", tor_sel: "{n} fichiers sur {total} · {size} · {free} libres sur le disque", tor_more: "Et {n} fichiers de plus. Ils suivent Tout sélectionner.", tor_later: "Pas maintenant",
+    tor_stop: "Arrêter le partage", tor_again: "Partager à nouveau", tor_details: "Détails", tor_files: "Fichiers", tor_trackers: "Trackers", tor_tr_ok: "répond",
+    tor_tr_wait: "pas encore de réponse", tor_check: "Revérifier les fichiers", tor_rm_t: "Retirer ce torrent ?", tor_rm_text: "Il quitte la liste. Les fichiers restent sur le disque, sauf si vous cochez la case.", tor_rm_files: "Supprimer aussi les fichiers", tor_why_ratio: "Partage terminé : l'objectif est atteint.",
+    tor_why_user: "Vous avez arrêté le partage.", tor_why_noseed: "Pas partagé, comme vous l'avez choisi.", tor_why_moved: "Partage arrêté : seule une partie des fichiers a été déplacée.", tor_why_deleted: "Ses fichiers ont été supprimés.", tor_why_missing: "Ses fichiers ne sont plus là où ils étaient.", tor_notice_t: "Avant votre premier torrent",
+    tor_notice: "Les personnes qui partagent un torrent peuvent voir votre adresse IP. Ne téléchargez que ce à quoi vous avez droit.", tor_notice_yes: "J'ai compris", tor_del_seed: "Un torrent l'utilise. Le supprimer met fin au partage.", te_dup: "Ce torrent est déjà dans la liste.", te_list: "La liste des torrents est pleine. Retirez-en un d'abord.", te_link: "Ce n'est pas un torrent. Collez un lien magnet, ou un lien vers un fichier .torrent.",
+    te_unusable: "Ce torrent ne peut pas être utilisé sur la PS5.", te_site: "Le site n'a pas donné le fichier .torrent. Retirez celui-ci et réessayez le lien.", te_gone: "Ses fichiers ont disparu du disque. Retirez-le et ajoutez-le à nouveau.", te_data: "Ce que la PS5 gardait sur ce torrent est perdu. Retirez-le et ajoutez-le à nouveau : les fichiers seront réutilisés.", te_drive: "Le disque a donné une erreur. Vérifiez qu'il est bien branché, puis appuyez sur Reprendre.", te_off: "Les torrents n'ont pas démarré sur cette PS5. Redémarrez l'application et réessayez.",
+    te_later: "Les fichiers de ce torrent ne peuvent pas être changés maintenant.", faq_q10: "Qu'est-ce que partager un torrent ?", faq_a10: "Une fois terminé, la PS5 envoie les fichiers à d'autres personnes, comme elles l'ont fait pour vous. Elle s'arrête seule après avoir envoyé l'équivalent de la taille du fichier ; l'onglet Torrents permet de changer cela ou d'arrêter. Entre-temps, vous pouvez déplacer, installer et extraire les fichiers.",
     e_resume: "Reprise impossible en toute sécurité. Vérifiez le disque et le lien d’origine. Le fichier partiel reste inchangé.",
-    e_space_extract: "Ça ne rentre pas : une fois extraits, les fichiers occupent {need} et ce disque a {free} libres. L'archive reste sur le disque pendant l'extraction. Libérez de l'espace ou extrayez vers un disque externe.", e_full: "Le disque est plein. Libérez de l'espace ou choisissez un disque externe.", e_http_denied: "{host} a refusé le lien (HTTP {code}). Le lien a sans doute expiré ou le site demande une connexion.", e_http_gone: "Il n'y a pas de fichier à ce lien (HTTP {code}). Le lien est faux ou le fichier a été retiré. Vérifiez le lien ou prenez-en un nouveau sur le site.", e_http_limit: "{host} limite les téléchargements (HTTP {code}). Attendez quelques minutes ou réessayez avec moins de connexions.", e_http_server: "{host} a un problème en ce moment (HTTP {code}). Réessayez plus tard.", e_http_other: "{host} n'a pas donné le fichier (HTTP {code}). Prenez un nouveau lien et réessayez.", e_no_host: "Le site {host} est introuvable. Vérifiez que le lien est correct et que la PS5 est connectée à internet.", e_no_answer: "{host} n'a pas répondu. Vérifiez la connexion internet de la PS5 ou réessayez plus tard.", e_cert: "La PS5 ne fait pas confiance au certificat de {host} et a refusé la connexion. L'adresse du site est peut-être fausse.", e_ssl: "La connexion sécurisée à {host} a échoué. Réessayez. Si cela continue, ce site ne fonctionne peut-être pas sur la PS5.", e_cut: "La connexion au site a été coupée avant la fin du fichier. Réessayez.", e_no_ranges: "Le site n'a pas voulu envoyer le fichier en morceaux. Réessayez avec 1 connexion.", e_redirects: "Le lien redirige en boucle et n'arrive jamais au fichier. Prenez un nouveau lien sur le site.", e_link_scheme: "Le lien doit commencer par http://, https:// ou magnet:.", e_link_long: "Ce lien est trop long.", e_create: "Impossible de créer le fichier dans ce dossier. Choisissez un autre dossier.", e_write: "Impossible d'écrire les fichiers sur le disque. Vérifiez que le disque est branché et qu'il a de l'espace libre.", e_fat32: "Ce disque est en FAT32, qui n'accepte pas les fichiers de plus de 4 Go, et l'archive en contient un. Utilisez un disque exFAT.", e_need_password: "Cette archive a un mot de passe. Saisissez-le et réessayez.", e_wrong_password: "Mot de passe incorrect. Vérifiez-le et réessayez.", e_damaged_pw: "Le mot de passe est incorrect ou l'archive est endommagée.", e_damaged: "L'archive est endommagée ou incomplète. Téléchargez-la à nouveau.", e_missing: "Une partie de l'archive manque. Mettez toutes les parties dans le même dossier et réessayez.", e_unsupported: "Ce type d'archive n'est pas pris en charge.", e_not_archive: "Ce fichier n'est pas une archive zip, rar, 7z ou tar.", e_part_busy: "Une partie est encore en téléchargement. Attendez la fin du téléchargement.", e_left_over: "Un dossier {name}.extracting reste d'une extraction précédente. Supprimez-le et réessayez.", e_name_exists: "Un fichier ou dossier porte déjà ce nom.", e_inside_itself: "Un dossier ne peut pas aller dans lui-même.", e_in_use: "Un téléchargement ou une installation utilise ce fichier. Attendez la fin.", e_fs_busy: "Une autre opération sur les fichiers est en cours. Attendez la fin.", e_outside: "Cet emplacement est en dehors des disques que le gestionnaire peut utiliser.", e_bad_name: "Ce nom ne peut pas être utilisé.", e_drive: "Un disque entier ne peut être ni déplacé ni supprimé.", e_detail: "Détails : {text}",
+    e_space_extract: "Ça ne rentre pas : une fois extraits, les fichiers occupent {need} et ce disque a {free} libres. L'archive reste sur le disque pendant l'extraction. Libérez de l'espace ou extrayez vers un disque externe.", e_full: "Le disque est plein. Libérez de l'espace ou choisissez un disque externe.", e_http_denied: "{host} a refusé le lien (HTTP {code}). Le lien a sans doute expiré ou le site demande une connexion.", e_http_gone: "Il n'y a pas de fichier à ce lien (HTTP {code}). Le lien est faux ou le fichier a été retiré. Vérifiez le lien ou prenez-en un nouveau sur le site.", e_http_limit: "{host} limite les téléchargements (HTTP {code}). Attendez quelques minutes ou réessayez avec moins de connexions.", e_http_server: "{host} a un problème en ce moment (HTTP {code}). Réessayez plus tard.", e_http_other: "{host} n'a pas donné le fichier (HTTP {code}). Prenez un nouveau lien et réessayez.", e_no_host: "Le site {host} est introuvable. Vérifiez que le lien est correct et que la PS5 est connectée à internet.", e_no_answer: "{host} n'a pas répondu. Vérifiez la connexion internet de la PS5 ou réessayez plus tard.", e_cert: "La PS5 ne fait pas confiance au certificat de {host} et a refusé la connexion. L'adresse du site est peut-être fausse.", e_ssl: "La connexion sécurisée à {host} a échoué. Réessayez. Si cela continue, ce site ne fonctionne peut-être pas sur la PS5.", e_cut: "La connexion au site a été coupée avant la fin du fichier. Réessayez.", e_no_ranges: "Le site n'a pas voulu envoyer le fichier en morceaux. Réessayez avec 1 connexion.", e_redirects: "Le lien redirige en boucle et n'arrive jamais au fichier. Prenez un nouveau lien sur le site.", e_link_scheme: "Le lien doit commencer par http://, https:// ou magnet:.", e_link_long: "Ce lien est trop long.", e_create: "Impossible de créer le fichier dans ce dossier. Choisissez un autre dossier.", e_write: "Impossible d'écrire les fichiers sur le disque. Vérifiez que le disque est branché et qu'il a de l'espace libre.", e_fat32: "Ce disque est en FAT32, qui n'accepte pas les fichiers de plus de 4 Go, et l'archive en contient un. Utilisez un disque exFAT.", e_need_password: "Cette archive a un mot de passe. Saisissez-le et réessayez.", e_wrong_password: "Mot de passe incorrect. Vérifiez-le et réessayez.", e_damaged_pw: "Le mot de passe est incorrect ou l'archive est endommagée.", e_damaged: "L'archive est endommagée ou incomplète. Téléchargez-la à nouveau.", e_missing: "Une partie de l'archive manque. Mettez toutes les parties dans le même dossier et réessayez.", e_unsupported: "Ce type d'archive n'est pas pris en charge.", e_not_archive: "Ce fichier n'est pas une archive zip, rar, 7z ou tar.", e_part_busy: "Une partie est encore en téléchargement. Attendez la fin du téléchargement.", e_left_over: "Un dossier {name}.extracting reste d'une extraction précédente. Supprimez-le et réessayez.", e_name_exists: "Un fichier ou dossier porte déjà ce nom.", e_inside_itself: "Un dossier ne peut pas aller dans lui-même.", e_in_use: "Un téléchargement, un torrent ou une installation utilise ce fichier. Attendez la fin.", e_fs_busy: "Une autre opération sur les fichiers est en cours. Attendez la fin.", e_outside: "Cet emplacement est en dehors des disques que le gestionnaire peut utiliser.", e_bad_name: "Ce nom ne peut pas être utilisé.", e_drive: "Un disque entier ne peut être ni déplacé ni supprimé.", e_detail: "Détails : {text}",
     catch_choose_earlier: "Ce fichier a le nom et la taille d'un fichier déjà téléchargé. Il vient peut-être de la dernière page ouverte. Est-ce celui que vous voulez ?",
     catch_earlier: "déjà téléchargé",
     report_btn: "Envoyer un rapport", report_t: "Envoyer un rapport au développeur", report_text: "Aidez à corriger le problème en envoyant le journal au développeur. Rien ne quitte la PS5 avant que vous appuyiez sur Envoyer.", report_msg: "Que s'est-il passé ? (facultatif)", report_send: "Envoyer", report_sending: "Envoi…", report_sent_t: "Rapport envoyé", report_sent: "Code de votre rapport :", report_code_hint: "Mettez ce code dans votre message sur GitHub ou Reddit. C'est ainsi que le développeur trouve votre rapport.", report_copy: "Copier le code", report_copied: "Copié", report_later: "Trop d'envois pour le moment. Réessayez plus tard.", report_tomorrow: "La limite de rapports du jour est atteinte. Réessayez demain.", report_fail: "Envoi impossible. Si la PS5 n'a pas internet, ouvrez cette page sur votre téléphone, sur le même réseau, et envoyez-le de là. Ou copiez le diagnostic et ouvrez une issue sur GitHub.", report_copy_diag: "Copier le diagnostic", report_close: "Fermer", report_privacy: "Le rapport est supprimé après 90 jours. Votre adresse IP n'est pas enregistrée.",
@@ -1529,17 +1637,31 @@ const I18N = {
     catch_failed_nothing: "In 2 Minuten ist kein Dateilink aufgetaucht. Versuch es erneut und drücke auf dem TV den Download-Knopf der Seite.",
     catch_failed_download: "Ein Link ist aufgetaucht, aber die Seite hat PS5 Download Manager die Datei nicht gegeben. Nutze \"Neuer Link\".",
     catch_stop: "Stoppen", catch_take: "Diese herunterladen", tb_use: "TorBox verwenden",
-    tb_hint: "Füge einen Magnet-Link ein oder setze unter dem Link das Häkchen bei TorBox verwenden, dann lädt TorBox ihn für die PS5. Dafür braucht es deinen TorBox-API-Schlüssel: torbox.app, Settings, API key.",
-    tb_key: "TorBox-API-Schlüssel", tb_save: "Schlüssel speichern", tb_saved: "TorBox-Schlüssel gespeichert. Magnet-Links gehen über TorBox, und jeder andere Link, wenn du TorBox verwenden ankreuzt.", tb_remove_key: "Schlüssel entfernen",
-    tb_key_ok: "Schlüssel akzeptiert.", tb_need_key: "Ein Magnet-Link braucht deinen TorBox-Schlüssel. Speichere ihn im TorBox-Feld.",
+    tb_hint: "TorBox ist ein optionaler Dienst, der für dich lädt. Setze unter dem Link das Häkchen bei TorBox verwenden, dann schickt er die Datei an die PS5. Dafür braucht es deinen TorBox-API-Schlüssel: torbox.app, Settings, API key.",
+    tb_key: "TorBox-API-Schlüssel", tb_save: "Schlüssel speichern", tb_saved: "TorBox-Schlüssel gespeichert. Ein Link geht über TorBox, wenn TorBox verwenden angekreuzt ist. Bei Magnet-Links ist es schon angekreuzt.", tb_remove_key: "Schlüssel entfernen",
+    tb_key_ok: "Schlüssel akzeptiert.",
     tb_magnet: "Magnet-Link",
     tb_st_adding: "Wird an TorBox gesendet", tb_st_waiting: "Bei TorBox", tb_st_choose: "Wählen", tb_st_failed: "Fehlgeschlagen",
     tb_in: "TorBox hat", tb_choose: "Welche Dateien möchtest du?", tb_take: "Markierte herunterladen", tb_none: "Markiere mindestens eine Datei.",
     tb_retrying: "TorBox hat nicht geantwortet. Neuer Versuch. ({error})", tb_remove: "Entfernen",
     tb_bad_key: "TorBox hat diesen Schlüssel nicht akzeptiert.", tb_not_key: "Das ist kein TorBox-Schlüssel. Er steht unter torbox.app, Settings, API key.",
     tb_gone: "Dieser Torrent ist nicht mehr in deinem TorBox-Konto.",
+    tab_tor: "Torrents", tor_add_t: "Torrent hinzufügen", tor_link: "Magnet-Link oder Link zu einer .torrent-Datei", tor_add: "Hinzufügen", tor_file: ".torrent-Datei öffnen", tor_open: "Torrent öffnen",
+    tor_set: "Torrent-Einstellungen", tor_up_limit: "Upload-Limit", tor_goal: "Seeden beenden", tor_goal_n: "Nach dem {n}-Fachen der Größe", tor_goal_never: "Erst wenn ich es beende", tor_goal_none: "Nicht seeden",
+    tor_goal_def: "Wie in den Einstellungen", tor_awake: "PS5 beim Seeden wach halten", tor_map: "Port am Router selbst öffnen", tor_set_hint: "Das Tempolimit im Tab Downloads gilt auch für Torrents.", tor_rate_down: "Empfängt", tor_rate_up: "Sendet",
+    tor_port: "Port {n}", tor_port_open: "offen", tor_port_mapped: "am Router geöffnet", tor_port_closed: "geschlossen: geht, mit weniger Teilnehmern", tor_port_wait: "wird geprüft", tor_l_down: "Lädt",
+    tor_l_seed: "Wird geseedet", tor_l_done: "Fertig", tor_none: "Noch keine Torrents. Füge einen Magnet-Link ein oder öffne eine .torrent-Datei.", tor_seed_hint: "Was hier fertig ist, wird an andere gesendet. Beenden löscht keine Dateien.", tor_st_getting: "holt die Details", tor_st_choosing: "Dateien wählen",
+    tor_st_checking: "prüft", tor_st_downloading: "lädt", tor_st_no_peers: "sucht Teilnehmer", tor_st_queued: "in der Warteschlange", tor_st_paused: "pausiert", tor_st_seeding: "seedet",
+    tor_st_no_drive: "Laufwerk nicht verbunden", tor_st_finished: "fertig", tor_st_failed: "fehlgeschlagen", tor_peers: "Teilnehmer", tor_peers_v: "{n}, {s} vollständig", tor_sent: "Gesendet",
+    tor_sent_v: "{size} ({ratio}x)", tor_until: "Endet", tor_choose: "Dateien wählen", tor_sel: "{n} von {total} Dateien · {size} · {free} frei auf dem Laufwerk", tor_more: "Und {n} weitere Dateien. Sie folgen Alle auswählen.", tor_later: "Nicht jetzt",
+    tor_stop: "Seeden beenden", tor_again: "Wieder seeden", tor_details: "Details", tor_files: "Dateien", tor_trackers: "Tracker", tor_tr_ok: "antwortet",
+    tor_tr_wait: "noch keine Antwort", tor_check: "Dateien neu prüfen", tor_rm_t: "Diesen Torrent entfernen?", tor_rm_text: "Er verschwindet aus der Liste. Die Dateien bleiben auf dem Laufwerk, außer du setzt das Häkchen.", tor_rm_files: "Dateien auch löschen", tor_why_ratio: "Seeden beendet: Ziel erreicht.",
+    tor_why_user: "Du hast das Seeden beendet.", tor_why_noseed: "Nicht geseedet, wie gewählt.", tor_why_moved: "Seeden beendet: Nur ein Teil der Dateien wurde verschoben.", tor_why_deleted: "Die Dateien wurden gelöscht.", tor_why_missing: "Die Dateien sind nicht mehr da, wo sie waren.", tor_notice_t: "Vor deinem ersten Torrent",
+    tor_notice: "Andere, die einen Torrent teilen, können deine IP-Adresse sehen. Lade nur, wozu du berechtigt bist.", tor_notice_yes: "Verstanden", tor_del_seed: "Ein Torrent benutzt es. Löschen beendet das Seeden.", te_dup: "Dieser Torrent ist schon in der Liste.", te_list: "Die Torrent-Liste ist voll. Entferne erst einen.", te_link: "Das ist kein Torrent. Füge einen Magnet-Link oder einen Link zu einer .torrent-Datei ein.",
+    te_unusable: "Dieser Torrent kann auf der PS5 nicht benutzt werden.", te_site: "Die Seite hat die .torrent-Datei nicht geliefert. Entferne diesen und versuche den Link noch einmal.", te_gone: "Die Dateien sind nicht mehr auf dem Laufwerk. Entferne ihn und füge ihn neu hinzu.", te_data: "Die gespeicherten Angaben zu diesem Torrent sind verloren. Entferne ihn und füge ihn neu hinzu: Die Dateien werden weiterverwendet.", te_drive: "Das Laufwerk meldet einen Fehler. Prüfe den Anschluss und drücke dann Fortsetzen.", te_off: "Torrents sind auf dieser PS5 nicht gestartet. Starte die App neu und versuche es noch einmal.",
+    te_later: "Die Dateien dieses Torrents können gerade nicht geändert werden.", faq_q10: "Was bedeutet Seeden?", faq_a10: "Nach dem Download sendet die PS5 die Dateien an andere, so wie andere es für dich getan haben. Sie hört von selbst auf, wenn sie so viel gesendet hat, wie die Datei groß ist. Im Tab Torrents kannst du das ändern oder beenden. Verschieben, installieren und entpacken geht währenddessen.",
     e_resume: "Sicheres Fortsetzen nicht möglich. Prüfe das Laufwerk und den ursprünglichen Link. Die Teildatei blieb unverändert.",
-    e_space_extract: "Passt nicht: entpackt belegen die Dateien {need}, auf diesem Laufwerk sind {free} frei. Das Archiv selbst bleibt beim Entpacken auf dem Laufwerk. Schaffe Platz oder entpacke auf ein externes Laufwerk.", e_full: "Das Laufwerk ist voll. Schaffe Platz oder wähle ein externes Laufwerk.", e_http_denied: "{host} hat den Link abgelehnt (HTTP {code}). Der Link ist wahrscheinlich abgelaufen oder die Seite verlangt eine Anmeldung.", e_http_gone: "Unter diesem Link gibt es keine Datei (HTTP {code}). Der Link ist falsch oder die Datei wurde entfernt. Prüfe den Link oder hol dir einen neuen von der Seite.", e_http_limit: "{host} begrenzt die Downloads (HTTP {code}). Warte ein paar Minuten oder versuche es mit weniger Verbindungen.", e_http_server: "{host} hat gerade ein Problem (HTTP {code}). Versuche es später erneut.", e_http_other: "{host} hat die Datei nicht geliefert (HTTP {code}). Hol dir einen neuen Link und versuche es erneut.", e_no_host: "Die Seite {host} wurde nicht gefunden. Prüfe, ob der Link stimmt und ob die PS5 mit dem Internet verbunden ist.", e_no_answer: "{host} hat nicht geantwortet. Prüfe die Internetverbindung der PS5 oder versuche es später.", e_cert: "Die PS5 vertraut dem Zertifikat von {host} nicht und hat die Verbindung abgelehnt. Die Adresse der Seite ist vielleicht falsch.", e_ssl: "Die sichere Verbindung zu {host} ist fehlgeschlagen. Versuche es erneut. Wenn es weiter scheitert, funktioniert diese Seite vielleicht nicht auf der PS5.", e_cut: "Die Verbindung zur Seite ist vor dem Ende der Datei abgebrochen. Versuche es erneut.", e_no_ranges: "Die Seite wollte die Datei nicht in Teilen senden. Versuche es mit 1 Verbindung.", e_redirects: "Der Link leitet immer weiter um und kommt nie bei der Datei an. Hol dir einen neuen Link von der Seite.", e_link_scheme: "Der Link muss mit http://, https:// oder magnet: beginnen.", e_link_long: "Dieser Link ist zu lang.", e_create: "Die Datei konnte in diesem Ordner nicht angelegt werden. Wähle einen anderen Ordner.", e_write: "Die Dateien konnten nicht auf das Laufwerk geschrieben werden. Prüfe, ob das Laufwerk verbunden ist und freien Platz hat.", e_fat32: "Dieses Laufwerk ist FAT32 und nimmt keine Dateien über 4 GB auf, und das Archiv enthält eine. Nimm ein exFAT-Laufwerk.", e_need_password: "Dieses Archiv hat ein Passwort. Gib es ein und versuche es erneut.", e_wrong_password: "Falsches Passwort. Prüfe es und versuche es erneut.", e_damaged_pw: "Das Passwort ist falsch oder das Archiv ist beschädigt.", e_damaged: "Das Archiv ist beschädigt oder unvollständig. Lade es erneut herunter.", e_missing: "Ein Teil des Archivs fehlt. Lege alle Teile in denselben Ordner und versuche es erneut.", e_unsupported: "Diese Art von Archiv wird nicht unterstützt.", e_not_archive: "Diese Datei ist kein zip-, rar-, 7z- oder tar-Archiv.", e_part_busy: "Ein Teil wird noch heruntergeladen. Warte, bis der Download fertig ist.", e_left_over: "Ein Ordner {name}.extracting ist von einem früheren Entpacken übrig. Lösche ihn und versuche es erneut.", e_name_exists: "Eine Datei oder ein Ordner mit diesem Namen existiert bereits.", e_inside_itself: "Ein Ordner kann nicht in sich selbst verschoben werden.", e_in_use: "Ein Download oder eine Installation benutzt diese Datei. Warte, bis sie fertig ist.", e_fs_busy: "Ein anderer Dateivorgang läuft. Warte, bis er fertig ist.", e_outside: "Dieser Ort liegt außerhalb der Laufwerke, die der Manager benutzen darf.", e_bad_name: "Dieser Name kann nicht benutzt werden.", e_drive: "Ein ganzes Laufwerk kann nicht verschoben oder gelöscht werden.", e_detail: "Details: {text}",
+    e_space_extract: "Passt nicht: entpackt belegen die Dateien {need}, auf diesem Laufwerk sind {free} frei. Das Archiv selbst bleibt beim Entpacken auf dem Laufwerk. Schaffe Platz oder entpacke auf ein externes Laufwerk.", e_full: "Das Laufwerk ist voll. Schaffe Platz oder wähle ein externes Laufwerk.", e_http_denied: "{host} hat den Link abgelehnt (HTTP {code}). Der Link ist wahrscheinlich abgelaufen oder die Seite verlangt eine Anmeldung.", e_http_gone: "Unter diesem Link gibt es keine Datei (HTTP {code}). Der Link ist falsch oder die Datei wurde entfernt. Prüfe den Link oder hol dir einen neuen von der Seite.", e_http_limit: "{host} begrenzt die Downloads (HTTP {code}). Warte ein paar Minuten oder versuche es mit weniger Verbindungen.", e_http_server: "{host} hat gerade ein Problem (HTTP {code}). Versuche es später erneut.", e_http_other: "{host} hat die Datei nicht geliefert (HTTP {code}). Hol dir einen neuen Link und versuche es erneut.", e_no_host: "Die Seite {host} wurde nicht gefunden. Prüfe, ob der Link stimmt und ob die PS5 mit dem Internet verbunden ist.", e_no_answer: "{host} hat nicht geantwortet. Prüfe die Internetverbindung der PS5 oder versuche es später.", e_cert: "Die PS5 vertraut dem Zertifikat von {host} nicht und hat die Verbindung abgelehnt. Die Adresse der Seite ist vielleicht falsch.", e_ssl: "Die sichere Verbindung zu {host} ist fehlgeschlagen. Versuche es erneut. Wenn es weiter scheitert, funktioniert diese Seite vielleicht nicht auf der PS5.", e_cut: "Die Verbindung zur Seite ist vor dem Ende der Datei abgebrochen. Versuche es erneut.", e_no_ranges: "Die Seite wollte die Datei nicht in Teilen senden. Versuche es mit 1 Verbindung.", e_redirects: "Der Link leitet immer weiter um und kommt nie bei der Datei an. Hol dir einen neuen Link von der Seite.", e_link_scheme: "Der Link muss mit http://, https:// oder magnet: beginnen.", e_link_long: "Dieser Link ist zu lang.", e_create: "Die Datei konnte in diesem Ordner nicht angelegt werden. Wähle einen anderen Ordner.", e_write: "Die Dateien konnten nicht auf das Laufwerk geschrieben werden. Prüfe, ob das Laufwerk verbunden ist und freien Platz hat.", e_fat32: "Dieses Laufwerk ist FAT32 und nimmt keine Dateien über 4 GB auf, und das Archiv enthält eine. Nimm ein exFAT-Laufwerk.", e_need_password: "Dieses Archiv hat ein Passwort. Gib es ein und versuche es erneut.", e_wrong_password: "Falsches Passwort. Prüfe es und versuche es erneut.", e_damaged_pw: "Das Passwort ist falsch oder das Archiv ist beschädigt.", e_damaged: "Das Archiv ist beschädigt oder unvollständig. Lade es erneut herunter.", e_missing: "Ein Teil des Archivs fehlt. Lege alle Teile in denselben Ordner und versuche es erneut.", e_unsupported: "Diese Art von Archiv wird nicht unterstützt.", e_not_archive: "Diese Datei ist kein zip-, rar-, 7z- oder tar-Archiv.", e_part_busy: "Ein Teil wird noch heruntergeladen. Warte, bis der Download fertig ist.", e_left_over: "Ein Ordner {name}.extracting ist von einem früheren Entpacken übrig. Lösche ihn und versuche es erneut.", e_name_exists: "Eine Datei oder ein Ordner mit diesem Namen existiert bereits.", e_inside_itself: "Ein Ordner kann nicht in sich selbst verschoben werden.", e_in_use: "Ein Download, ein Torrent oder eine Installation benutzt diese Datei. Warte, bis sie fertig ist.", e_fs_busy: "Ein anderer Dateivorgang läuft. Warte, bis er fertig ist.", e_outside: "Dieser Ort liegt außerhalb der Laufwerke, die der Manager benutzen darf.", e_bad_name: "Dieser Name kann nicht benutzt werden.", e_drive: "Ein ganzes Laufwerk kann nicht verschoben oder gelöscht werden.", e_detail: "Details: {text}",
     catch_choose_earlier: "Diese Datei hat den Namen und die Größe einer Datei, die du schon heruntergeladen hast. Sie könnte von der zuletzt geöffneten Seite stammen. Ist es die, die du willst?",
     catch_earlier: "schon heruntergeladen",
     report_btn: "Bericht senden", report_t: "Einen Bericht an den Entwickler senden", report_text: "Hilf, das Problem zu beheben, indem du das Protokoll an den Entwickler schickst. Nichts verlässt die PS5, bevor du auf Senden drückst.", report_msg: "Was ist passiert? (optional)", report_send: "Senden", report_sending: "Wird gesendet…", report_sent_t: "Bericht gesendet", report_sent: "Code deines Berichts:", report_code_hint: "Schreib diesen Code in deine Nachricht auf GitHub oder Reddit. Daran findet der Entwickler deinen Bericht.", report_copy: "Code kopieren", report_copied: "Kopiert", report_later: "Gerade zu viele Berichte. Versuch es später noch einmal.", report_tomorrow: "Das Tageslimit für Berichte ist erreicht. Versuch es morgen noch einmal.", report_fail: "Senden nicht möglich. Hat die PS5 kein Internet, öffne diese Seite auf dem Handy im selben Netzwerk und sende ihn von dort. Oder kopiere die Diagnose und eröffne ein Issue auf GitHub.", report_copy_diag: "Diagnose kopieren", report_close: "Schließen", report_privacy: "Der Bericht wird nach 90 Tagen gelöscht. Deine IP-Adresse wird nicht gespeichert.",
@@ -1626,17 +1748,31 @@ const I18N = {
     catch_failed_nothing: "За 2 минуты не появилось ни одной ссылки на файл. Попробуйте снова и нажмите кнопку загрузки сайта на ТВ.",
     catch_failed_download: "Ссылка появилась, но сайт не отдал файл PS5 Download Manager. Используйте \"Новая ссылка\".",
     catch_stop: "Остановить", catch_take: "Скачать этот", tb_use: "Через TorBox",
-    tb_hint: "Вставьте magnet-ссылку или отметьте Через TorBox под ссылкой, и TorBox скачает её для PS5. Нужен ваш API-ключ TorBox: torbox.app, Settings, API key.",
-    tb_key: "API-ключ TorBox", tb_save: "Сохранить ключ", tb_saved: "Ключ TorBox сохранён. Magnet-ссылки идут через TorBox, а любые другие, если отметить Через TorBox.", tb_remove_key: "Удалить ключ",
-    tb_key_ok: "Ключ принят.", tb_need_key: "Для magnet-ссылки нужен ваш ключ TorBox. Сохраните его в блоке TorBox.",
+    tb_hint: "TorBox — необязательный сервис, который скачивает за вас. Отметьте Через TorBox под ссылкой, и он передаст файл на PS5. Нужен ваш API-ключ TorBox: torbox.app, Settings, API key.",
+    tb_key: "API-ключ TorBox", tb_save: "Сохранить ключ", tb_saved: "Ключ TorBox сохранён. Ссылка идёт через TorBox, если отмечено Через TorBox. Для magnet-ссылок это отмечено сразу.", tb_remove_key: "Удалить ключ",
+    tb_key_ok: "Ключ принят.",
     tb_magnet: "Magnet-ссылка",
     tb_st_adding: "Отправка в TorBox", tb_st_waiting: "В TorBox", tb_st_choose: "Выбор", tb_st_failed: "Ошибка",
     tb_in: "В TorBox", tb_choose: "Какие файлы вам нужны?", tb_take: "Скачать отмеченные", tb_none: "Отметьте хотя бы один файл.",
     tb_retrying: "TorBox не ответил. Пробую снова. ({error})", tb_remove: "Убрать",
     tb_bad_key: "TorBox не принял этот ключ.", tb_not_key: "Это не ключ TorBox. Он находится на torbox.app, Settings, API key.",
     tb_gone: "Этого торрента больше нет в вашем аккаунте TorBox.",
+    tab_tor: "Торренты", tor_add_t: "Добавить торрент", tor_link: "Magnet-ссылка или ссылка на .torrent", tor_add: "Добавить", tor_file: "Открыть файл .torrent", tor_open: "Открыть торрент",
+    tor_set: "Настройки торрентов", tor_up_limit: "Лимит отдачи", tor_goal: "Остановить раздачу", tor_goal_n: "Отдав {n}x размера", tor_goal_never: "Только вручную", tor_goal_none: "Не раздавать",
+    tor_goal_def: "Как в настройках", tor_awake: "Не давать PS5 засыпать во время раздачи", tor_map: "Открывать порт на роутере автоматически", tor_set_hint: "Ограничение скорости на вкладке «Загрузки» действует и для торрентов.", tor_rate_down: "Приём", tor_rate_up: "Отдача",
+    tor_port: "Порт {n}", tor_port_open: "открыт", tor_port_mapped: "открыт на роутере", tor_port_closed: "закрыт: работает, но с меньшим числом участников", tor_port_wait: "проверка", tor_l_down: "Загружаются",
+    tor_l_seed: "Раздаются", tor_l_done: "Завершённые", tor_none: "Торрентов пока нет. Вставьте magnet-ссылку или откройте файл .torrent.", tor_seed_hint: "То, что скачано, раздаётся другим. Остановка не удаляет файлы.", tor_st_getting: "получение сведений", tor_st_choosing: "выберите файлы",
+    tor_st_checking: "проверка", tor_st_downloading: "загрузка", tor_st_no_peers: "поиск участников", tor_st_queued: "в очереди", tor_st_paused: "пауза", tor_st_seeding: "раздача",
+    tor_st_no_drive: "диск не подключён", tor_st_finished: "завершён", tor_st_failed: "ошибка", tor_peers: "Участники", tor_peers_v: "{n}, полностью: {s}", tor_sent: "Отдано",
+    tor_sent_v: "{size} ({ratio}x)", tor_until: "Остановится", tor_choose: "Выбрать файлы", tor_sel: "Файлов: {n} из {total} · {size} · на диске свободно {free}", tor_more: "И ещё файлов: {n}. Они следуют за «Выбрать всё».", tor_later: "Не сейчас",
+    tor_stop: "Остановить раздачу", tor_again: "Раздавать снова", tor_details: "Подробности", tor_files: "Файлы", tor_trackers: "Трекеры", tor_tr_ok: "отвечает",
+    tor_tr_wait: "пока нет ответа", tor_check: "Проверить файлы заново", tor_rm_t: "Убрать этот торрент?", tor_rm_text: "Он исчезнет из списка. Файлы останутся на диске, если не поставить галочку.", tor_rm_files: "Удалить и файлы", tor_why_ratio: "Раздача завершена: отдано сколько нужно.",
+    tor_why_user: "Вы остановили раздачу.", tor_why_noseed: "Не раздаётся, как вы выбрали.", tor_why_moved: "Раздача прекращена: перемещена только часть файлов.", tor_why_deleted: "Файлы удалены.", tor_why_missing: "Файлов больше нет на прежнем месте.", tor_notice_t: "Перед первым торрентом",
+    tor_notice: "Другие участники торрента видят ваш IP-адрес. Скачивайте только то, на что имеете право.", tor_notice_yes: "Понятно", tor_del_seed: "Это использует торрент. Удаление прекратит раздачу.", te_dup: "Этот торрент уже в списке.", te_list: "Список торрентов заполнен. Сначала уберите один.", te_link: "Это не торрент. Вставьте magnet-ссылку или ссылку на файл .torrent.",
+    te_unusable: "Этот торрент нельзя использовать на PS5.", te_site: "Сайт не отдал файл .torrent. Уберите этот торрент и попробуйте ссылку ещё раз.", te_gone: "Файлов больше нет на диске. Уберите торрент и добавьте снова.", te_data: "Данные PS5 об этом торренте потеряны. Уберите его и добавьте снова: файлы будут использованы.", te_drive: "Диск выдал ошибку. Проверьте подключение и нажмите «Продолжить».", te_off: "Торренты не запустились на этой PS5. Перезапустите приложение и попробуйте снова.",
+    te_later: "Сейчас файлы этого торрента изменить нельзя.", faq_q10: "Что такое раздача торрента?", faq_a10: "После загрузки PS5 раздаёт файлы другим, как другие раздавали вам. Она остановится сама, отдав столько, сколько весит файл; на вкладке «Торренты» это можно изменить или остановить. Файлы при этом можно перемещать, устанавливать и распаковывать.",
     e_resume: "Безопасное продолжение невозможно. Проверьте диск и исходную ссылку. Частичный файл не изменён.",
-    e_space_extract: "Не помещается: после распаковки файлы займут {need}, а на этом диске свободно {free}. Сам архив остаётся на диске во время распаковки. Освободите место или распакуйте на внешний диск.", e_full: "Диск заполнен. Освободите место или выберите внешний диск.", e_http_denied: "{host} отклонил ссылку (HTTP {code}). Скорее всего, ссылка устарела или сайт требует входа.", e_http_gone: "По этой ссылке нет файла (HTTP {code}). Ссылка неверна или файл удалён. Проверьте ссылку или получите новую на сайте.", e_http_limit: "{host} ограничивает загрузки (HTTP {code}). Подождите несколько минут или попробуйте с меньшим числом соединений.", e_http_server: "У {host} сейчас проблема (HTTP {code}). Попробуйте позже.", e_http_other: "{host} не отдал файл (HTTP {code}). Получите новую ссылку и попробуйте снова.", e_no_host: "Сайт {host} не найден. Проверьте ссылку и подключение PS5 к интернету.", e_no_answer: "{host} не ответил. Проверьте подключение PS5 к интернету или попробуйте позже.", e_cert: "PS5 не доверяет сертификату {host} и отклонила соединение. Возможно, адрес сайта неверен.", e_ssl: "Не удалось установить защищённое соединение с {host}. Попробуйте снова. Если ошибка повторяется, этот сайт может не работать на PS5.", e_cut: "Соединение с сайтом оборвалось до конца файла. Попробуйте снова.", e_no_ranges: "Сайт не захотел отдавать файл частями. Попробуйте снова с 1 соединением.", e_redirects: "Ссылка бесконечно перенаправляет и не доходит до файла. Получите новую ссылку на сайте.", e_link_scheme: "Ссылка должна начинаться с http://, https:// или magnet:.", e_link_long: "Эта ссылка слишком длинная.", e_create: "Не удалось создать файл в этой папке. Выберите другую папку.", e_write: "Не удалось записать файлы на диск. Проверьте, что диск подключён и на нём есть место.", e_fat32: "Этот диск в FAT32, где нельзя хранить файлы больше 4 ГБ, а в архиве такой есть. Используйте диск exFAT.", e_need_password: "У этого архива есть пароль. Введите его и попробуйте снова.", e_wrong_password: "Неверный пароль. Проверьте его и попробуйте снова.", e_damaged_pw: "Неверный пароль или архив повреждён.", e_damaged: "Архив повреждён или неполный. Скачайте его заново.", e_missing: "Не хватает части архива. Положите все части в одну папку и попробуйте снова.", e_unsupported: "Этот тип архива не поддерживается.", e_not_archive: "Этот файл не является архивом zip, rar, 7z или tar.", e_part_busy: "Одна из частей ещё скачивается. Дождитесь окончания загрузки.", e_left_over: "От прошлой распаковки осталась папка {name}.extracting. Удалите её и попробуйте снова.", e_name_exists: "Файл или папка с таким именем уже есть.", e_inside_itself: "Папку нельзя поместить внутрь неё самой.", e_in_use: "Этот файл использует загрузка или установка. Дождитесь её окончания.", e_fs_busy: "Идёт другая операция с файлами. Дождитесь её окончания.", e_outside: "Это место вне дисков, которыми может пользоваться менеджер.", e_bad_name: "Это имя нельзя использовать.", e_drive: "Весь диск нельзя переместить или удалить.", e_detail: "Подробности: {text}",
+    e_space_extract: "Не помещается: после распаковки файлы займут {need}, а на этом диске свободно {free}. Сам архив остаётся на диске во время распаковки. Освободите место или распакуйте на внешний диск.", e_full: "Диск заполнен. Освободите место или выберите внешний диск.", e_http_denied: "{host} отклонил ссылку (HTTP {code}). Скорее всего, ссылка устарела или сайт требует входа.", e_http_gone: "По этой ссылке нет файла (HTTP {code}). Ссылка неверна или файл удалён. Проверьте ссылку или получите новую на сайте.", e_http_limit: "{host} ограничивает загрузки (HTTP {code}). Подождите несколько минут или попробуйте с меньшим числом соединений.", e_http_server: "У {host} сейчас проблема (HTTP {code}). Попробуйте позже.", e_http_other: "{host} не отдал файл (HTTP {code}). Получите новую ссылку и попробуйте снова.", e_no_host: "Сайт {host} не найден. Проверьте ссылку и подключение PS5 к интернету.", e_no_answer: "{host} не ответил. Проверьте подключение PS5 к интернету или попробуйте позже.", e_cert: "PS5 не доверяет сертификату {host} и отклонила соединение. Возможно, адрес сайта неверен.", e_ssl: "Не удалось установить защищённое соединение с {host}. Попробуйте снова. Если ошибка повторяется, этот сайт может не работать на PS5.", e_cut: "Соединение с сайтом оборвалось до конца файла. Попробуйте снова.", e_no_ranges: "Сайт не захотел отдавать файл частями. Попробуйте снова с 1 соединением.", e_redirects: "Ссылка бесконечно перенаправляет и не доходит до файла. Получите новую ссылку на сайте.", e_link_scheme: "Ссылка должна начинаться с http://, https:// или magnet:.", e_link_long: "Эта ссылка слишком длинная.", e_create: "Не удалось создать файл в этой папке. Выберите другую папку.", e_write: "Не удалось записать файлы на диск. Проверьте, что диск подключён и на нём есть место.", e_fat32: "Этот диск в FAT32, где нельзя хранить файлы больше 4 ГБ, а в архиве такой есть. Используйте диск exFAT.", e_need_password: "У этого архива есть пароль. Введите его и попробуйте снова.", e_wrong_password: "Неверный пароль. Проверьте его и попробуйте снова.", e_damaged_pw: "Неверный пароль или архив повреждён.", e_damaged: "Архив повреждён или неполный. Скачайте его заново.", e_missing: "Не хватает части архива. Положите все части в одну папку и попробуйте снова.", e_unsupported: "Этот тип архива не поддерживается.", e_not_archive: "Этот файл не является архивом zip, rar, 7z или tar.", e_part_busy: "Одна из частей ещё скачивается. Дождитесь окончания загрузки.", e_left_over: "От прошлой распаковки осталась папка {name}.extracting. Удалите её и попробуйте снова.", e_name_exists: "Файл или папка с таким именем уже есть.", e_inside_itself: "Папку нельзя поместить внутрь неё самой.", e_in_use: "Этот файл использует загрузка, торрент или установка. Дождитесь окончания.", e_fs_busy: "Идёт другая операция с файлами. Дождитесь её окончания.", e_outside: "Это место вне дисков, которыми может пользоваться менеджер.", e_bad_name: "Это имя нельзя использовать.", e_drive: "Весь диск нельзя переместить или удалить.", e_detail: "Подробности: {text}",
     catch_choose_earlier: "У этого файла то же имя и размер, что у уже скачанного. Возможно, он с последней открытой страницы. Это тот, что вам нужен?",
     catch_earlier: "уже скачан",
     report_btn: "Отправить отчёт", report_t: "Отправить отчёт разработчику", report_text: "Помогите исправить проблему: отправьте журнал разработчику. Ничего не покинет PS5, пока вы не нажмёте «Отправить».", report_msg: "Что случилось? (необязательно)", report_send: "Отправить", report_sending: "Отправка…", report_sent_t: "Отчёт отправлен", report_sent: "Код вашего отчёта:", report_code_hint: "Укажите этот код в сообщении на GitHub или Reddit. По нему разработчик найдёт ваш отчёт.", report_copy: "Копировать код", report_copied: "Скопировано", report_later: "Слишком много отправок. Попробуйте позже.", report_tomorrow: "Дневной лимит отчётов исчерпан. Попробуйте завтра.", report_fail: "Не удалось отправить. Если у PS5 нет интернета, откройте эту страницу на телефоне в той же сети и отправьте оттуда. Или скопируйте диагностику и создайте issue на GitHub.", report_copy_diag: "Копировать диагностику", report_close: "Закрыть", report_privacy: "Отчёт удаляется через 90 дней. Ваш IP-адрес не сохраняется.",
@@ -1723,17 +1859,31 @@ const I18N = {
     catch_failed_nothing: "2 分以内にファイルのリンクが現れませんでした。もう一度試し、TV でサイトのダウンロードボタンを押してください。",
     catch_failed_download: "リンクは見つかりましたが、サイトが PS5 Download Manager にファイルを渡しませんでした。\"新しいリンク\" を使ってください。",
     catch_stop: "停止", catch_take: "これをダウンロード", tb_use: "TorBox を使う",
-    tb_hint: "magnet リンクを貼り付けるか、リンクの下の「TorBox を使う」にチェックを入れると、TorBox が PS5 のためにダウンロードします。TorBox の API キーが必要です: torbox.app、Settings、API key。",
-    tb_key: "TorBox API キー", tb_save: "キーを保存", tb_saved: "TorBox キーを保存しました。magnet リンクは TorBox を通り、ほかのリンクも「TorBox を使う」にチェックすれば TorBox を通ります。", tb_remove_key: "キーを削除",
-    tb_key_ok: "キーが受け入れられました。", tb_need_key: "magnet リンクには TorBox キーが必要です。TorBox の欄に保存してください。",
+    tb_hint: "TorBox は、代わりにダウンロードしてくれる任意のサービスです。リンクの下の「TorBox を使う」にチェックを入れると、ファイルを PS5 に送ります。TorBox の API キーが必要です: torbox.app、Settings、API key。",
+    tb_key: "TorBox API キー", tb_save: "キーを保存", tb_saved: "TorBox キーを保存しました。「TorBox を使う」にチェックがあると、リンクは TorBox を通ります。magnet リンクでは最初からチェックが入っています。", tb_remove_key: "キーを削除",
+    tb_key_ok: "キーが受け入れられました。",
     tb_magnet: "magnet リンク",
     tb_st_adding: "TorBox に送信中", tb_st_waiting: "TorBox で処理中", tb_st_choose: "選択", tb_st_failed: "失敗",
     tb_in: "TorBox の進行", tb_choose: "どのファイルが必要ですか？", tb_take: "チェックしたものをダウンロード", tb_none: "ファイルを 1 つ以上チェックしてください。",
     tb_retrying: "TorBox が応答しませんでした。再試行中。（{error}）", tb_remove: "削除",
     tb_bad_key: "TorBox がこのキーを受け入れませんでした。", tb_not_key: "これは TorBox キーではありません。torbox.app、Settings、API key にあります。",
     tb_gone: "この torrent は TorBox アカウントにもうありません。",
+    tab_tor: "トレント", tor_add_t: "トレントを追加", tor_link: "magnet リンク、または .torrent へのリンク", tor_add: "追加", tor_file: ".torrent ファイルを開く", tor_open: "トレントを開く",
+    tor_set: "トレントの設定", tor_up_limit: "アップロードの上限", tor_goal: "シードを止めるとき", tor_goal_n: "サイズの {n} 倍を送ったら", tor_goal_never: "自分で止めるまで続ける", tor_goal_none: "シードしない",
+    tor_goal_def: "設定どおり", tor_awake: "シード中は PS5 をスリープさせない", tor_map: "ルーターのポートを自動で開く", tor_set_hint: "「ダウンロード」タブの速度制限はトレントにも適用されます。", tor_rate_down: "受信", tor_rate_up: "送信",
+    tor_port: "ポート {n}", tor_port_open: "開いています", tor_port_mapped: "ルーターで開きました", tor_port_closed: "閉じています。動きますが、相手は少なくなります", tor_port_wait: "確認中", tor_l_down: "ダウンロード中",
+    tor_l_seed: "シード中", tor_l_done: "完了", tor_none: "トレントはまだありません。magnet リンクを貼り付けるか、.torrent ファイルを開いてください。", tor_seed_hint: "ここで完了したものを、ほかの人に送っています。止めてもファイルは残ります。", tor_st_getting: "情報を取得中", tor_st_choosing: "ファイルを選択",
+    tor_st_checking: "確認中", tor_st_downloading: "ダウンロード中", tor_st_no_peers: "相手を探しています", tor_st_queued: "順番待ち", tor_st_paused: "一時停止", tor_st_seeding: "シード中",
+    tor_st_no_drive: "ドライブが未接続", tor_st_finished: "完了", tor_st_failed: "失敗", tor_peers: "相手", tor_peers_v: "{n}（全部持っている人 {s}）", tor_sent: "送信済み",
+    tor_sent_v: "{size}（{ratio} 倍）", tor_until: "止まるとき", tor_choose: "ファイルを選ぶ", tor_sel: "{total} 個中 {n} 個 · {size} · ドライブの空き {free}", tor_more: "ほかに {n} 個のファイルがあります。「すべて選択」に従います。", tor_later: "あとで",
+    tor_stop: "シードを止める", tor_again: "もう一度シードする", tor_details: "詳細", tor_files: "ファイル", tor_trackers: "トラッカー", tor_tr_ok: "応答あり",
+    tor_tr_wait: "まだ応答なし", tor_check: "ファイルをもう一度確認", tor_rm_t: "このトレントを削除しますか？", tor_rm_text: "一覧から消えます。チェックを入れない限り、ファイルはドライブに残ります。", tor_rm_files: "ファイルも削除する", tor_why_ratio: "シード終了：目標の量を送りました。",
+    tor_why_user: "シードを止めました。", tor_why_noseed: "選択どおり、シードしていません。", tor_why_moved: "シード終了：ファイルの一部だけが移動されました。", tor_why_deleted: "ファイルは削除されました。", tor_why_missing: "ファイルが元の場所にありません。", tor_notice_t: "はじめてのトレントの前に",
+    tor_notice: "同じトレントを共有している人には、あなたの IP アドレスが見えます。ダウンロードする権利のあるものだけにしてください。", tor_notice_yes: "わかりました", tor_del_seed: "トレントが使っています。削除するとシードは終わります。", te_dup: "このトレントはすでに一覧にあります。", te_list: "トレントの一覧がいっぱいです。先に 1 つ削除してください。", te_link: "これはトレントではありません。magnet リンクか .torrent ファイルへのリンクを貼り付けてください。",
+    te_unusable: "このトレントは PS5 では使えません。", te_site: "サイトから .torrent ファイルを取得できませんでした。これを削除して、もう一度リンクを試してください。", te_gone: "ファイルがドライブにありません。削除して、もう一度追加してください。", te_data: "PS5 が保存していたこのトレントの情報が失われました。削除して追加し直してください。ファイルはそのまま使われます。", te_drive: "ドライブでエラーが起きました。接続を確認してから「再開」を押してください。", te_off: "この PS5 でトレントを開始できませんでした。アプリを再起動して、もう一度試してください。",
+    te_later: "今はこのトレントのファイルを変更できません。", faq_q10: "シードとは何ですか？", faq_a10: "完了すると、あなたが受け取ったのと同じように、PS5 がほかの人にファイルを送ります。ファイルのサイズと同じ量を送ると自動で止まります。「トレント」タブで変更したり止めたりできます。その間もファイルの移動、インストール、展開ができます。",
     e_resume: "安全に再開できません。ドライブと元のリンクを確認してください。ダウンロード途中のファイルは変更されていません。",
-    e_space_extract: "入りきりません: 展開後のファイルは {need}、このドライブの空きは {free} です。展開中もアーカイブ自体はドライブに残ります。空きを作るか、外付けドライブに展開してください。", e_full: "ドライブがいっぱいです。空きを作るか、外付けドライブを選んでください。", e_http_denied: "{host} がリンクを拒否しました (HTTP {code})。リンクの期限切れか、サイトへのログインが必要です。", e_http_gone: "このリンクにファイルがありません (HTTP {code})。リンクが間違っているか、ファイルが削除されました。リンクを確認するか、サイトで新しいリンクを取得してください。", e_http_limit: "{host} がダウンロードを制限しています (HTTP {code})。数分待つか、接続数を減らしてやり直してください。", e_http_server: "{host} で今問題が起きています (HTTP {code})。後でやり直してください。", e_http_other: "{host} がファイルを渡しませんでした (HTTP {code})。新しいリンクを取得してやり直してください。", e_no_host: "サイト {host} が見つかりません。リンクが正しいか、PS5 がインターネットにつながっているか確認してください。", e_no_answer: "{host} から応答がありません。PS5 のインターネット接続を確認するか、後でやり直してください。", e_cert: "PS5 が {host} の証明書を信頼できないため、接続を拒否しました。サイトのアドレスが間違っている可能性があります。", e_ssl: "{host} への安全な接続に失敗しました。やり直してください。失敗が続く場合、このサイトは PS5 で使えないかもしれません。", e_cut: "ファイルの最後まで届く前にサイトとの接続が切れました。やり直してください。", e_no_ranges: "サイトがファイルを分割して送ってくれませんでした。接続数 1 でやり直してください。", e_redirects: "リンクがリダイレクトを繰り返し、ファイルにたどり着きません。サイトで新しいリンクを取得してください。", e_link_scheme: "リンクは http://、https://、magnet: のいずれかで始まる必要があります。", e_link_long: "このリンクは長すぎます。", e_create: "このフォルダーにファイルを作成できませんでした。別のフォルダーを選んでください。", e_write: "ドライブにファイルを書き込めませんでした。ドライブが接続され、空きがあるか確認してください。", e_fat32: "このドライブは FAT32 で 4 GB を超えるファイルを保存できませんが、アーカイブにはそのようなファイルがあります。exFAT のドライブを使ってください。", e_need_password: "このアーカイブにはパスワードがあります。入力してやり直してください。", e_wrong_password: "パスワードが違います。確認してやり直してください。", e_damaged_pw: "パスワードが違うか、アーカイブが壊れています。", e_damaged: "アーカイブが壊れているか不完全です。もう一度ダウンロードしてください。", e_missing: "アーカイブの一部が足りません。すべてのパートを同じフォルダーに置いてやり直してください。", e_unsupported: "この種類のアーカイブには対応していません。", e_not_archive: "このファイルは zip、rar、7z、tar のアーカイブではありません。", e_part_busy: "まだダウンロード中のパートがあります。ダウンロードが終わるまで待ってください。", e_left_over: "前回の展開で {name}.extracting フォルダーが残っています。削除してからやり直してください。", e_name_exists: "同じ名前のファイルまたはフォルダーがすでにあります。", e_inside_itself: "フォルダーをそのフォルダー自身の中には移せません。", e_in_use: "ダウンロードかインストールがこのファイルを使っています。終わるまで待ってください。", e_fs_busy: "別のファイル操作が実行中です。終わるまで待ってください。", e_outside: "この場所はマネージャーが使えるドライブの外にあります。", e_bad_name: "この名前は使えません。", e_drive: "ドライブ全体は移動も削除もできません。", e_detail: "詳細: {text}",
+    e_space_extract: "入りきりません: 展開後のファイルは {need}、このドライブの空きは {free} です。展開中もアーカイブ自体はドライブに残ります。空きを作るか、外付けドライブに展開してください。", e_full: "ドライブがいっぱいです。空きを作るか、外付けドライブを選んでください。", e_http_denied: "{host} がリンクを拒否しました (HTTP {code})。リンクの期限切れか、サイトへのログインが必要です。", e_http_gone: "このリンクにファイルがありません (HTTP {code})。リンクが間違っているか、ファイルが削除されました。リンクを確認するか、サイトで新しいリンクを取得してください。", e_http_limit: "{host} がダウンロードを制限しています (HTTP {code})。数分待つか、接続数を減らしてやり直してください。", e_http_server: "{host} で今問題が起きています (HTTP {code})。後でやり直してください。", e_http_other: "{host} がファイルを渡しませんでした (HTTP {code})。新しいリンクを取得してやり直してください。", e_no_host: "サイト {host} が見つかりません。リンクが正しいか、PS5 がインターネットにつながっているか確認してください。", e_no_answer: "{host} から応答がありません。PS5 のインターネット接続を確認するか、後でやり直してください。", e_cert: "PS5 が {host} の証明書を信頼できないため、接続を拒否しました。サイトのアドレスが間違っている可能性があります。", e_ssl: "{host} への安全な接続に失敗しました。やり直してください。失敗が続く場合、このサイトは PS5 で使えないかもしれません。", e_cut: "ファイルの最後まで届く前にサイトとの接続が切れました。やり直してください。", e_no_ranges: "サイトがファイルを分割して送ってくれませんでした。接続数 1 でやり直してください。", e_redirects: "リンクがリダイレクトを繰り返し、ファイルにたどり着きません。サイトで新しいリンクを取得してください。", e_link_scheme: "リンクは http://、https://、magnet: のいずれかで始まる必要があります。", e_link_long: "このリンクは長すぎます。", e_create: "このフォルダーにファイルを作成できませんでした。別のフォルダーを選んでください。", e_write: "ドライブにファイルを書き込めませんでした。ドライブが接続され、空きがあるか確認してください。", e_fat32: "このドライブは FAT32 で 4 GB を超えるファイルを保存できませんが、アーカイブにはそのようなファイルがあります。exFAT のドライブを使ってください。", e_need_password: "このアーカイブにはパスワードがあります。入力してやり直してください。", e_wrong_password: "パスワードが違います。確認してやり直してください。", e_damaged_pw: "パスワードが違うか、アーカイブが壊れています。", e_damaged: "アーカイブが壊れているか不完全です。もう一度ダウンロードしてください。", e_missing: "アーカイブの一部が足りません。すべてのパートを同じフォルダーに置いてやり直してください。", e_unsupported: "この種類のアーカイブには対応していません。", e_not_archive: "このファイルは zip、rar、7z、tar のアーカイブではありません。", e_part_busy: "まだダウンロード中のパートがあります。ダウンロードが終わるまで待ってください。", e_left_over: "前回の展開で {name}.extracting フォルダーが残っています。削除してからやり直してください。", e_name_exists: "同じ名前のファイルまたはフォルダーがすでにあります。", e_inside_itself: "フォルダーをそのフォルダー自身の中には移せません。", e_in_use: "ダウンロード、トレント、インストールのどれかがこのファイルを使っています。終わるまで待ってください。", e_fs_busy: "別のファイル操作が実行中です。終わるまで待ってください。", e_outside: "この場所はマネージャーが使えるドライブの外にあります。", e_bad_name: "この名前は使えません。", e_drive: "ドライブ全体は移動も削除もできません。", e_detail: "詳細: {text}",
     catch_choose_earlier: "このファイルは、すでにダウンロードしたファイルと名前もサイズも同じです。最後に開いたページのものかもしれません。これで合っていますか？",
     catch_earlier: "ダウンロード済み",
     report_btn: "レポートを送信", report_t: "開発者にレポートを送信", report_text: "ログを開発者に送って、問題の修正に協力してください。「送信」を押すまで PS5 から何も送られません。", report_msg: "何が起きましたか？（任意）", report_send: "送信", report_sending: "送信中…", report_sent_t: "レポートを送信しました", report_sent: "レポートのコード：", report_code_hint: "このコードを GitHub や Reddit のメッセージに書いてください。開発者はこのコードでレポートを探します。", report_copy: "コードをコピー", report_copied: "コピーしました", report_later: "現在送信が多すぎます。しばらくしてから試してください。", report_tomorrow: "今日のレポート数の上限に達しました。明日もう一度試してください。", report_fail: "送信できませんでした。PS5 がインターネットにつながっていない場合は、同じネットワークのスマホでこのページを開いて送信してください。または診断情報をコピーして GitHub で issue を作成してください。", report_copy_diag: "診断情報をコピー", report_close: "閉じる", report_privacy: "レポートは 90 日後に削除されます。IP アドレスは保存されません。",
@@ -1784,8 +1934,8 @@ function applyLang() {
   document.documentElement.lang = lang === "pt" ? "pt-BR" : lang;
   $("lang").value = lang;
   document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
-  renderDownloads(); renderHistory(); renderExtractions(); renderFaq(); renderFs(); renderPkg(); renderCatch(); renderSaved(); settingsShown = ""; renderSettings();
-  tbKeyShown = tbListShown = ""; renderTorbox();
+  showFolder(); renderDownloads(); renderHistory(); renderExtractions(); renderFaq(); renderFs(); renderPkg(); renderCatch(); renderSaved(); settingsShown = ""; renderSettings();
+  tbKeyShown = tbListShown = torShown = torSetShown = ""; renderTorbox(); renderTorrents();
 }
 
 function fmtBytes(n) {
@@ -2111,15 +2261,17 @@ $("saved-add").onclick = async function () {
 /* The folder is asked each time: a saved link keeps no folder, and the one on the Downloads tab may be
  * for something else by now. Picking here leaves that one as it is. */
 async function downloadSaved(x) {
-  const magnet = /^magnet:/i.test(x.url);
-  if (magnet && state && state.settings && !state.settings.torbox) { savedMsg(t("tb_need_key"), true); return; }
+  const viaTb = /^magnet:/i.test(x.url) && magnetToTb();
   let name = x.note.trim().split("\n")[0] || hostOfLink(x.url);
   if (name.length > 60) name = name.slice(0, 57) + "…";
   const to = await pickFolder(dlFolder, { title: t("saved_pick_t", { name: name }), dest: { label: t("dl_dest") }, yes: t("download") });
   if (!to) return;
   try {
-    if (magnet) await api("POST", "/api/torbox", { link: x.url, dir: to, connections: parseInt($("conns").value, 10) });
-    else await api("POST", "/api/downloads", { url: x.url, dir: to, connections: parseInt($("conns").value, 10) });
+    if (viaTb) await api("POST", "/api/torbox", { link: x.url, dir: to, connections: parseInt($("conns").value, 10) });
+    else if (isTorrent(x.url)) {
+      if (await addTorrent({ link: x.url, dir: to })) { await api("POST", "/api/saved/" + x.id + "/done"); savedShown = ""; }
+      return;
+    } else await api("POST", "/api/downloads", { url: x.url, dir: to, connections: parseInt($("conns").value, 10) });
     await api("POST", "/api/saved/" + x.id + "/done");
     savedMsg(t("saved_sent", { folder: placeText(to) }), false);
     setTimeout(function () { savedMsg(""); }, 4000);
@@ -2204,6 +2356,11 @@ async function reportDiagnostics() {
     "File job: " + JSON.stringify(scrub(s.job)),
     "Page link: " + JSON.stringify(scrub(s.catch)),
     "TorBox: " + JSON.stringify(scrub(s.torbox)),
+    /* No names, folders or messages: only how they are going */
+    "Torrents: " + JSON.stringify((s.torrents || []).map(function (x) {
+      return { state: x.state, sub: x.sub, size: x.size, done: x.done, down: x.down, up: x.up, ratio: x.ratio, peers: x.peers, files: x.files, why: x.why, failed: !!x.error };
+    })),
+    "Torrent engine: " + JSON.stringify(s.torrent),
     "History: " + JSON.stringify(scrub(history)),
     "Saved links: " + saved,
   ];
@@ -2313,10 +2470,11 @@ document.addEventListener("keydown", function (e) { if (modalDone && e.key === "
 let tab = "dl";
 function showTab(name) {
   tab = name;
-  ["dl", "saved", "fs", "pkg", "help", "log"].forEach(function (n) { $("page-" + n).hidden = n !== name; if ($("tab-" + n)) $("tab-" + n).classList.toggle("sel", n === name); });
+  ["dl", "tor", "saved", "fs", "pkg", "help", "log"].forEach(function (n) { $("page-" + n).hidden = n !== name; if ($("tab-" + n)) $("tab-" + n).classList.toggle("sel", n === name); });
   $("foot").hidden = name === "log";
   if (name === "fs") openFolder(fsPath || store("ps5dm.fs") || "");
   if (name === "pkg") { scanPkg(); }
+  if (name === "tor") { showFolder(); renderTorrents(); }
   if (name === "saved") loadSaved();
   if (name === "log") loadLog(true);
 }
@@ -2324,6 +2482,7 @@ $("tab-dl").onclick = function () { showTab("dl"); };
 /* The arrow under the QR code: gone once the page is scrolled, and it takes the user to what is below */
 $("scroll-more").onclick = function () { $("dl-grid").scrollIntoView({ behavior: "smooth", block: "start" }); };
 window.addEventListener("scroll", function () { $("scroll-more").classList.toggle("gone", window.scrollY > 40); }, { passive: true });
+$("tab-tor").onclick = function () { showTab("tor"); };
 $("tab-saved").onclick = function () { showTab("saved"); };
 $("tab-fs").onclick = function () { showTab("fs"); };
 $("tab-pkg").onclick = function () { showTab("pkg"); };
@@ -2355,7 +2514,7 @@ async function poll() {
     if (!langFromUser && I18N[state.lang] && state.lang !== lang) { lang = state.lang; applyLang(); }
     $("ver").textContent = "v" + state.version;
     renderPhone();
-    renderDownloads(); renderJob(); renderExNow(); renderRestHint(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderUpdate(); renderSupportAsk();
+    renderDownloads(); renderJob(); renderExNow(); renderRestHint(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderTorrents(); renderUpdate(); renderSupportAsk();
     if (tab === "dl") { loadHistory(); loadExtractions(); }
     if (tab === "pkg") loadPkg();
   } catch (e) { /* offline: the next poll tries again */ }
@@ -2401,9 +2560,11 @@ $("limit").onchange = function () { const v = $("limit").value; act(function () 
 /* ---------- downloads ---------- */
 let dlFolder = store("ps5dm.folder") || "/data";
 function showFolder() {
-  const box = $("dl-folder"), p = placeNode("", dlFolder);
-  box.innerHTML = "";
-  while (p.firstChild) box.appendChild(p.firstChild);
+  [$("dl-folder"), $("tor-folder")].forEach(function (box) {
+    const p = placeNode("", dlFolder);
+    box.innerHTML = "";
+    while (p.firstChild) box.appendChild(p.firstChild);
+  });
 }
 const savedConns = store("ps5dm.conns");
 if (savedConns !== null && Array.prototype.some.call($("conns").options, function (o) { return o.value === savedConns; }))
@@ -2489,12 +2650,15 @@ $("start").onclick = async function () {
   const url = $("url").value.trim();
   if (!url) { addMsg(t("need_url"), true); return; }
   if (!dlFolder) { addMsg(t("need_folder"), true); return; }
-  const magnet = /^magnet:/i.test(url), viaTb = magnet || (!$("use-tb-row").hidden && $("use-tb").checked);
-  if (magnet && state && state.settings && !state.settings.torbox) { addMsg(t("tb_need_key"), true); $("tb-card").open = true; return; }
+  const viaTb = !$("use-tb-row").hidden && $("use-tb").checked;
   $("start").disabled = true;
   try {
     if (viaTb) await api("POST", "/api/torbox", { link: url, dir: dlFolder, connections: parseInt($("conns").value, 10) });
-    else await api("POST", "/api/downloads", Object.assign({ dir: dlFolder, connections: parseInt($("conns").value, 10) }, readLink(url)));
+    else if (isTorrent(url)) {
+      if (await addTorrent({ link: url, dir: dlFolder })) { $("url").value = ""; renderUseTb(); }
+      $("start").disabled = false;
+      return;
+    } else await api("POST", "/api/downloads", Object.assign({ dir: dlFolder, connections: parseInt($("conns").value, 10) }, readLink(url)));
     $("url").value = "";
     $("use-tb").checked = false; renderUseTb();
     addMsg(t("added"), false);
@@ -2503,18 +2667,18 @@ $("start").onclick = async function () {
   } catch (e) { addMsg(e.message, true); }
   $("start").disabled = false;
 };
-/* A magnet link only goes through TorBox; any other link only when asked */
+/* TorBox comes ticked for a magnet, unless it was unticked last time; any other link only when asked */
+let urlMagnet = false;
+function magnetToTb() { return !!(state && state.settings && state.settings.torbox) && store("ps5dm.tbmagnet") !== "0"; }
 function renderUseTb() {
-  const has = !!(state && state.settings && state.settings.torbox), magnet = /^magnet:/i.test($("url").value.trim());
-  $("use-tb-row").hidden = !has;
-  $("use-tb").disabled = magnet;
-  if (magnet) $("use-tb").checked = true;
+  const magnet = /^magnet:/i.test($("url").value.trim());
+  $("use-tb-row").hidden = !(state && state.settings && state.settings.torbox);
+  if (magnet !== urlMagnet) $("use-tb").checked = magnet && magnetToTb();
+  urlMagnet = magnet;
 }
-$("url").addEventListener("input", function () {
-  if (!/^magnet:/i.test($("url").value.trim()) && $("use-tb").disabled) $("use-tb").checked = false;
-  renderUseTb();
-});
-$("pick-folder").onclick = async function () {
+$("url").addEventListener("input", renderUseTb);
+$("use-tb").addEventListener("change", function () { if (urlMagnet) store("ps5dm.tbmagnet", $("use-tb").checked ? "1" : "0"); });
+$("pick-folder").onclick = $("tor-pick").onclick = async function () {
   const path = await pickFolder(dlFolder, { title: t("dl_pick_t"), dest: { label: t("dl_dest") } });
   if (path) { dlFolder = path; store("ps5dm.folder", path); showFolder(); }
 };
@@ -2538,7 +2702,7 @@ function renderDownloads() {
   const list = $("dl-list"); if (!list) return;
   list.innerHTML = "";
   const items = state && state.downloads ? state.downloads.filter(function (d) { return d.state !== "done"; }).reverse() : [];
-  const live = $("live-strip"), active = items.find(function (d) { return d.state === "running"; });
+  const live = $("live-strip"), active = items.find(function (d) { return d.state === "running"; }) || torrentLive();
   live.hidden = !active;
   live.textContent = "";
   if (active) {
@@ -2676,6 +2840,266 @@ function renderTorbox() {
   });
 }
 
+/* ---------- torrents ---------- */
+const TOR_GOALS = [0, 50, 100, 200, 300, -1], TOR_UPS = [0, 0.5, 1, 2, 5, 10, 20], TOR_SHOWN = 300;
+let torShown = "", torSetShown = "", torAsk = 0;
+function isTorrent(url) { return /^magnet:/i.test(url) || (/^https?:/i.test(url) && /\.torrent$/i.test(url.split(/[?#]/)[0])); }
+function torrents() { return (state && state.torrents) || []; }
+/* A torrent for the strip under the QR code, with the fields of a download */
+function torrentLive() {
+  const x = torrents().find(function (x) { return x.state === "downloading" && !x.sub; });
+  return x && { name: x.name, speed: x.down, size: x.size, done: x.done };
+}
+function torMsg(text, bad) { const m = $("tor-msg"); m.hidden = !text; m.textContent = bad ? errText(text) : text || ""; m.className = "msg " + (bad ? "bad" : "ok"); }
+function goalText(g) { return g === 0 ? t("tor_goal_none") : g < 0 ? t("tor_goal_never") : t("tor_goal_n", { n: g / 100 }); }
+/* What the user confirms when a torrent has files in what is deleted */
+function deleteText(paths) {
+  const used = torrents().some(function (x) {
+    return x.state === "seeding" && x.path && paths.some(function (p) { return x.path === p || x.path.indexOf(p + "/") === 0 || p.indexOf(x.path + "/") === 0; });
+  });
+  return used ? t("tor_del_seed") + " " + t("confirm_delete") : t("confirm_delete");
+}
+/* Adds what: { link, dir }, { path, dir } or { file, dir }. The window with its files opens when they are known. */
+async function addTorrent(what) {
+  try {
+    if (state && state.torrent && !state.torrent.accepted) {
+      if (!await modal({ title: t("tor_notice_t"), text: t("tor_notice"), yes: t("tor_notice_yes") })) return false;
+      await api("POST", "/api/torrents/settings", { accepted: true });
+    }
+    let res;
+    if (what.file) {
+      const r = await fetch("/api/torrents/file?dir=" + encodeURIComponent(what.dir), { method: "POST", body: what.file });
+      res = await r.json();
+      if (!res.ok) throw new Error(res.error);
+    } else res = await api("POST", what.path ? "/api/torrents/open" : "/api/torrents", what);
+    torAsk = res.id;
+    showTab("tor");
+    window.scrollTo(0, 0);
+    poll();
+    return true;
+  } catch (e) { await modal({ title: t("tor_add_t"), text: errText(e.message), no: null }); return false; }
+}
+$("tor-add").onclick = async function () {
+  const url = $("tor-url").value.trim();
+  if (!url) { torMsg(t("need_url"), true); return; }
+  torMsg("");
+  $("tor-add").disabled = true;
+  if (await addTorrent({ link: url, dir: dlFolder })) $("tor-url").value = "";
+  $("tor-add").disabled = false;
+};
+$("tor-file-btn").hidden = TV;
+$("tor-file-btn").onclick = function () { $("tor-file").value = ""; $("tor-file").click(); };
+$("tor-file").onchange = function () { const f = $("tor-file").files[0]; if (f) addTorrent({ file: f, dir: dlFolder }); };
+
+/* The files of a torrent with a tick each. Only the first ones are drawn: the others follow "all". */
+function fileTicks(files, on, changed) {
+  const box = el("div"), list = el("div", "tor-files"), all = el("input"), row = el("label", "check"), boxes = [];
+  const rest = files.slice(TOR_SHOWN);
+  all.type = "checkbox";
+  row.appendChild(all); row.appendChild(el("span", "", t("select_all")));
+  function sync() {
+    const n = files.filter(function (f) { return on[f.i]; }).length;
+    all.checked = n === files.length; all.indeterminate = n > 0 && n < files.length;
+    changed();
+  }
+  files.slice(0, TOR_SHOWN).forEach(function (f) {
+    const line = el("label", "check"), c = el("input"), name = el("span", "", f.path + " "), size = el("small", "", fmtBytes(f.size));
+    c.type = "checkbox"; c.checked = !!on[f.i];
+    c.onchange = function () { on[f.i] = c.checked; sync(); };
+    name.appendChild(size); line.appendChild(c); line.appendChild(name); list.appendChild(line);
+    boxes.push({ c: c, f: f, size: size });
+  });
+  if (rest.length) list.appendChild(el("p", "hint", t("tor_more", { n: rest.length })));
+  all.onchange = function () {
+    files.forEach(function (f) { on[f.i] = all.checked; });
+    boxes.forEach(function (b) { b.c.checked = all.checked; });
+    sync();
+  };
+  if (files.length > 1) box.appendChild(row);
+  box.appendChild(list);
+  sync();
+  return { node: box, boxes: boxes };
+}
+function ticked(files, on) { return files.filter(function (f) { return on[f.i]; }); }
+function sizeOf(files) { return files.reduce(function (n, f) { return n + f.size; }, 0); }
+
+/* What to take from a torrent, and where to: asked before anything is downloaded */
+async function chooseTorrent(id) {
+  let d;
+  try { d = await api("GET", "/api/torrents/" + id); } catch (e) { return; }
+  let dir = d.dir;
+  const on = {};
+  d.files.forEach(function (f) { on[f.i] = true; });
+  for (;;) {
+    await loadRoots();
+    const root = roots.filter(function (r) { return dir === r.path || dir.indexOf(r.path + "/") === 0; })[0];
+    const node = el("div"), sum = el("p", "hint"), dest = el("div", "row"), place = placeNode("folder grow", dir), pick = el("button", "btn", t("choose"));
+    const ticks = fileTicks(d.files, on, function () {
+      const list = ticked(d.files, on), size = sizeOf(list);
+      sum.textContent = t("tor_sel", { n: list.length, total: d.files.length, size: fmtBytes(size), free: root ? fmtBytes(root.free) : "?" });
+      sum.className = root && size > root.free ? "msg bad" : "hint";
+    });
+    let change = false;
+    pick.onclick = function () { change = true; modalDone(false); };
+    dest.appendChild(place); dest.appendChild(pick);
+    node.appendChild(el("p", "", t("folder"))); node.appendChild(dest); node.appendChild(ticks.node); node.appendChild(sum);
+    const ok = await modal({ title: d.name, node: node, yes: t("download"), no: t("tor_later"), wide: true });
+    if (change) { dir = await pickFolder(dir, { title: t("dl_pick_t"), dest: { label: t("dl_dest") } }) || dir; continue; }
+    if (!ok) return;
+    try { await api("POST", "/api/torrents/" + id + "/start", { dir: dir, files: ticked(d.files, on).map(function (f) { return f.i; }) }); poll(); return; }
+    catch (e) { await modal({ title: d.name, text: errText(e.message), no: null }); }
+  }
+}
+
+async function detailsTorrent(id) {
+  let d;
+  try { d = await api("GET", "/api/torrents/" + id); } catch (e) { return; }
+  const x = torrents().find(function (x) { return x.id === id; });
+  const on = {}, node = el("div"), goal = el("select"), trackers = el("div");
+  d.files.forEach(function (f) { on[f.i] = f.want; });
+  const before = JSON.stringify(on);
+  let ticks = null;
+  if (d.files.length) {
+    node.appendChild(el("h4", "", t("tor_files")));
+    ticks = fileTicks(d.files, on, function () {});
+    node.appendChild(ticks.node);
+  }
+  const goals = [-2].concat(TOR_GOALS), wasGoal = x ? x.goal : -2;
+  if (goals.indexOf(wasGoal) < 0) goals.push(wasGoal);
+  goals.forEach(function (g) { const o = el("option", "", g === -2 ? t("tor_goal_def") : goalText(g)); o.value = g; goal.appendChild(o); });
+  goal.value = wasGoal;
+  const canGoal = x && (x.state === "downloading" || x.state === "seeding");
+  if (canGoal) { node.appendChild(el("h4", "", t("tor_goal"))); node.appendChild(goal); }
+  node.appendChild(el("h4", "", t("tor_trackers"))); node.appendChild(trackers);
+  node.appendChild(el("p", "tor-hash", d.hash));
+  let check = false;
+  if (d.files.length && x && x.sub !== "checking") {
+    const b = actionBtn(t("tor_check"), function () { check = true; modalDone(false); });
+    node.appendChild(b);
+  }
+  function show() {
+    if (ticks) ticks.boxes.forEach(function (b, i) {
+      const f = d.files[i];
+      b.size.textContent = fmtBytes(f.size) + (f.want && f.size > 0 ? " · " + Math.floor(f.done * 100 / f.size) + "%" : "");
+    });
+    trackers.innerHTML = "";
+    if (!d.trackers.length) trackers.appendChild(el("p", "hint", "–"));
+    d.trackers.forEach(function (r) { trackers.appendChild(el("p", "hint tor-tr", r.host + " · " + (r.ok ? t("tor_tr_ok") : r.answer || t("tor_tr_wait")))); });
+  }
+  show();
+  const timer = setInterval(async function () { try { d = await api("GET", "/api/torrents/" + id); show(); } catch (e) { /* the next one tries again */ } }, 2000);
+  const ok = await modal({ title: d.name || t("tb_magnet"), node: node, yes: t("save"), no: t("back"), wide: true });
+  clearInterval(timer);
+  act(async function () {
+    if (check) await api("POST", "/api/torrents/" + id + "/check");
+    if (!ok) return;
+    if (canGoal && +goal.value !== wasGoal) await api("POST", "/api/torrents/" + id + "/seed", { on: true, goal: +goal.value });
+    if (JSON.stringify(on) !== before) await api("POST", "/api/torrents/" + id + "/files", { files: ticked(d.files, on).map(function (f) { return f.i; }) });
+  });
+}
+
+async function removeTorrent(x) {
+  let files = false;
+  if (x.state !== "getting" && x.state !== "choosing") {
+    const gone = x.why === "deleted" || x.why === "missing", row = el("label", "check"), c = el("input");
+    c.type = "checkbox"; row.appendChild(c); row.appendChild(el("span", "", t("tor_rm_files")));
+    if (!await modal({ title: t("tor_rm_t"), text: gone ? x.name : x.name + ". " + t("tor_rm_text"), node: gone ? null : row, yes: t("tb_remove") })) return;
+    files = c.checked;
+    if (files && !await modal({ title: t("confirm_delete_t"), text: t("confirm_delete"), items: [x.path || x.name], yes: t("yes_delete"), danger: true })) return;
+  }
+  act(function () { return api("DELETE", "/api/torrents/" + x.id + "?files=" + (files ? 1 : 0)); });
+}
+
+function torrentBox(x) {
+  const box = el("div", "dl"), title = el("div", "name", x.name || t("tb_magnet")), stats = el("div", "stats"), a = el("div", "actions");
+  const sub = x.sub, say = function (what, body) { return function () { act(function () { return api("POST", "/api/torrents/" + x.id + "/" + what, body); }); }; };
+  const down = x.state === "downloading", seed = x.state === "seeding", done = x.state === "finished", failed = x.state === "failed";
+  const look = failed ? "failed" : sub === "paused" || sub === "no_drive" || x.state === "choosing" ? "paused" : sub === "queued" ? "queued" : seed ? "seeding" : done ? "done" : "running";
+  title.appendChild(el("span", "badge " + look, t("tor_st_" + (sub || x.state)) + (sub === "checking" && x.check >= 0 ? " " + x.check + "%" : "")));
+  box.appendChild(title);
+  if (down || (failed && x.size > 0)) {
+    const pct = x.size > 0 ? Math.min(100, x.done * 100 / x.size) : 0;
+    box.appendChild(progressBar(look === "queued" ? "paused" : look, pct));
+    stats.appendChild(stat(Math.floor(pct * 10) / 10 + "%", t("of", { done: fmtBytes(x.done), size: fmtBytes(x.size) })));
+    if (down && !sub) {
+      const sp = stat(t("speed"), fmtSpeed(x.down)); sp.lastChild.className = "speed"; stats.appendChild(sp);
+      stats.appendChild(stat(t("left"), x.down > 0 ? fmtTime((x.size - x.done) / x.down) : "–"));
+    }
+  }
+  if (seed) stats.appendChild(stat(t("tor_rate_up"), fmtSpeed(x.up)));
+  if ((down || seed) && (!sub || sub === "no_peers")) stats.appendChild(stat(t("tor_peers"), t("tor_peers_v", { n: x.peers, s: x.seeds })));
+  if (seed || done || (down && x.sent > 0)) stats.appendChild(stat(t("tor_sent"), t("tor_sent_v", { size: fmtBytes(x.sent), ratio: (x.size > 0 ? x.sent / x.size : 0).toFixed(2) })));
+  if (seed) stats.appendChild(stat(t("tor_until"), goalText(x.goal === -2 ? state.torrent.ratio : x.goal)));
+  if (x.state !== "getting") stats.appendChild(stat(t("saved_in"), placeText(x.dir)));
+  if (stats.firstChild) box.appendChild(stats);
+  if (seed || done) box.appendChild(el("p", "hint", fmtBytes(x.size) + (x.finished > 0 ? " · " + fmtDate(x.finished) : "") + (x.why ? " · " + t("tor_why_" + x.why) : "")));
+  if (x.error) errBox(box, x.error);
+  if (x.state === "choosing") a.appendChild(actionBtn(t("tor_choose"), function () { chooseTorrent(x.id); }, "primary"));
+  if (x.pkg) a.appendChild(actionBtn(t("install"), function () { installPkgs([x.pkg]); }, "primary"));
+  if (x.arc) a.appendChild(actionBtn(t("extract"), function () { extractFile(x.arc); }, "primary"));
+  if (seed) a.appendChild(actionBtn(t("tor_stop"), say("seed", { on: false })));
+  if (done && x.why !== "deleted" && x.why !== "missing" && x.why !== "moved") a.appendChild(actionBtn(t("tor_again"), say("seed", { on: true })));
+  if (sub === "paused" || failed) a.appendChild(actionBtn(t("resume"), say("resume"), "primary"));
+  else if (down || x.state === "getting") a.appendChild(actionBtn(t("pause"), say("pause")));
+  if ((seed || done) && x.path && x.why !== "deleted" && x.why !== "missing") a.appendChild(actionBtn(t("open_folder"), function () { showTab("fs"); openFolder(x.single ? parentOf(x.path) : x.path); }));
+  if (x.state !== "getting" && x.state !== "choosing") a.appendChild(actionBtn(t("tor_details"), function () { detailsTorrent(x.id); }));
+  a.appendChild(actionBtn(t("tb_remove"), function () { removeTorrent(x); }, "danger"));
+  box.appendChild(a);
+  return box;
+}
+
+function renderTorSettings(g) {
+  const now = JSON.stringify([g.up_limit, g.ratio, g.awake, g.map_port]);
+  if (now === torSetShown) return;
+  torSetShown = now;
+  const up = $("tor-up"), goal = $("tor-goal"), cur = g.up_limit / 1048576;
+  up.innerHTML = goal.innerHTML = "";
+  (TOR_UPS.indexOf(cur) < 0 ? TOR_UPS.concat([cur]) : TOR_UPS).forEach(function (m) { const o = el("option", "", m ? m + " MB/s" : t("no_limit")); o.value = m; up.appendChild(o); });
+  (TOR_GOALS.indexOf(g.ratio) < 0 ? TOR_GOALS.concat([g.ratio]) : TOR_GOALS).forEach(function (r) { const o = el("option", "", goalText(r)); o.value = r; goal.appendChild(o); });
+  up.value = cur; goal.value = g.ratio; $("tor-awake").checked = g.awake; $("tor-map").checked = g.map_port;
+}
+[["tor-up", function () { return { up_limit: Math.round($("tor-up").value * 1048576) }; }], ["tor-goal", function () { return { ratio: +$("tor-goal").value }; }],
+  ["tor-awake", function () { return { awake: $("tor-awake").checked }; }], ["tor-map", function () { return { map_port: $("tor-map").checked }; }]].forEach(function (x) {
+  $(x[0]).onchange = function () { const body = x[1](); act(function () { return api("POST", "/api/torrents/settings", body); }); };
+});
+
+function renderTorrents() {
+  const g = state && state.torrent, list = torrents();
+  if (!g) return;
+  const busy = list.filter(function (x) { return (x.state === "downloading" || x.state === "getting" || x.state === "seeding") && x.sub !== "paused"; }).length;
+  $("tor-n").hidden = !busy; $("tor-n").textContent = busy;
+  if (torAsk && !modalDone) {
+    const x = list.find(function (x) { return x.id === torAsk; });
+    if (x && x.state !== "getting") torAsk = 0; /* not in the state yet: asked for before it was added */
+    if (x && x.state === "choosing") chooseTorrent(x.id);
+  }
+  if (tab !== "tor") return;
+  renderTorSettings(g);
+  const now = lang + JSON.stringify([list, g]);
+  if (now === torShown) return;
+  torShown = now;
+  $("tor-off").hidden = g.running; $("tor-off").textContent = g.running ? "" : t("te_off");
+  const line = $("tor-now"); line.innerHTML = ""; line.hidden = !g.port;
+  [["tor_rate_down", fmtSpeed(g.down)], ["tor_rate_up", fmtSpeed(g.up)]].forEach(function (p) {
+    const e = el("span", "", t(p[0]) + " "); e.appendChild(el("b", "", p[1])); line.appendChild(e);
+  });
+  line.appendChild(el("span", "", t("tor_port", { n: g.port }) + ": " + t("tor_port_" + (g.open || "wait"))));
+  const box = $("tor-lists"); box.innerHTML = "";
+  const part = function (name, hint, items) {
+    if (!items.length) return;
+    const card = el("div", "card");
+    card.appendChild(el("h2", "", t(name)));
+    if (hint) card.appendChild(el("p", "hint", t(hint)));
+    items.forEach(function (x) { card.appendChild(torrentBox(x)); });
+    box.appendChild(card);
+  };
+  const rev = list.slice().reverse();
+  part("tor_l_down", "", rev.filter(function (x) { return x.state !== "seeding" && x.state !== "finished"; }));
+  part("tor_l_seed", "tor_seed_hint", rev.filter(function (x) { return x.state === "seeding"; }));
+  part("tor_l_done", "", rev.filter(function (x) { return x.state === "finished"; }));
+  if (!list.length) box.appendChild(el("p", "empty", t("tor_none")));
+}
+
 /* ---------- history ---------- */
 let historyData = [], historyShown = "";
 async function loadHistory() {
@@ -2701,7 +3125,7 @@ function renderHistory() {
         if (to && to !== dir) startJob("/api/fs/paste", { op: "move", from: [h.path], to: to });
       }));
       a.appendChild(actionBtn(t("delete_file"), async function () {
-        const ok = await modal({ title: t("confirm_delete_t"), text: t("confirm_delete"), items: [h.path], yes: t("yes_delete"), danger: true });
+        const ok = await modal({ title: t("confirm_delete_t"), text: deleteText([h.path]), items: [h.path], yes: t("yes_delete"), danger: true });
         if (ok) startJob("/api/fs/delete", { paths: [h.path] });
       }, "danger"));
     }
@@ -2753,9 +3177,11 @@ function renderExNow() {
 function renderRestHint() {
   const busy = state && ((state.downloads || []).some(function (d) { return d.state === "running" || d.state === "queued"; }) ||
     (state.job && state.job.op === "extract" && state.job.state === "running"));
+  const tor = !!state && (state.torrents || []).some(function (x) { return x.state === "downloading" && x.sub !== "paused"; });
   $("rest-hint").hidden = !busy;
+  $("tor-rest").hidden = !tor;
 }
-const FAQ_N = 9;
+const FAQ_N = 10;
 function renderFaq() {
   const box = $("faq"); if (!box) return;
   box.innerHTML = "";
@@ -2925,7 +3351,19 @@ const ERR_EXACT = [
   [/^cannot write\b|^cannot create a (file|folder)\b|could not be renamed/, "e_write"],
   [/^a file or folder with that name exists$/, "e_name_exists"],
   [/^a folder cannot go inside itself$/, "e_inside_itself"],
-  [/^a download or an installation is using/, "e_in_use"],
+  [/^a (download or an installation|torrent) is using/, "e_in_use"],
+  [/^the drive is full$/, "e_full"],
+  [/^this torrent is already in the list$/, "te_dup"],
+  [/^the list of torrents is full$/, "te_list"],
+  [/^this is not a (\.torrent file|valid magnet link|magnet link or)/, "te_link"],
+  [/^the torrent has (too many|no) files$|^a file name in the torrent is too long$|^the \.torrent file (is too big|could not be read)$/, "te_unusable"],
+  [/^the site did not answer$|^the connection was lost$/, "te_site"],
+  [/^its files are gone$/, "te_gone"],
+  [/^its saved data |^the torrent could not be saved$/, "te_data"],
+  [/^the drive gave an error/, "te_drive"],
+  [/^torrents are not running$/, "te_off"],
+  [/^choose at least one file$/, "tb_none"],
+  [/^the files of this torrent cannot be changed/, "te_later"],
   [/^another file operation is running$/, "e_fs_busy"],
   [/outside the allowed drives/, "e_outside"],
   [/^invalid (file )?name/, "e_bad_name"],
@@ -2957,7 +3395,7 @@ function pkgRoom(p) {
 }
 async function deletePkg(path) {
   const d = driveOf(path);
-  const ok = await modal({ title: d ? t("confirm_delete_pkg_t", { drive: d.name }) : t("confirm_delete_t"), text: t("confirm_delete"), items: [path], yes: t("yes_delete"), danger: true });
+  const ok = await modal({ title: d ? t("confirm_delete_pkg_t", { drive: d.name }) : t("confirm_delete_t"), text: deleteText([path]), items: [path], yes: t("yes_delete"), danger: true });
   if (ok) startJob("/api/fs/delete", { paths: [path] });
 }
 function pkgFacts(p) {
@@ -3243,6 +3681,8 @@ function renderActions() {
   $("fs-none").textContent = "✕ " + t("select_none");
   $("fs-install").hidden = !sel.length || !sel.every(function (p) { return PKG.test(p); });
   $("fs-extract").hidden = !one || !ARCHIVE.test(sel[0]);
+  $("fs-torrent").textContent = t("tor_open");
+  $("fs-torrent").hidden = !one || !/\.torrent$/i.test(sel[0]);
   $("fs-rename").hidden = !one;
   $("fs-all-row").hidden = !fsData || !fsData.entries.length;
   $("fs-all").checked = !!fsData && fsData.entries.length > 0 && fsData.entries.every(function (e) { return selected[joinPath(fsData.path, e.name)]; });
@@ -3317,7 +3757,7 @@ $("fs-move").onclick = function () { sendTo("move"); };
 $("fs-copy").onclick = function () { sendTo("copy"); };
 $("fs-delete").onclick = async function () {
   const sel = selectedPaths();
-  const ok = await modal({ title: t("confirm_delete_t"), text: t("confirm_delete"), items: sel, yes: t("yes_delete"), danger: true });
+  const ok = await modal({ title: t("confirm_delete_t"), text: deleteText(sel), items: sel, yes: t("yes_delete"), danger: true });
   if (!ok) return;
   try { await api("POST", "/api/fs/delete", { paths: sel }); jobWatch = true; poll(); } catch (e) { fsMsg(e.message, true); }
 };
@@ -3325,6 +3765,7 @@ $("fs-install").onclick = function () { installPkgs(selectedPaths()); };
 $("fs-extract").onclick = function () {
   extractFile(selectedPaths()[0]);
 };
+$("fs-torrent").onclick = function () { addTorrent({ path: selectedPaths()[0], dir: dlFolder }); };
 $("fs-fav").onclick = function () { if (fsPath) setFavorite(fsPath, favorites().indexOf(fsPath) < 0); };
 $("fs-here").onclick = function () {
   if (!fsPath) return;
