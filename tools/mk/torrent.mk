@@ -21,6 +21,9 @@ TORRENT_DEFS := -DTORRENT_ABI_VERSION=100 -DTORRENT_USE_OPENSSL -DTORRENT_USE_LI
 TORRENT_INC  := -isystem $(LT)/include -isystem $(BOOST) -isystem $(OSSL_B)/include -isystem $(OSSL)/include
 TORRENT_CXX  := -std=c++17 $(TORRENT_DEFS) $(TORRENT_INC)
 
+# torrent.cpp gives libtorrent's threads a bigger stack
+TORRENT_LD   := -Wl,--wrap=pthread_create -Wl,--gc-sections
+
 LT_C := $(wildcard $(LT)/src/*.cpp $(LT)/src/kademlia/*.cpp $(LT)/src/ed25519/*.cpp) \
         $(LT)/deps/try_signal/try_signal.cpp $(LT)/deps/try_signal/signal_error_code.cpp
 LT_O := $(patsubst $(LT)/%.cpp,$(DEPS_BUILD)/libtorrent/%.o,$(LT_C))

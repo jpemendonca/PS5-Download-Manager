@@ -149,6 +149,61 @@ static void test_fs_delete_busy_and_root_refused_else_removed(void)
     check(deleted && !strcmp(state, "done") && !there("dst"), "folder deleted with what is inside");
 }
 
+static int g_token, g_asked, g_ended, g_changed_first;
+static int let_go(const char *path)
+{
+    (void)path;
+    g_asked++;
+    return g_token;
+}
+static void let_go_end(int token)
+{
+    if (token == g_token) g_ended++;
+}
+static void changed(const char *from, const char *to)
+{
+    (void)from;
+    (void)to;
+    if (g_ended == g_asked - 1) g_changed_first++;
+}
+
+static void test_fs_let_go_asked_around_each_change(void)
+{
+    /* arrange */
+    char err[192], state[16];
+    mkdir(at("shared"), 0777);
+    mkdir(at("other"), 0777);
+    put("shared/f.txt", "hello");
+    fs_set_let_go(let_go, let_go_end);
+    fs_set_changed(changed);
+    /* act */
+    g_token = -1;
+    int refused = !fs_rename(at("shared"), "seeded", err, sizeof(err)) && there("shared");
+    const char *victim[] = { at("shared") };
+    fs_delete(victim, 1, err, sizeof(err));
+    wait_job(state, sizeof(state));
+    int kept = !strcmp(state, "failed") && there("shared/f.txt");
+    g_token = 7;
+    g_asked = g_ended = 0;
+    int renamed = fs_rename(at("shared"), "seeded", err, sizeof(err));
+    const char *moving[] = { at("seeded") };
+    fs_paste(1, moving, 1, at("other"), err, sizeof(err));
+    wait_job(state, sizeof(state));
+    const char *copying[] = { at("other/seeded") };
+    fs_paste(0, copying, 1, g_root, err, sizeof(err));
+    wait_job(state, sizeof(state));
+    const char *gone[] = { at("other/seeded") };
+    fs_delete(gone, 1, err, sizeof(err));
+    wait_job(state, sizeof(state));
+    fs_set_let_go(NULL, NULL);
+    fs_set_changed(NULL);
+    /* assert */
+    check(refused && kept, "files that are not let go stay where they are");
+    check(renamed && g_asked == 3 && g_ended == 3, "asked and ended for a rename, a move and a deletion, not for a copy");
+    check(g_changed_first == 3, "the new place is told before the files are taken back");
+    check(there("seeded/f.txt") && !there("other/seeded"), "the work itself was done");
+}
+
 int main(void)
 {
     char tmpl[] = "/tmp/ps5dm_fs_XXXXXX", tmpl2[] = "/tmp/ps5dm_out_XXXXXX";
@@ -162,6 +217,7 @@ int main(void)
     test_fs_mkdir_rename_create_and_rename();
     test_fs_paste_copy_and_move_keep_content();
     test_fs_delete_busy_and_root_refused_else_removed();
+    test_fs_let_go_asked_around_each_change();
     fs_stop();
 
     char cmd[600];

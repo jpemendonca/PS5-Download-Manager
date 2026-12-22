@@ -1,0 +1,514 @@
+/* The torrent engine against real libtorrent sessions on 127.0.0.1. Nothing leaves this computer. */
+#include "torrent.h"
+extern "C" {
+#include "fs.h"
+#include "log.h"
+#include "settings.h"
+#include "util.h"
+}
+
+#include <libtorrent/alert_types.hpp>
+#include <libtorrent/create_torrent.hpp>
+#include <libtorrent/hex.hpp>
+#include <libtorrent/load_torrent.hpp>
+#include <libtorrent/magnet_uri.hpp>
+#include <libtorrent/session.hpp>
+#include <libtorrent/session_params.hpp>
+#include <libtorrent/torrent_info.hpp>
+#include <libtorrent/torrent_status.hpp>
+
+#include <filesystem>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <random>
+#include <string>
+#include <vector>
+
+namespace lt = libtorrent;
+namespace fs = std::filesystem;
+using sp = lt::settings_pack;
+
+#define WAIT_S 30
+
+static int g_checks, g_failures;
+static int GIVER = 28251, OURS = 28252, TAKER = 28253; /* each case has its own, so they run side by side */
+static fs::path g_root;
+
+static void check(bool ok, const char *what)
+{
+    g_checks++;
+    if (!ok) {
+        g_failures++;
+        printf("FAIL: %s\n", what);
+    }
+}
+
+static std::string slurp(fs::path const &p)
+{
+    std::ifstream f(p, std::ios::binary);
+    return {std::istreambuf_iterator<char>(f), {}};
+}
+
+static void put(fs::path const &p, std::string const &data)
+{
+    fs::create_directories(p.parent_path());
+    std::ofstream(p, std::ios::binary) << data;
+}
+
+static std::string noise(size_t n, unsigned seed)
+{
+    std::mt19937_64 r(seed);
+    std::string s(n, 0);
+    for (size_t i = 0; i < n; i++) s[i] = (char)r();
+    return s;
+}
+
+/* Another person's client */
+struct other_t {
+    std::unique_ptr<lt::session> ses;
+    lt::torrent_handle h;
+    long long met = 0;
+    other_t(int listen, std::vector<char> const &torrent, fs::path const &dir, int up_limit = 0)
+    {
+        sp p;
+        p.set_str(sp::listen_interfaces, "127.0.0.1:" + std::to_string(listen));
+        for (int b : {sp::enable_dht, sp::enable_lsd, sp::enable_upnp, sp::enable_natpmp}) p.set_bool(b, false);
+        p.set_bool(sp::allow_multiple_connections_per_ip, true);
+        p.set_int(sp::min_reconnect_time, 1);
+        p.set_int(sp::peer_connect_timeout, 2);
+        p.set_bool(sp::enable_outgoing_utp, false); /* a lost uTP attempt would cost 15 s */
+        ses = std::make_unique<lt::session>(lt::session_params(p));
+        auto a = lt::load_torrent_buffer(torrent);
+        a.save_path = dir.string();
+        a.upload_limit = up_limit;
+        h = ses->add_torrent(a);
+    }
+    void meet()
+    {
+        /* Not over a connection being made: the two would close each other */
+        if (now_ms() - met < 700 || h.status().num_connections > 0) return;
+        met = now_ms();
+        h.connect_peer({lt::make_address("127.0.0.1"), (unsigned short)OURS});
+    }
+    bool has_all() { return h.status().is_seeding; }
+};
+
+static std::vector<char> make_torrent(fs::path const &what)
+{
+    lt::create_torrent ct(lt::list_files(what.string()), 64 * 1024);
+    lt::set_piece_hashes(ct, what.parent_path().string());
+    return ct.generate_buf();
+}
+
+static std::string state_json()
+{
+    jb_t b;
+    jb_init(&b);
+    jb_printf(&b, "{");
+    tor_state_json(&b);
+    jb_printf(&b, "}");
+    std::string s(b.buf, b.len);
+    jb_free(&b);
+    return s;
+}
+
+/* A field of one torrent in /api/state, as text */
+static std::string field(int id, const char *key)
+{
+    std::string s = state_json();
+    const char *item;
+    for (const char *p = json_get(s.c_str(), "torrents"); p && (p = json_next(p, &item)) != NULL;) {
+        if (json_num(item, "id", 0) != id) continue;
+        char text[2048];
+        if (json_str(item, key, text, sizeof(text))) return text;
+        return std::to_string(json_num(item, key, -1));
+    }
+    return "gone";
+}
+
+static bool until(std::function<bool()> const &ok, std::function<void()> const &meanwhile = nullptr, int seconds = WAIT_S)
+{
+    for (long long t0 = now_ms(); now_ms() - t0 < seconds * 1000;) {
+        if (ok()) return true;
+        if (meanwhile) meanwhile();
+        sleep_ms(100);
+    }
+    printf("  waited in vain: %s\n", state_json().c_str());
+    return false;
+}
+
+static void start_ours(bool accept = true)
+{
+    tor_init((g_root / "state").c_str(), NULL);
+    if (accept) tor_settings("{\"accepted\":true,\"ratio\":-1,\"up_limit\":0}");
+}
+
+/* The indexes of files, as the page reads them. Padding files are counted too, so they are not 0, 1, 2. */
+static std::vector<int> indexes(int id, std::vector<std::string> const &names)
+{
+    jb_t b;
+    jb_init(&b);
+    std::vector<int> out;
+    const char *item;
+    tor_detail_json(id, &b);
+    for (const char *p = b.buf ? json_get(b.buf, "files") : NULL; p && (p = json_next(p, &item)) != NULL;) {
+        char path[1024];
+        json_str(item, "path", path, sizeof(path));
+        if (names.empty()) out.push_back((int)json_num(item, "i", -1));
+        for (auto &n : names)
+            if (n == path) out.push_back((int)json_num(item, "i", -1));
+    }
+    jb_free(&b);
+    return out;
+}
+
+/* names empty: all of them */
+static int add_all(std::vector<char> const &torrent, fs::path const &dir, std::vector<std::string> const &names = {})
+{
+    char err[200] = "";
+    fs::create_directories(dir);
+    int id = tor_add_data(torrent.data(), torrent.size(), dir.c_str(), err, sizeof(err));
+    std::vector<int> files = indexes(id, names);
+    if (id && !tor_start(id, files.data(), (int)files.size(), dir.c_str(), err, sizeof(err))) printf("  not started: %s\n", err);
+    if (!id) printf("  not added: %s\n", err);
+    return id;
+}
+
+static const char *const NAMES[] = {"game/a.pkg", "game/readme.txt", "game/data/b.bin"};
+static fs::path g_src;
+static std::vector<char> g_game;
+
+static bool same(fs::path const &dir, const char *name) { return slurp(dir / name) == slurp(g_src / name) && fs::exists(dir / name); }
+
+static void test_tor_add_before_the_notice_is_refused(void)
+{
+    char err[200] = "";
+    start_ours(false);
+    int id = tor_add_data(g_game.data(), g_game.size(), g_root.c_str(), err, sizeof(err));
+    check(id == 0 && strstr(err, "notice"), "nothing is added before the notice is accepted");
+    tor_stop();
+}
+
+static void test_tor_add_broken_torrents_are_refused(void)
+{
+    char err[200] = "";
+    std::string cut(g_game.begin(), g_game.begin() + (long)g_game.size() / 2), junk = noise(5000, 3), deep(200000, 'l');
+    std::string huge(TOR_FILE_MAX + 1, 'x');
+    for (std::string const &s : {cut, junk, deep, huge, std::string()}) check(tor_add_data(s.data(), s.size(), g_root.c_str(), err, sizeof(err)) == 0, "a broken .torrent is refused");
+    check(!tor_add_link("magnet:?xt=urn:btih:zz", g_root.c_str(), err, sizeof(err)), "a broken magnet is refused");
+    check(!tor_add_link("ftp://x/y.torrent", g_root.c_str(), err, sizeof(err)), "another kind of link is refused");
+    check(!tor_add_data(g_game.data(), g_game.size(), "/etc", err, sizeof(err)), "a folder outside the drives is refused");
+    check(!strcmp(state_json().substr(0, 15).c_str(), "{\"torrents\":[],"), "none of them stays in the list");
+}
+
+static void test_tor_download_one_file_left_out_arrives_whole(void)
+{
+    /* arrange */
+    fs::path to = g_root / "one";
+    other_t giver(GIVER, g_game, g_src);
+    /* act */
+    int id = add_all(g_game, to, {NAMES[0], NAMES[2]});
+    bool ok = until([&] { return field(id, "state") == "seeding"; }, [&] { giver.meet(); });
+    /* assert */
+    check(ok, "it downloads and then seeds");
+    check(same(to, NAMES[0]) && same(to, NAMES[2]), "the wanted files are the same byte for byte");
+    check(!fs::exists(to / NAMES[1]), "the one left out was not written");
+    check(field(id, "pkg") == (to / NAMES[0]).string(), "its package is offered to install");
+    check(tor_unfinished_path((to / NAMES[0]).c_str()) == 0, "it counts as finished");
+
+    /* the left out file is asked for later */
+    std::vector<int> all = indexes(id, {});
+    char err[200] = "";
+    check(tor_set_files(id, all.data(), (int)all.size(), err, sizeof(err)) == 1, "the choice can change");
+    check(until([&] { return field(id, "state") == "seeding" && same(to, NAMES[1]); }, [&] { giver.meet(); }), "then the file left out arrives");
+    tor_remove(id, 1);
+    check(until([&] { return !fs::exists(to / "game"); }), "removing with files deletes them and their folders");
+    check(fs::exists(to), "and nothing above them");
+}
+
+static void test_tor_magnet_details_come_before_the_choice(void)
+{
+    fs::path to = g_root / "magnet";
+    fs::create_directories(to);
+    char err[200] = "";
+    other_t giver(GIVER, g_game, g_src);
+    auto ti = lt::load_torrent_buffer(g_game);
+    std::string link = "magnet:?xt=urn:btih:" + lt::aux::to_hex(ti.info_hashes.v1) + "&dn=game&x.pe=127.0.0.1:" + std::to_string(GIVER);
+    int id = tor_add_link(link.c_str(), to.c_str(), err, sizeof(err));
+    check(id > 0, "a magnet is added");
+    check(until([&] { return field(id, "state") == "choosing"; }, [&] { giver.meet(); }), "its details arrive");
+    check(field(id, "files") == "3", "with its files");
+    check(fs::is_empty(to), "nothing was written before the choice");
+    check(tor_add_link(link.c_str(), to.c_str(), err, sizeof(err)) == id, "pasted again, it is the same one");
+    std::vector<int> all = indexes(id, {});
+    check(tor_start(id, all.data(), (int)all.size(), to.c_str(), err, sizeof(err)) == 1, "it starts");
+    check(until([&] { return field(id, "state") == "seeding"; }, [&] { giver.meet(); }), "and completes");
+    check(same(to, NAMES[0]) && same(to, NAMES[1]) && same(to, NAMES[2]), "byte for byte");
+    check(!tor_add_link(link.c_str(), to.c_str(), err, sizeof(err)) && strstr(err, "already"), "a torrent of the list is not added twice");
+    tor_remove(id, 1);
+    until([&] { return field(id, "state") == "gone" && !fs::exists(to / "game"); });
+}
+
+static void restart_case(bool in_order)
+{
+    fs::path to = g_root / (in_order ? "again-usb" : "again");
+    std::string big = noise(24 << 20, 9);
+    put(g_root / "src2/big.bin", big);
+    auto torrent = make_torrent(g_root / "src2/big.bin");
+    if (in_order) setenv("PS5DM_IN_ORDER", "1", 1);
+    int id = 0;
+    long long had = 0;
+    {
+        other_t giver(GIVER, torrent, g_root / "src2", 6 << 20);
+        id = add_all(torrent, to);
+        until([&] { return atoll(field(id, "done").c_str()) > (5 << 20); }, [&] { giver.meet(); });
+        check(tor_is_active() == 1, "a download counts as work");
+        check(tor_busy_path(to.c_str()) == 1, "its folder is in use");
+        check(tor_unfinished_path((to / "big.bin").c_str()) == 1, "its file counts as unfinished");
+        check(tor_pause(id) == 1, "it pauses");
+        check(until([&] { return field(id, "sub") == "paused" && tor_busy_path(to.c_str()) == 0; }), "paused, its folder is free");
+        had = atoll(field(id, "done").c_str());
+        if (in_order) check((long long)fs::file_size(to / "big.bin") < (long long)big.size(), "without sparse files, the file grows as it is written");
+        else check(fs::file_size(to / "big.bin") == big.size(), "with sparse files, it has its size at once");
+    }
+    tor_stop();
+    start_ours();
+    check(field(id, "state") == "downloading" && field(id, "sub") == "paused", "after a restart it is still paused");
+    check(atoll(field(id, "done").c_str()) >= had, "with what it had");
+    other_t giver(GIVER, torrent, g_root / "src2");
+    check(tor_resume(id) == 1, "it resumes");
+    check(until([&] { return field(id, "state") == "seeding"; }, [&] { giver.meet(); }), "and completes");
+    check(slurp(to / "big.bin") == big, "byte for byte");
+    long long again = giver.h.status().total_payload_upload;
+    check(again <= (long long)big.size() - had + (2 << 20), "what it had was not fetched again");
+    tor_remove(id, 0);
+    check(until([&] { return field(id, "state") == "gone"; }) && fs::exists(to / "big.bin"), "removing without files keeps them");
+    unsetenv("PS5DM_IN_ORDER");
+}
+
+static void test_tor_restart_paused_download_goes_on(void) { restart_case(false); }
+static void test_tor_restart_drive_without_sparse_files_goes_on(void) { restart_case(true); }
+
+static void test_tor_seed_gives_moves_and_stops(void)
+{
+    /* arrange: everything is on the drive already */
+    fs::path to = g_root / "seed", elsewhere = g_root / "library";
+    fs::create_directories(to);
+    fs::create_directories(elsewhere);
+    fs::copy(g_src / "game", to / "game", fs::copy_options::recursive);
+    int id = add_all(g_game, to);
+    check(until([&] { return field(id, "state") == "seeding"; }), "files already there are recognised and seeded");
+    /* act: moved while it seeds */
+    int token = tor_let_go((to / "game").c_str());
+    check(token > 0, "the files are let go");
+    fs::rename(to / "game", elsewhere / "Game 2");
+    tor_path_changed((to / "game").c_str(), (elsewhere / "Game 2").c_str());
+    tor_let_go_end(token);
+    /* assert: somebody else gets it from the new place */
+    {
+        other_t taker(TAKER, g_game, g_root / "taker");
+        check(until([&] { return taker.has_all(); }, [&] { taker.meet(); }), "from the new place it goes on seeding");
+        check(same(g_root / "taker", NAMES[0]) && same(g_root / "taker", NAMES[2]), "what it gives is right");
+    }
+    check(field(id, "path") == (elsewhere / "Game 2").string(), "the list knows the new place");
+    check(tor_seed(id, 1, 50) == 1, "a goal can be set");
+    check(until([&] { return field(id, "state") == "finished"; }), "past its ratio, it stops by itself");
+    check(field(id, "why") == "ratio", "and says why");
+    check(tor_seed(id, 1, TOR_GOAL_FOREVER) == 1 && until([&] { return field(id, "state") == "seeding" && tor_busy_path(elsewhere.c_str()) == 0; }), "it can seed again");
+    check(tor_seed(id, 0, 0) == 1 && field(id, "state") == "finished" && field(id, "why") == "user", "and stop by hand");
+    check(fs::exists(elsewhere / "Game 2/a.pkg"), "the files stay");
+    tor_seed(id, 1, TOR_GOAL_FOREVER);
+    until([&] { return field(id, "peers") == "0" && field(id, "state") == "seeding"; });
+    /* a part of it deleted: it does not come back by itself */
+    token = tor_let_go((elsewhere / "Game 2/a.pkg").c_str());
+    fs::remove(elsewhere / "Game 2/a.pkg");
+    tor_path_changed((elsewhere / "Game 2/a.pkg").c_str(), NULL);
+    tor_let_go_end(token);
+    sleep_ms(1500);
+    check(field(id, "state") == "finished" && field(id, "why") == "deleted", "a deleted file ends the seeding");
+    check(!fs::exists(elsewhere / "Game 2/a.pkg"), "and is not written again");
+    tor_remove(id, 0);
+    until([&] { return field(id, "state") == "gone"; });
+}
+
+static void test_tor_seed_files_gone_between_runs_does_not_download(void)
+{
+    fs::path to = g_root / "lost";
+    fs::create_directories(to);
+    fs::copy(g_src / "game", to / "game", fs::copy_options::recursive);
+    int id = add_all(g_game, to);
+    until([&] { return field(id, "state") == "seeding"; });
+    tor_stop();
+    fs::remove(to / NAMES[2]);
+    other_t giver(GIVER, g_game, g_src);
+    start_ours();
+    check(until([&] { return field(id, "state") == "finished"; }, [&] { giver.meet(); }), "a seed with a missing file ends");
+    check(field(id, "why") == "missing", "and says why");
+    sleep_ms(500);
+    check(!fs::exists(to / NAMES[2]) || fs::file_size(to / NAMES[2]) == 0, "the file is not downloaded again");
+    tor_remove(id, 0);
+    until([&] { return field(id, "state") == "gone"; });
+}
+
+static void test_tor_start_foreign_file_with_its_name_is_left_alone(void)
+{
+    fs::path to = g_root / "foreign";
+    put(to / NAMES[0], "my own file, not from the torrent");
+    other_t giver(GIVER, g_game, g_src);
+    int id = add_all(g_game, to);
+    check(until([&] { return field(id, "state") == "seeding"; }, [&] { giver.meet(); }), "it completes");
+    check(slurp(to / NAMES[0]) == "my own file, not from the torrent", "a file that is not its own is not written over");
+    check(field(id, "path") == (to / "game (1)").string(), "it goes beside it, with another name");
+    check(slurp(to / "game (1)/a.pkg") == slurp(g_src / NAMES[0]), "byte for byte");
+    tor_remove(id, 1);
+    check(until([&] { return !fs::exists(to / "game (1)"); }), "removed with its files");
+    check(fs::exists(to / NAMES[0]), "the other one is still there");
+}
+
+static void test_tor_check_damaged_piece_is_fetched_again(void)
+{
+    fs::path to = g_root / "damaged";
+    auto first = std::make_unique<other_t>(GIVER, g_game, g_src);
+    int id = add_all(g_game, to);
+    until([&] { return field(id, "state") == "seeding"; }, [&] { first->meet(); });
+    first.reset(); /* it knows us as a seed, and seeds do not call each other */
+    other_t giver(TAKER, g_game, g_src);
+    {
+        std::fstream f(to / NAMES[0], std::ios::in | std::ios::out | std::ios::binary);
+        f.seekp(300000);
+        f << "damage";
+    }
+    check(!same(to, NAMES[0]), "the file is damaged");
+    check(tor_check(id) == 1, "a check is asked for");
+    check(until([&] { return field(id, "state") == "seeding" && same(to, NAMES[0]); }, [&] { giver.meet(); }), "the damaged piece is found and fetched again");
+    tor_remove(id, 1);
+    until([&] { return field(id, "state") == "gone"; });
+}
+
+static void test_tor_download_hostile_names_stay_in_the_folder(void)
+{
+    /* arrange: a torrent with bad names and a link, as a stranger could make it */
+    std::string data = noise(150000, 5);
+    lt::entry info;
+    std::string pieces;
+    for (size_t at = 0; at < data.size(); at += 65536) {
+        std::string p = data.substr(at, 65536);
+        pieces += lt::hasher(p).final().to_string();
+    }
+    auto file = [](std::vector<std::string> path, long long n) {
+        lt::entry e;
+        e["length"] = n;
+        for (auto &x : path) e["path"].list().push_back(lt::entry(x));
+        return e;
+    };
+    info["name"] = "bad: name?";
+    info["piece length"] = 65536;
+    info["pieces"] = pieces;
+    info["files"].list().push_back(file({"..", "..", "escape.bin"}, 50000));
+    info["files"].list().push_back(file({"a<b>.bin"}, 50000));
+    info["files"].list().push_back(file({"A<B>.bin"}, 50000));
+    lt::entry link = file({"link"}, 0);
+    link["attr"] = "l";
+    link["symlink path"].list().push_back(lt::entry("a<b>.bin"));
+    info["files"].list().push_back(link);
+    lt::entry top;
+    top["info"] = info;
+    std::vector<char> torrent;
+    lt::bencode(std::back_inserter(torrent), top);
+    /* the giver keeps them under safe names */
+    fs::path src = g_root / "hostile-src", to = g_root / "hostile";
+    put(src / "0", data.substr(0, 50000));
+    put(src / "1", data.substr(50000, 50000));
+    put(src / "2", data.substr(100000));
+    auto p = lt::load_torrent_buffer(torrent);
+    p.save_path = src.string();
+    for (int i = 0; i < 3; i++) p.renamed_files[lt::file_index_t(i)] = std::to_string(i);
+    sp s;
+    s.set_str(sp::listen_interfaces, "127.0.0.1:" + std::to_string(GIVER));
+    for (int b : {sp::enable_dht, sp::enable_lsd, sp::enable_upnp, sp::enable_natpmp}) s.set_bool(b, false);
+    lt::session giver{lt::session_params(s)};
+    auto h = giver.add_torrent(p);
+    /* act */
+    int id = add_all(torrent, to);
+    bool ok = until([&] { return field(id, "state") == "seeding"; }, [&] { h.connect_peer({lt::make_address("127.0.0.1"), (unsigned short)OURS}); });
+    /* assert */
+    check(ok, "it completes");
+    int files = 0, odd = 0;
+    for (auto &e : fs::recursive_directory_iterator(to)) {
+        files += e.is_regular_file();
+        odd += e.is_symlink() || !fs_name_ok(e.path().filename().c_str());
+    }
+    check(files == 3 && odd == 0, "three files, with names every drive takes, and no link");
+    check(!fs::exists(g_root / "escape.bin") && !fs::exists(g_root.parent_path() / "escape.bin"), "nothing got out of the folder");
+    check(slurp(to / "bad_ name_/a_b_.bin") == data.substr(50000, 50000), "names that differ only in case do not write over each other");
+    tor_remove(id, 1);
+    until([&] { return field(id, "state") == "gone"; });
+}
+
+typedef struct {
+    const char *name;
+    void (*fn)(void);
+} case_t;
+
+static const case_t CASES[] = {
+    {"notice", test_tor_add_before_the_notice_is_refused},
+    {"broken", test_tor_add_broken_torrents_are_refused},
+    {"left_out", test_tor_download_one_file_left_out_arrives_whole},
+    {"magnet", test_tor_magnet_details_come_before_the_choice},
+    {"restart", test_tor_restart_paused_download_goes_on},
+    {"restart_usb", test_tor_restart_drive_without_sparse_files_goes_on},
+    {"seed", test_tor_seed_gives_moves_and_stops},
+    {"gone", test_tor_seed_files_gone_between_runs_does_not_download},
+    {"foreign", test_tor_start_foreign_file_with_its_name_is_left_alone},
+    {"check", test_tor_check_damaged_piece_is_fetched_again},
+    {"hostile", test_tor_download_hostile_names_stay_in_the_folder},
+};
+#define NCASES (sizeof(CASES) / sizeof(CASES[0]))
+
+static void run_case(size_t n)
+{
+    char tmp[] = "/tmp/psdm-tor-XXXXXX";
+    long long t0 = now_ms();
+    GIVER += (int)n * 10;
+    OURS += (int)n * 10;
+    TAKER += (int)n * 10;
+    g_root = fs::canonical(mkdtemp(tmp));
+    const char *roots[] = {g_root.c_str()};
+    fs_set_roots(roots, 1);
+    fs::create_directories(g_root / "state");
+    log_init((g_root / "log.txt").c_str());
+    setenv("PS5DM_TOR_LOCAL", std::to_string(OURS).c_str(), 1);
+    settings_init((g_root / "state").c_str());
+    g_src = g_root / "src";
+    put(g_src / NAMES[0], noise(3000001, 1));
+    put(g_src / NAMES[1], "read me");
+    put(g_src / NAMES[2], noise(5000000, 2));
+    g_game = make_torrent(g_src / "game");
+    if (n) start_ours();
+    CASES[n].fn();
+    tor_stop();
+    printf("test_torrent %s: %d checks, %d failures, %lld ms\n", CASES[n].name, g_checks, g_failures, now_ms() - t0);
+    log_close();
+    fs::remove_all(g_root);
+}
+
+/* With a name, that case alone. Without, all of them side by side, each in its own process. */
+int main(int argc, char **argv)
+{
+    if (argc > 1) {
+        for (size_t i = 0; i < NCASES; i++)
+            if (!strcmp(argv[1], CASES[i].name)) run_case(i);
+        return g_failures != 0 || g_checks == 0;
+    }
+    std::vector<FILE *> runs;
+    int bad = 0;
+    for (auto &c : CASES) runs.push_back(popen((std::string(argv[0]) + " " + c.name + " 2>&1").c_str(), "r"));
+    for (FILE *f : runs) {
+        char line[4096];
+        while (f && fgets(line, sizeof(line), f)) fputs(line, stdout);
+        bad += !f || pclose(f) != 0;
+    }
+    printf("test_torrent: %zu groups of checks, %d failures\n", NCASES, bad);
+    return bad != 0;
+}

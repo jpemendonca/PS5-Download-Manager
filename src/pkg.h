@@ -38,6 +38,9 @@ int pkg_check(const char *path, jb_t *b, char *err, size_t errn);
 /* Queues a package for the PS5's own installer. Returns 0 with err set. */
 int pkg_install(const char *path, char *err, size_t errn);
 
+/* Tells who knows the packages that are not whole yet: the search leaves them out. */
+void pkg_set_skip(int (*skip)(const char *path));
+
 /* Looks for packages on the drives, in the background. */
 void pkg_scan(void);
 

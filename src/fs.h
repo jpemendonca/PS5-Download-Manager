@@ -17,6 +17,10 @@ void fs_set_busy_check(int (*busy)(const char *path));
 /* Tells who to call when something is moved or renamed (to) or deleted (to is NULL). */
 void fs_set_changed(void (*changed)(const char *from, const char *to));
 
+/* Tells who has files open that can be let go: let_go is called before something is moved, renamed or deleted, and
+ * end with what it returned once that is over. let_go returns -1 when the files are still in use. */
+void fs_set_let_go(int (*let_go)(const char *path), void (*end)(int token));
+
 /* Resolves an existing path into out. Returns 1 only if it is inside a mounted root. */
 int fs_resolve(const char *path, char *out, size_t n);
 

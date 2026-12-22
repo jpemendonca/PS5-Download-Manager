@@ -618,6 +618,13 @@ static int write_at(dl_t *d, const char *buf, long long len, long long off)
  * been paid for. */
 #define LIMIT_READ (64 * 1024)
 
+static long long g_reserved;  /* what torrents keep of it */
+
+void dl_set_reserved(long long bytes)
+{
+    __atomic_store_n(&g_reserved, bytes, __ATOMIC_RELAXED);
+}
+
 static void pace(dl_t *d, long long bytes)
 {
     static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
@@ -628,7 +635,8 @@ static void pace(dl_t *d, long long bytes)
     pthread_mutex_lock(&lock);
     if (free_at < now || for_limit != limit) free_at = now;
     for_limit = limit;
-    free_at += bytes * 1000000 / limit;
+    long long reserved = __atomic_load_n(&g_reserved, __ATOMIC_RELAXED);
+    free_at += bytes * 1000000 / (reserved < limit ? limit - reserved : limit);
     long long wait = free_at - now;
     pthread_mutex_unlock(&lock);
     while (wait > 0 && !d->stop && settings_limit() == limit) {
@@ -2469,6 +2477,16 @@ int dl_has_file(const char *name, long long size, int except)
         found = g_dl[i].used && g_dl[i].id != except && g_dl[i].size == size && !strcmp(g_dl[i].name, name);
     pthread_mutex_unlock(&g_lock);
     return found;
+}
+
+long long dl_speed(void)
+{
+    double sum = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < MAX_DL; i++)
+        if (g_dl[i].used && g_dl[i].state == ST_RUNNING) sum += g_dl[i].speed;
+    pthread_mutex_unlock(&g_lock);
+    return (long long)sum;
 }
 
 int dl_busy_path(const char *path)

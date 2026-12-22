@@ -10,6 +10,7 @@
 #include "saved.h"
 #include "settings.h"
 #include "torbox.h"
+#include "torrent.h"
 #include "ui_text.h"
 #include "update.h"
 #include "util.h"
@@ -180,18 +181,19 @@ static void path_changed(const char *from, const char *to)
     settings_path_changed(from, to);
     exhist_path_changed(from, to);
     pkg_path_changed(from, to);
+    tor_path_changed(from, to);
 }
 
 /* What a download writes and what the PS5 is installing stay where they are */
 /* An update waits while the console works */
 static int console_busy(void)
 {
-    return dl_is_active() || fs_job_running() || pkg_is_active() || catch_is_active() || tb_is_active();
+    return dl_is_active() || fs_job_running() || pkg_is_active() || catch_is_active() || tb_is_active() || tor_is_active();
 }
 
 static int busy_path(const char *path)
 {
-    return dl_busy_path(path) || pkg_busy_path(path);
+    return dl_busy_path(path) || pkg_busy_path(path) || tor_busy_path(path);
 }
 
 /* A link of a page, just given by the user: the PS5's browser opens it */
@@ -241,6 +243,8 @@ int main(void)
     log_step("starting downloads");
     fs_set_busy_check(busy_path);
     fs_set_changed(path_changed);
+    fs_set_let_go(tor_let_go, tor_let_go_end);
+    pkg_set_skip(tor_unfinished_path);
     settings_init(STATE_DIR);
     history_init(STATE_DIR);
     saved_init(STATE_DIR);
@@ -249,6 +253,7 @@ int main(void)
     if (!dl_init(STATE_DIR)) log_line("main: the download queue did not start");
     if (!pkg_init(STATE_DIR)) log_line("main: the package installer did not start");
     if (!tb_init(STATE_DIR)) log_line("main: TorBox did not start");
+    if (!tor_init(STATE_DIR, dl_speed)) log_line("main: torrents did not start");
     log_step("starting the page");
     if (!web_init(PSDM_PORT, LOG_PATH)) log_line("main: the page did not start");
     upd_init(STATE_DIR, console_busy);
@@ -269,9 +274,13 @@ int main(void)
         sleep_ms(250);
         long long now = now_ms();
         /* A loop that ticks every 250 ms going silent for seconds means the console slept */
-        if (now - last > GAP_MS) log_line("main: the loop stood still for %lld ms (rest mode?)", now - last);
+        if (now - last > GAP_MS) {
+            log_line("main: the loop stood still for %lld ms (rest mode?)", now - last);
+            tor_woke();
+        }
         last = now;
-        if (now - awake >= AWAKE_MS && console_busy()) {
+        dl_set_reserved(tor_is_active() ? settings_limit() / 10 : 0);
+        if (now - awake >= AWAKE_MS && (console_busy() || tor_wants_awake())) {
             awake = now;
             keep_awake();
         }
@@ -283,6 +292,7 @@ int main(void)
     catch_stop();
     tb_stop();
     dl_stop();
+    tor_stop();
     fs_stop();
     pkg_stop();
     web_cleanup();

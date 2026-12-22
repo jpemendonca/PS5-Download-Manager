@@ -50,6 +50,12 @@ void dl_state_json(jb_t *b);
 /* 1 while a download runs or waits in the queue. */
 int dl_is_active(void);
 
+/* How fast all downloads go together, in bytes per second. */
+long long dl_speed(void);
+
+/* Bytes per second of the speed limit that are left for torrents. */
+void dl_set_reserved(long long bytes);
+
 /* 1 when a queued or running download writes inside path (or at it). */
 int dl_busy_path(const char *path);
 

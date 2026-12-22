@@ -23,22 +23,26 @@ CFLAGS    += -DPSDM_VERSION='"$(VERSION)"' -DPSDM_BUILD=$(BUILD_NUM)
 CFLAGS    += $(DEPS_INC) -DHAVE_CONFIG_H -D__LIBARCHIVE_BUILD
 LDLIBS    += -lSceHttp -lSceSsl -lSceNet -lSceSystemService -lSceAppInstUtil
 
-SRCS := src/util.c src/log.c src/json.c src/ui_text.c src/http.c src/fs.c src/history.c src/saved.c src/update.c src/exhistory.c src/settings.c src/resolve.c src/torbox.c src/dl.c src/arc.c src/arc_rar.c src/arc_7z.c src/arc_zip.c src/extract.c src/pkg.c src/catch.c src/web.c src/launcher.c src/main.c
+SRCS := src/util.c src/log.c src/json.c src/ui_text.c src/http.c src/fs.c src/history.c src/saved.c src/update.c src/exhistory.c src/settings.c src/resolve.c src/torbox.c src/tor_rules.c src/dl.c src/arc.c src/arc_rar.c src/arc_7z.c src/arc_zip.c src/extract.c src/pkg.c src/catch.c src/web.c src/launcher.c src/main.c
 
-OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS))
+OBJS := $(patsubst src/%.c,$(BUILD)/%.o,$(SRCS)) $(BUILD)/torrent.o
 HEADERS := $(wildcard src/*.h)
 
 all: $(ELF)
 
-$(ELF): $(OBJS) $(DEPS_O)
+$(ELF): $(OBJS) $(DEPS_O) $(TORRENT_A)
 	@mkdir -p dist
-	$(CC) $(LDFLAGS) -o $@ $^ $(LDLIBS)
+	$(CXX) $(LDFLAGS) $(TORRENT_LD) -o $@ $(OBJS) $(DEPS_O) -Wl,--start-group $(TORRENT_A) -Wl,--end-group $(LDLIBS)
 	@cp $@ dist/PS5-Download-Manager.elf
 	@echo "[+] Built $@ (and dist/PS5-Download-Manager.elf)"
 
 $(BUILD)/%.o: src/%.c $(HEADERS)
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c -o $@ $<
+
+$(BUILD)/torrent.o: src/torrent.cpp $(HEADERS) $(GEN)/certs_pem.h | $(TORRENT_A)
+	@mkdir -p $(dir $@)
+	$(CXX) $(TORRENT_CXX) -Wall -Wextra -Wframe-larger-than=8192 -O2 -Isrc -I$(GEN) -c -o $@ $<
 
 # Embedded at build time: the page, the tile's icon and the root certificates
 $(GEN)/web_index.h: web/index.html tools/embed_web.py
