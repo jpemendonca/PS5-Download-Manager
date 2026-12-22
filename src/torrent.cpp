@@ -42,6 +42,7 @@ extern "C" {
 #include <string>
 #include <strings.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -61,6 +62,8 @@ using sp = lt::settings_pack;
 #define LET_GO_MS      8000
 #define DRIVE_MS       5000          /* how often a drive taken out is looked for */
 #define WATCH_MS       10000
+#define RCVBUF_WANT    (512 * 1024) /* the most the PS5 grants; it gives 64 KB to who does not ask */
+#define PEERS_LOGGED   8
 #define PORT_WAIT_MS   180000        /* without a connection from outside until then, the port is called closed */
 #define UP_LIMIT_FIRST (2LL << 20)
 #define ASK_FIRST_MS   4000
@@ -409,6 +412,43 @@ sp settings()
     return p;
 }
 
+/* The receive buffer to ask for each connection, the largest the system takes; 0 leaves its own. libtorrent asks for
+ * none, and with 64 KB a torrent with 5 seeds stood still at 1.7 MB/s for 9 minutes (PS5 13.60, 22 Dec), as each
+ * connection of a download did (1 Dec). */
+int receive_buffer()
+{
+    int fd = socket(AF_INET, SOCK_STREAM, 0), before = 0, now = 0, want = RCVBUF_WANT;
+    if (fd < 0) return 0;
+    socklen_t len = sizeof(before);
+    getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &before, &len);
+    while (want > before && setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &want, sizeof(want)) != 0) want /= 2;
+    if (want <= before) want = 0;
+    len = sizeof(now);
+    getsockopt(fd, SOL_SOCKET, SO_RCVBUF, &now, &len);
+    close(fd);
+    log_line("torrent: receive buffer of a connection %d KB -> %d KB", before / 1024, now / 1024);
+    return want;
+}
+
+/* Who gives the data and how fast, without saying who they are */
+void log_peers(tor_t const &t, std::vector<lt::peer_info> peers)
+{
+    std::sort(peers.begin(), peers.end(), [](lt::peer_info const &a, lt::peer_info const &b) { return a.payload_down_speed > b.payload_down_speed; });
+    std::string line;
+    int choked = 0, connecting = 0;
+    for (size_t i = 0; i < peers.size(); i++) {
+        lt::peer_info const &p = peers[i];
+        if (p.flags & (lt::peer_info::connecting | lt::peer_info::handshake)) connecting++;
+        else if (p.flags & lt::peer_info::remote_choked) choked++;
+        if (i >= PEERS_LOGGED || p.payload_down_speed < 1024) continue;
+        char one[96];
+        snprintf(one, sizeof(one), ", %s %d KB/s (%d asked)", p.flags & lt::peer_info::utp_socket ? "uTP" : "TCP", p.payload_down_speed >> 10,
+                 p.download_queue_length);
+        line += one;
+    }
+    log_line("torrent %s: %d connection(s), %d connecting, %d not giving%s", tag(t).c_str(), (int)peers.size(), connecting, choked, line.c_str());
+}
+
 void open_engine()
 {
     std::vector<char> old;
@@ -424,6 +464,8 @@ void open_engine()
     p.set_str(sp::listen_interfaces, listen);
     p.set_int(sp::max_retry_port_bind, 20);
     p.set_int(sp::connections_limit, 200);
+    p.set_int(sp::recv_socket_buffer_size, receive_buffer());
+    p.set_int(sp::mixed_mode_algorithm, sp::prefer_tcp); /* the other choice holds TCP back while somebody uses uTP */
     p.set_int(sp::active_downloads, 3);
     p.set_int(sp::active_seeds, 5);
     p.set_int(sp::active_limit, 12);
@@ -450,9 +492,9 @@ void open_engine()
         g.ses = std::make_unique<lt::session>(std::move(params));
         g.error.clear();
         struct rlimit files = {};
-    getrlimit(RLIMIT_NOFILE, &files);
-    log_line("torrent: up to %lld open files", (long long)files.rlim_cur);
-    log_line("torrent: engine started (libtorrent %s)", lt::version());
+        getrlimit(RLIMIT_NOFILE, &files);
+        log_line("torrent: up to %lld open files", (long long)files.rlim_cur);
+        log_line("torrent: engine started (libtorrent %s)", lt::version());
     } catch (std::exception const &e) {
         g.error = e.what();
         log_line("torrent: the engine did not start: %s", e.what());
@@ -765,6 +807,10 @@ void on_alert(lt::alert *x)
             t->h.post_status(lt::torrent_handle::query_pieces);
             verified(*t, good);
         }
+    } else if (auto *a = lt::alert_cast<lt::peer_info_alert>(x)) {
+        if (tor_t *t = owner(a)) log_peers(*t, a->peer_info);
+    } else if (auto *a = lt::alert_cast<lt::udp_error_alert>(x)) {
+        if (a->operation == lt::operation_t::alloc_recvbuf) log_line("torrent: larger UDP buffer refused (%s)", a->error.message().c_str());
     } else if (auto *a = lt::alert_cast<lt::cache_flushed_alert>(x)) {
         tor_t *t = owner(a);
         if (t && t->flushing) completed(*t);
@@ -850,6 +896,7 @@ void tick(long long now)
             log_line("torrent %s: %lld of %lld MB, %d KB/s down, %d KB/s up, %d peers (%d seeds), %lld KB waiting for the drive, window %d to %d of %d", tag(t).c_str(),
                      t.have >> 20, t.size >> 20, t.down >> 10, t.up >> 10, t.peers, t.seeds, g.queue >> 10, t.first, t.end, (int)t.map.size());
             t.h.save_resume_data(lt::torrent_handle::save_info_dict);
+            if (t.state == DOWN) t.h.post_peer_info();
         }
         if (t.watched && now - t.watched < WATCH_MS && !t.verify) {
             t.h.post_file_progress({});
