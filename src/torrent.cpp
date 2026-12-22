@@ -515,6 +515,13 @@ void close_engine(std::unique_ptr<lt::session> ses)
     long long t0 = now_ms();
     std::vector<char> state = lt::write_session_params_buf(ses->session_state(lt::session::save_dht_state));
     write_file(g.session_file, state.data(), state.size());
+    /* libtorrent closes its UDP socket first and then waits for every uTP connection to give up repeating its goodbye:
+     * 23 s after a fast download (PC, 22 Dec), and a new copy of the payload waits 10 s for the old one */
+    sp s;
+    s.set_int(sp::utp_num_resends, 1);
+    s.set_int(sp::utp_fin_resends, 1);
+    s.set_int(sp::utp_min_timeout, 100);
+    ses->apply_settings(s);
     ses.reset();
     log_line("torrent: engine closed in %lld ms", now_ms() - t0);
 }
