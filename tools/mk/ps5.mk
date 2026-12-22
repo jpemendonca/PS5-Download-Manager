@@ -4,8 +4,13 @@ include $(PS5_PAYLOAD_SDK)/toolchain/prospero.mk
 
 DEPS_CC := $(CC)
 DEPS_BUILD := build/ps5/deps
+DEPS_CXX := $(CXX)
+# The SDK's prospero-ar needs llvm-ar installed; the plain one makes the same archives
+DEPS_AR := ar
+OSSL_TARGET := BSD-x86_64
 all:
 include tools/mk/deps.mk
+include tools/mk/torrent.mk
 
 VERSION   := $(shell sed -E -n 's/.*define PSDM_VERSION[[:space:]]+"([^"]+)".*/\1/p' src/version.h | tr -d '\r')
 BUILD_NUM := $(shell sed -E -n 's/.*define PSDM_BUILD[[:space:]]+([0-9]+).*/\1/p' src/version.h | tr -d '\r')

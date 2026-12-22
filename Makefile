@@ -16,6 +16,10 @@ all: ps5
 DEPS_CC := $(CC_HOST)
 DEPS_BUILD := $(BUILD)/deps
 include tools/mk/deps.mk
+DEPS_CXX := clang++
+DEPS_AR := ar
+OSSL_TARGET := linux-x86_64
+include tools/mk/torrent.mk
 ARC := src/arc.c src/arc_rar.c src/arc_7z.c src/arc_zip.c src/extract.c
 HDEPS := $(DEPS_INC) -DHAVE_CONFIG_H -D__LIBARCHIVE_BUILD
 

@@ -31,3 +31,13 @@ Fetched by `tools/get-deps.sh` with fixed versions and checksums, and linked int
 | [zlib](https://github.com/madler/zlib) | 1.3.2 | zlib |
 | [liblzma (XZ Utils)](https://github.com/tukaani-project/xz) | 5.8.4 | 0BSD |
 | [zstd](https://github.com/facebook/zstd) | 1.5.7 | BSD 3-clause |
+
+## Torrent engine
+
+Fetched by `tools/get-deps.sh` with fixed versions and checksums, and linked into the ELF:
+
+| Library | Version | Licence |
+|---|---|---|
+| [libtorrent-rasterbar](https://github.com/arvidn/libtorrent) | 2.1.3, with the two changes in `tools/patch_libtorrent.py` | BSD 3-clause |
+| [Boost](https://github.com/boostorg/boost), headers only | 1.93.0 | BSL-1.0 |
+| [OpenSSL](https://github.com/openssl/openssl) | 3.5.10 | Apache-2.0 |
