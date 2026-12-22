@@ -958,6 +958,28 @@ static void test_dl_auto_in_order_starts_at_eight_and_scales_up(void)
     remove_file("game.bin");
 }
 
+static void test_dl_auto_full_drive_speed_keeps_the_connections(void)
+{
+    /* arrange: the network is fast, and each 64 KB takes the drive 25 ms */
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    setenv("PS5DM_CHUNK", "65536", 1);
+    setenv("PS5DM_AUTO_MS", "300", 1);
+    setenv("PS5DM_WRITE_MS", "25", 1);
+    server(1, 0, 0, 0);
+    /* act */
+    int id = add("/files/game.bin", DL_CONNS_AUTO);
+    view_t v = wait_for(id, 0);
+    unsetenv("PS5DM_WRITE_MS");
+    unsetenv("PS5DM_AUTO_MS");
+    unsetenv("PS5DM_CHUNK");
+    unsetenv("PS5DM_IN_ORDER");
+    /* assert */
+    check(!strcmp(v.state, "done") && file_matches("game.bin", 0), "auto slow drive: done and bytes match");
+    check(v.auto_conns == 1 && v.conns == 8, "auto slow drive: a busy drive neither lowers nor raises the connections");
+    dl_remove(id);
+    remove_file("game.bin");
+}
+
 static void test_dl_auto_server_limit_scales_down_and_caps(void)
 {
     /* arrange */
@@ -1109,6 +1131,7 @@ int main(void)
     test_dl_in_order_drive_refused_and_cut_connections_file_matches();
     test_dl_window_delayed_head_bounds_read_ahead();
     test_dl_auto_in_order_starts_at_eight_and_scales_up();
+    test_dl_auto_full_drive_speed_keeps_the_connections();
     test_dl_auto_server_limit_scales_down_and_caps();
     test_dl_auto_manual_option_stays_fixed();
     test_dl_auto_pause_restart_resume_keeps_mode();

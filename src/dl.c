@@ -102,7 +102,7 @@ typedef struct {
 typedef struct {
     int enabled, target, cap;
     int best_conns, probing, prev_conns;
-    int drop_strikes, disk_strikes, flat_probes, settling;
+    int drop_strikes, flat_probes, settling;
     double best_speed;
     long long changed_at, cooldown_until;
     long long win_t, win_done, win_recv;
@@ -594,6 +594,9 @@ static void backoff(dl_t *d, int sec)
 static int write_at(dl_t *d, const char *buf, long long len, long long off)
 {
     long long w = 0;
+#ifndef __PROSPERO__
+    if (getenv("PS5DM_WRITE_MS")) sleep_ms(atoi(getenv("PS5DM_WRITE_MS")));  /* host tests: a slow drive */
+#endif
     while (w < len) {
         ssize_t k = pwrite(d->fd, buf + w, (size_t)(len - w), (off_t)(off + w));
         if (k <= 0) {
@@ -1638,7 +1641,6 @@ static int auto_tick(auto_t *a, dl_t *d, int alive, long long now, const char **
         a->probing = 0;
         a->best_speed = 0;
         a->drop_strikes = 0;
-        a->disk_strikes = 0;
         a->cooldown_until = now + a->cooldown_ms;
         a->settling = 1;
         a->changed_at = now;
@@ -1684,12 +1686,13 @@ static int auto_tick(auto_t *a, dl_t *d, int alive, long long now, const char **
     double mean_write = d_writes > 0 ? (double)d_write_ms / (double)d_writes : 0.0;
     double mean_wait = d_writes > 0 ? (double)d_wait_ms / (double)d_writes : 0.0;
 
+    /* A drive near its limit is the best there is: it stops the growth, and never lowers the
+     * connections. Lowering them took a USB drive from 60 to 40 MiB/s (PS5, 21 Dec) */
     int disk_busy = 0;
     if (has_window && d_writes >= 2)
         disk_busy = (write_pct >= 75.0 && idle_pct <= 15.0) || (idle_pct <= 10.0 && mean_wait > mean_write * 2.0 && mean_wait >= 500.0);
     else if (in_order && d_writes >= 2)
         disk_busy = (write_pct >= 85.0) || (mean_wait > mean_write * 2.0 && mean_wait >= 500.0);
-    a->disk_strikes = disk_busy ? a->disk_strikes + 1 : 0;
 
     int err_limit = a->target / 4;
     if (err_limit < 2) err_limit = 2;
@@ -1717,15 +1720,6 @@ static int auto_tick(auto_t *a, dl_t *d, int alive, long long now, const char **
         a->best_speed = 0;
         a->drop_strikes = 0;
         a->cooldown_until = now + a->cooldown_ms;
-    } else if (disk_busy && a->disk_strikes >= (a->probing ? 1 : 2)) {
-        next = a->probing ? a->prev_conns : auto_step_down(prev);
-        if (a->probing && a->prev_conns < a->cap) a->cap = a->prev_conns;
-        a->probing = 0;
-        a->best_speed = 0;
-        a->drop_strikes = 0;
-        a->disk_strikes = 0;
-        a->cooldown_until = now + a->cooldown_ms;
-        why = "disk";
     } else if (a->probing) {
         if (useful >= a->best_speed * ((double)AUTO_GAIN_PCT / 100.0)) {
             a->best_conns = prev;
@@ -1763,7 +1757,7 @@ static int auto_tick(auto_t *a, dl_t *d, int alive, long long now, const char **
                 next = up;
                 why = "probe";
             }
-        } else if (useful < a->best_speed * ((double)AUTO_STEADY_DROP / 100.0)) {
+        } else if (!disk_busy && useful < a->best_speed * ((double)AUTO_STEADY_DROP / 100.0)) {
             a->drop_strikes++;
             if (a->drop_strikes >= AUTO_DROP_STRIKES && prev > 1 && alive >= prev) {
                 next = auto_step_down(prev);
@@ -1774,12 +1768,14 @@ static int auto_tick(auto_t *a, dl_t *d, int alive, long long now, const char **
             }
         } else {
             a->drop_strikes = 0;
-            if (useful > a->best_speed) {
+            if (useful > a->best_speed || disk_busy) {
                 a->best_speed = useful;
                 a->best_conns = prev;
             }
             int up = auto_step_up(prev);
             if (now >= a->cooldown_until && !disk_busy && up > prev && up <= a->cap && auto_can_probe(d, up)) {
+                /* Against the speed of now: the best one may be from when the site was faster */
+                a->best_speed = useful;
                 a->prev_conns = prev;
                 a->probing = 1;
                 next = up;
