@@ -85,6 +85,8 @@ make test
 export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk && make
 ```
 
+The SDK decides which firmware the payload starts on: built with one that does not know the console's firmware, it exits before `main`, with no notification and no log. SDK v0.50 covers up to 14.22. For 14.23, 14.40 and 14.42, install the SDK from its main branch at commit [`dfcd88c5`](https://github.com/ps5-payload-dev/sdk/commit/dfcd88c5) or newer.
+
 To work on the page without a PS5, run the mock server and open `http://localhost:8130`, or `http://127.0.0.1:8130` for what the TV shows. Its API is fake: downloads move by themselves and the files live in memory.
 
 ```bash
