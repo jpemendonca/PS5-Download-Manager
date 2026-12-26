@@ -13,13 +13,41 @@
 
 #define LAUNCHER_TITLE_ID "PSDM00001"
 #define LAUNCHER_DIR      "/user/app/" LAUNCHER_TITLE_ID
+#define LAUNCHER_APPMETA  "/user/appmeta/" LAUNCHER_TITLE_ID
 
 #ifdef __PROSPERO__
 #include <ps5/kernel.h>
 #include "launcher_icon.h"
 
+#define AUTHID_SYSTEM    0x4801000000000013ULL
+#define ERR_ALREADY_INIT ((int)0x80B21161U)
+
 int sceAppInstUtilInitialize(void);
 int sceAppInstUtilAppInstallAll(void *);
+
+static void *resolve_appinst(const char *nid)
+{
+    uint32_t handle = 0;
+    if (kernel_dynlib_handle(-1, "libSceAppInstUtil.sprx", &handle) != 0) return NULL;
+    return (void *)kernel_dynlib_resolve(-1, handle, nid);
+}
+
+static int init_appinst(void)
+{
+    int err = sceAppInstUtilInitialize();
+    return err == ERR_ALREADY_INIT ? 0 : err;
+}
+
+static int app_is_installed(void)
+{
+    int (*exists)(const char *, int *) = (int (*)(const char *, int *))resolve_appinst("kUT4RpxclMQ");
+    if (exists) {
+        int e = 0;
+        if (exists(LAUNCHER_TITLE_ID, &e) == 0) return e != 0;
+    }
+    struct stat st;
+    return stat(LAUNCHER_APPMETA, &st) == 0 && S_ISDIR(st.st_mode);
+}
 
 /* 1 when path holds exactly data */
 static int same_content(const char *path, const void *data, size_t len)
@@ -48,26 +76,34 @@ static int write_if_changed(const char *path, const void *data, size_t len, int 
  * an uninstall (HearBridge, PS5) */
 static void unregister_app(void)
 {
-    uint32_t handle;
-    int (*uninstall)(const char *) = NULL;
-    if (kernel_dynlib_handle(-1, "libSceAppInstUtil.sprx", &handle) == 0)
-        uninstall = (int (*)(const char *))kernel_dynlib_resolve(-1, handle, "Sx4TTyrQccE");
+    int (*uninstall)(const char *) = (int (*)(const char *))resolve_appinst("Sx4TTyrQccE");
     if (!uninstall) {
         log_line("launcher: sceAppInstUtilAppUnInstall not found, the old tile stays as it was");
         return;
     }
     int err = uninstall(LAUNCHER_TITLE_ID);
+    if (err) {
+        uint64_t mine = kernel_get_ucred_authid(-1);
+        if (mine && mine != AUTHID_SYSTEM) {
+            kernel_set_ucred_authid(-1, AUTHID_SYSTEM);
+            err = uninstall(LAUNCHER_TITLE_ID);
+            kernel_set_ucred_authid(-1, mine);
+        }
+    }
     log_line("launcher: old tile removed to take the new link (0x%08x)", (unsigned)err);
 }
 
-static int register_app(void)
+static int register_once(const char **method)
 {
-    int (*install_title_dir)(const char *, const char *, void *) = NULL;
-    uint32_t handle;
-    if (kernel_dynlib_handle(-1, "libSceAppInstUtil.sprx", &handle) == 0) {
-        install_title_dir = (void *)kernel_dynlib_resolve(-1, handle, "Wudg3Xe3heE");
+    int (*install_title_dir)(const char *, const char *, void *) =
+        (int (*)(const char *, const char *, void *))resolve_appinst("Wudg3Xe3heE");
+    if (install_title_dir) {
+        int err = install_title_dir(LAUNCHER_TITLE_ID, "/user/app/", NULL);
+        *method = "AppInstallTitleDir";
+        if (err == 0) return 0;
+        log_line("launcher: AppInstallTitleDir failed (0x%08x), trying AppInstallAll", (unsigned)err);
     }
-    if (install_title_dir) return install_title_dir(LAUNCHER_TITLE_ID, "/user/app/", NULL);
+    *method = "AppInstallAll";
     return sceAppInstUtilAppInstallAll(NULL);
 }
 
@@ -86,11 +122,11 @@ int launcher_install(int port)
         "  }\n"
         "}\n", LAUNCHER_TITLE_ID, port);
 
-    int err = sceAppInstUtilInitialize();
+    int init_err = init_appinst();
     /* The uninstall deletes the tile's folder, so it goes before the files are written: done after,
      * the tile came back only on the next start (PS5, 10 Dec) */
     struct stat st;
-    if (!err && stat(LAUNCHER_DIR "/sce_sys/param.json", &st) == 0 && !same_content(LAUNCHER_DIR "/sce_sys/param.json", param, (size_t)len))
+    if (!init_err && stat(LAUNCHER_DIR "/sce_sys/param.json", &st) == 0 && !same_content(LAUNCHER_DIR "/sce_sys/param.json", param, (size_t)len))
         unregister_app();
 
     if ((mkdir("/user/app", 0700) && errno != EEXIST) ||
@@ -107,13 +143,34 @@ int launcher_install(int port)
     }
     /* Registered on every start, as the reference does: a tile removed from the home
      * screen comes back even when its files were left in place */
-    if (!err) err = register_app();
+    const char *method = "init";
+    int err = init_err;
+    if (!err) err = register_once(&method);
     if (err) {
-        log_line("launcher: registering the tile failed (0x%08x)", (unsigned)err);
+        uint64_t mine = kernel_get_ucred_authid(-1);
+        if (mine && mine != AUTHID_SYSTEM) {
+            int (*term)(void) = (int (*)(void))resolve_appinst("kLLazhNh6d4");
+            log_line("launcher: %s failed (0x%08x) with current rights, retrying with system rights",
+                     method, (unsigned)err);
+            kernel_set_ucred_authid(-1, AUTHID_SYSTEM);
+            if (term && !init_err) term();
+            err = init_appinst();
+            if (!err) err = register_once(&method);
+            else method = "init";
+            kernel_set_ucred_authid(-1, mine);
+        }
+    }
+    if (err) {
+        if (app_is_installed()) {
+            log_line("launcher: %s returned 0x%08x, but the tile is already registered (opens http://127.0.0.1:%d/start)",
+                     method, (unsigned)err, port);
+            return 1;
+        }
+        log_line("launcher: registering the tile failed at %s (0x%08x)", method, (unsigned)err);
         return 0;
     }
-    log_line("launcher: tile %s in the Media tab (opens http://127.0.0.1:%d/start)",
-             changed ? "installed" : "checked", port);
+    log_line("launcher: tile %s in the Media tab via %s (opens http://127.0.0.1:%d/start)",
+             changed ? "installed" : "checked", method, port);
     return 1;
 }
 
