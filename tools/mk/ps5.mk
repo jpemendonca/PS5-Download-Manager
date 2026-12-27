@@ -16,7 +16,7 @@ GEN       := $(BUILD)/gen
 CFLAGS    := -std=c11 -Wall -Wextra -Wframe-larger-than=8192 -O2 -Isrc -I$(GEN)
 CFLAGS    += -DPSDM_VERSION='"$(VERSION)"' -DPSDM_BUILD=$(BUILD_NUM)
 CFLAGS    += $(DEPS_INC) -DHAVE_CONFIG_H -D__LIBARCHIVE_BUILD
-CXXFLAGS  := -std=c++17 -Wall -Wextra -Werror -O2 -Isrc -I$(GEN)
+CXXFLAGS  := -std=c++17 -Wall -Wextra -Werror -O2 -DTORRENT_ABI_VERSION=3 -Isrc -I$(GEN)
 CXXFLAGS  += -DPSDM_VERSION='"$(VERSION)"' -DPSDM_BUILD=$(BUILD_NUM)
 CXXFLAGS  += -Ithird_party/libtorrent-2.0.12/include -Ithird_party/boost_1_84_0
 LDLIBS    += -lSceHttp -lSceSsl -lSceNet -lSceSystemService -lSceAppInstUtil
