@@ -22,4 +22,6 @@ get https://github.com/tukaani-project/xz/releases/download/v5.8.4/xz-5.8.4.tar.
 get https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz eb33e51f49a15e023950cd7825ca74a4a2b43db8354825ac24fc1b7ee09e6fa3
 
 python3 ../tools/patch_libarchive.py
+cd ..
+bash tools/get-torrent-deps.sh
 echo "third_party is ready"

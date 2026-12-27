@@ -31,3 +31,14 @@ Fetched by `tools/get-deps.sh` with fixed versions and checksums, and linked int
 | [zlib](https://github.com/madler/zlib) | 1.3.2 | zlib |
 | [liblzma (XZ Utils)](https://github.com/tukaani-project/xz) | 5.8.4 | 0BSD |
 | [zstd](https://github.com/facebook/zstd) | 1.5.7 | BSD 3-clause |
+
+## Direct torrent support
+
+Fetched by `tools/get-torrent-deps.sh` and built for the PS5 payload:
+
+| Library | Version | Licence |
+|---|---|---|
+| [libtorrent-rasterbar](https://github.com/arvidn/libtorrent) | 2.0.12 | BSD 3-clause |
+| [Boost](https://www.boost.org/) | 1.84.0 | Boost Software License 1.0 |
+
+`tools/libtorrent/ps5-arc4random.patch` selects the PS5 system random source in libtorrent.

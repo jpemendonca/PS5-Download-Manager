@@ -10,6 +10,7 @@
 #include "saved.h"
 #include "settings.h"
 #include "torbox.h"
+#include "torrent.h"
 #include "ui_text.h"
 #include "update.h"
 #include "util.h"
@@ -186,12 +187,12 @@ static void path_changed(const char *from, const char *to)
 /* An update waits while the console works */
 static int console_busy(void)
 {
-    return dl_is_active() || fs_job_running() || pkg_is_active() || catch_is_active() || tb_is_active();
+    return dl_is_active() || torrent_is_active() || fs_job_running() || pkg_is_active() || catch_is_active() || tb_is_active();
 }
 
 static int busy_path(const char *path)
 {
-    return dl_busy_path(path) || pkg_busy_path(path);
+    return dl_busy_path(path) || torrent_busy_path(path) || pkg_busy_path(path);
 }
 
 /* A link of a page, just given by the user: the PS5's browser opens it */
@@ -247,6 +248,7 @@ int main(void)
     exhist_init(STATE_DIR);
     dl_set_page_opener(open_page);
     if (!dl_init(STATE_DIR)) log_line("main: the download queue did not start");
+    if (!torrent_init(STATE_DIR)) log_line("main: direct torrents did not start");
     if (!pkg_init(STATE_DIR)) log_line("main: the package installer did not start");
     if (!tb_init(STATE_DIR)) log_line("main: TorBox did not start");
     log_step("starting the page");
@@ -282,6 +284,7 @@ int main(void)
     upd_stop();
     catch_stop();
     tb_stop();
+    torrent_stop();
     dl_stop();
     fs_stop();
     pkg_stop();

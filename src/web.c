@@ -13,6 +13,7 @@
 #include "pkg.h"
 #include "settings.h"
 #include "torbox.h"
+#include "torrent.h"
 #include "ui_text.h"
 #include "util.h"
 #include "version.h"
@@ -44,7 +45,7 @@
 
 #define LOG_TAIL  32768
 #define HEAD_MAX  16384
-#define BODY_MAX  (1024 * 1024)
+#define BODY_MAX  TORRENT_FILE_MAX
 #define MAX_PATHS 256
 
 static struct {
@@ -121,7 +122,8 @@ static void send_art(int fd, const char *name)
 static void respond(int fd, int code, const char *type, const char *extra, const void *body, size_t len)
 {
     char hdr[512];
-    const char *text = code == 200 ? "OK" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 409 ? "Conflict" : "Bad Request";
+    const char *text = code == 200 ? "OK" : code == 403 ? "Forbidden" : code == 404 ? "Not Found" : code == 409 ? "Conflict" :
+                       code == 413 ? "Payload Too Large" : "Bad Request";
     int n = snprintf(hdr, sizeof(hdr),
                      "HTTP/1.1 %d %s\r\nContent-Type: %s\r\nContent-Length: %zu\r\nCache-Control: no-store\r\n"
                      "%sConnection: close\r\n\r\n",
@@ -206,6 +208,8 @@ static void send_state(int fd, const char *head)
     catch_json(&b);
     jb_printf(&b, ",");
     tb_json(&b);
+    jb_printf(&b, ",");
+    torrent_state_json(&b);
     jb_printf(&b, ",");
     upd_json(&b);
     jb_printf(&b, ",\"support\":%s}", settings_support_due(history_done_count(), (long long)time(NULL)) ? "true" : "false");
@@ -522,13 +526,43 @@ static void api_torbox(int fd, const char *method, const char *rest, const char 
     }
 }
 
+static void api_torrents(int fd, const char *method, const char *rest, const char *query, const char *body, size_t body_len)
+{
+    char err[192] = "", magnet[4096] = "", dir[FS_PATH_MAX] = "";
+    int id = 0;
+    if (!rest[0] && !strcmp(method, "POST")) {
+        if (!json_str(body, "magnet", magnet, sizeof(magnet)) || !json_str(body, "dir", dir, sizeof(dir))) {
+            respond_result(fd, 0, "magnet and dir are required");
+            return;
+        }
+        id = torrent_add_magnet(magnet, dir, err, sizeof(err));
+        memset(magnet, 0, sizeof(magnet));
+        if (!id) { respond_result(fd, 0, err); return; }
+        jb_t b; jb_init(&b); jb_printf(&b, "{\"ok\":true,\"id\":%d}", id); respond_json(fd, 200, &b); jb_free(&b);
+    } else if (!strcmp(rest, "/file") && !strcmp(method, "POST")) {
+        if (!query_get(query, "dir", dir, sizeof(dir))) { respond_result(fd, 0, "dir is required"); return; }
+        id = torrent_add_file(body, body_len, dir, err, sizeof(err));
+        if (!id) { respond_result(fd, 0, err); return; }
+        jb_t b; jb_init(&b); jb_printf(&b, "{\"ok\":true,\"id\":%d}", id); respond_json(fd, 200, &b); jb_free(&b);
+    } else {
+        int torrent_id = atoi(rest);
+        const char *action = strchr(rest, '/');
+        if (!strcmp(method, "DELETE") && !action) respond_result(fd, torrent_remove(torrent_id), "no such torrent");
+        else if (strcmp(method, "POST") == 0 && action && !strcmp(action, "/pause")) respond_result(fd, torrent_pause(torrent_id), "no such torrent");
+        else if (strcmp(method, "POST") == 0 && action && !strcmp(action, "/resume")) respond_result(fd, torrent_resume(torrent_id), "no such torrent");
+        else respond(fd, 404, "text/plain", NULL, "not found", 9);
+    }
+}
+
 /* Reads the request: head, then a body of Content-Length bytes. Returns the head length or 0. */
-static size_t read_request(int fd, char *head, char **body)
+static size_t read_request(int fd, char *head, char **body, size_t *body_len, int *too_large)
 {
     size_t n = 0;
     char *end = NULL;
     struct pollfd p = { fd, POLLIN, 0 };
     *body = NULL;
+    *body_len = 0;
+    *too_large = 0;
     while (n < HEAD_MAX - 1 && poll(&p, 1, 3000) > 0) {
         ssize_t r = read(fd, head + n, HEAD_MAX - 1 - n);
         if (r <= 0) break;
@@ -543,7 +577,7 @@ static size_t read_request(int fd, char *head, char **body)
             len = (size_t)strtoul(h + 15, NULL, 10);
             break;
         }
-    if (len > BODY_MAX) len = BODY_MAX;
+    if (len > BODY_MAX) { *too_large = 1; return head_len; }
     *body = malloc(len + 1);
     if (!*body) return 0;
     if (have > len) have = len;
@@ -554,6 +588,7 @@ static size_t read_request(int fd, char *head, char **body)
         have += (size_t)r;
     }
     (*body)[have] = 0;
+    *body_len = have;
     head[head_len] = 0;
     return head_len;
 }
@@ -578,8 +613,14 @@ static void handle(int fd)
 {
     static char head[HEAD_MAX];
     char *body = NULL;
-    if (!read_request(fd, head, &body)) {
+    size_t body_len = 0;
+    int too_large = 0;
+    if (!read_request(fd, head, &body, &body_len, &too_large)) {
         free(body);
+        return;
+    }
+    if (too_large) {
+        respond(fd, 413, "text/plain", NULL, "request body too large", 22);
         return;
     }
     char method[8], target[2048];
@@ -654,6 +695,8 @@ static void handle(int fd)
         api_catch(fd, target + 10, body);
     } else if (!strncmp(target, "/api/torbox", 11) && (target[11] == 0 || target[11] == '/')) {
         api_torbox(fd, method, target + 11, body);
+    } else if (!strncmp(target, "/api/torrents", 13) && (target[13] == 0 || target[13] == '/')) {
+        api_torrents(fd, method, target[13] ? target + 14 : "", query, body, body_len);
     } else if (!strncmp(target, "/api/fs/", 8)) {
         api_fs(fd, method, target + 8, query, body);
     } else if (!strcmp(target, "/api/settings") && !strcmp(method, "POST")) {

@@ -161,6 +161,7 @@ input[type=text], input[type=password], select, textarea {
 }
 input:hover, select:hover, textarea:hover { border-color: var(--line-bright); }
 textarea { min-height: 52px; resize: vertical; word-break: break-all; }
+input[type=file] { width: 100%; font: inherit; color: var(--ink-dim); background: rgba(5, 9, 20, .72); border: 1px solid var(--line); border-radius: 12px; padding: 9px; }
 select option { background: #0f172a; color: #f1f5ff; }
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .row > .grow { flex: 1; min-width: 0; }
@@ -288,6 +289,19 @@ body.has-job .upd-toast { transform: translate(-50%, 60px); }
 .speed { font-size: 1.32em; font-weight: 700; color: var(--ps-cyan); text-shadow: 0 0 18px rgba(56, 189, 248, .4); }
 .actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
 .empty { color: var(--ink-mute); text-align: center; padding: 26px 12px; margin: 0; }
+.torrent-card { border-left: 2px solid rgba(56, 189, 248, .55); }
+.torrent-card > h2 { margin-bottom: 8px; }
+.torrent-fields { display: grid; gap: 12px; margin-top: 16px; }
+.torrent-option { min-width: 0; padding: 15px; border: 1px solid var(--line); border-radius: 16px; background: linear-gradient(145deg, rgba(56, 189, 248, .08), rgba(255, 255, 255, .018)); }
+.torrent-option h3 { margin: 0 0 10px; color: var(--ink); font-size: .94em; }
+.torrent-option label { margin-top: 0; }
+.torrent-option .btn { width: 100%; margin-top: 10px; }
+.torrent-option textarea { min-height: 64px; }
+.torrent-dest { margin: 12px 0 0; padding: 9px 11px; border-radius: 10px; background: rgba(0, 0, 0, .16); color: var(--ink-dim); font-size: .8em; overflow-wrap: anywhere; }
+.torrent-dest b { color: var(--ps-cyan); font-weight: 600; }
+.torrent-list .dl { padding-block: 16px; }
+.torrent-list .name { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+@media (max-width: 640px) { .torrent-option { padding: 12px; } }
 
 /* Storage drive cards */
 .roots { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -937,6 +951,26 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
           <div class="row" style="margin-top:16px"><button class="btn primary grow" id="start" data-t="download"></button><button class="btn" id="save-later" data-t="save_later"></button></div>
           <p class="msg" id="add-msg" hidden></p>
         </div>
+        <div class="card torrent-card" id="torrent-card">
+          <h2 data-t="torrent_title"></h2>
+          <p class="hint" data-t="torrent_hint"></p>
+          <div class="torrent-fields">
+            <div class="torrent-option">
+              <h3 data-t="torrent_magnet_title"></h3>
+              <label for="torrent-magnet" data-t="torrent_magnet_label"></label>
+              <textarea id="torrent-magnet" rows="2" spellcheck="false" autocomplete="off" placeholder="magnet:?xt=urn:btih:..."></textarea>
+              <button class="btn primary" id="torrent-magnet-add" type="button" data-t="torrent_magnet_add"></button>
+            </div>
+            <div class="torrent-option">
+              <h3 data-t="torrent_file_title"></h3>
+              <label for="torrent-file" data-t="torrent_file_label"></label>
+              <input id="torrent-file" type="file" accept=".torrent,application/x-bittorrent">
+              <button class="btn" id="torrent-file-add" type="button" data-t="torrent_file_add"></button>
+            </div>
+          </div>
+          <p class="torrent-dest" id="torrent-dest"></p>
+          <p class="msg" id="torrent-msg" hidden></p>
+        </div>
         <details class="card" id="tb-card">
           <summary>TorBox</summary>
           <div id="tb-key"></div>
@@ -946,6 +980,7 @@ main #page-fs { max-width: none; min-height: 70vh; padding-bottom: 24px; }
         <div class="card">
           <h2 data-t="downloads"></h2>
           <p class="rest-hint" id="rest-hint" data-t="rest_hint" hidden></p>
+          <div id="torrent-list" class="torrent-list"></div>
           <div id="tb-list"></div>
           <div id="dl-list"></div>
         </div>
@@ -1069,6 +1104,13 @@ const I18N = {
     theme: "Theme",
     tab_downloads: "Downloads", tab_files: "Files", tab_log: "Log",
     new_download: "New download", link: "Paste your link here",
+    torrent_title: "Direct torrents", torrent_hint: "Choose a .torrent file or add a magnet link. Both use the download folder selected above.",
+    torrent_magnet_title: "Add a magnet link", torrent_magnet_label: "Magnet link", torrent_magnet_add: "Add magnet",
+    torrent_file_title: "Add a .torrent file", torrent_file_label: "Select a .torrent file", torrent_file_add: "Add torrent file",
+    torrent_destination: "Save torrent files to: {path}", torrent_added: "Torrent added to the direct download queue.", torrent_need_file: "Choose a .torrent file first.", torrent_file_large: "The .torrent file is too large. The limit is 8 MB.",
+    torrent_state_metadata: "getting metadata", torrent_state_checking: "checking files", torrent_state_downloading: "downloading",
+    torrent_state_paused: "paused", torrent_state_done: "done", torrent_state_failed: "failed", torrent_peers: "Peers",
+    torrent_remove: "Remove", torrent_remove_t: "Remove this torrent?", torrent_remove_text: "It will leave the queue. Files already downloaded will stay in the selected folder.", torrent_remove_yes: "Remove torrent",
     folder: "Save to", choose: "Choose", connections: "Connections",
     download: "Download", downloads: "Downloads", no_downloads: "No downloads yet. Paste a link above.",
     need_url: "Paste a link first.", need_folder: "Choose a folder first.", added: "Added to the list.",
@@ -1166,6 +1208,13 @@ const I18N = {
     theme: "Tema",
     tab_downloads: "Downloads", tab_files: "Arquivos", tab_log: "Log",
     new_download: "Novo download", link: "Cole seu link aqui",
+    torrent_title: "Torrents diretos", torrent_hint: "Escolha um arquivo .torrent ou adicione um link magnet. Os dois usam a pasta selecionada acima.",
+    torrent_magnet_title: "Adicionar link magnet", torrent_magnet_label: "Link magnet", torrent_magnet_add: "Adicionar magnet",
+    torrent_file_title: "Adicionar arquivo .torrent", torrent_file_label: "Selecione um arquivo .torrent", torrent_file_add: "Adicionar arquivo torrent",
+    torrent_destination: "Salvar arquivos torrent em: {path}", torrent_added: "Torrent adicionado à fila de downloads diretos.", torrent_need_file: "Escolha primeiro um arquivo .torrent.", torrent_file_large: "O arquivo .torrent é grande demais. O limite é 8 MB.",
+    torrent_state_metadata: "obtendo metadados", torrent_state_checking: "verificando arquivos", torrent_state_downloading: "baixando",
+    torrent_state_paused: "pausado", torrent_state_done: "concluído", torrent_state_failed: "falhou", torrent_peers: "Peers",
+    torrent_remove: "Remover", torrent_remove_t: "Remover este torrent?", torrent_remove_text: "Ele sairá da fila. Os arquivos já baixados continuarão na pasta selecionada.", torrent_remove_yes: "Remover torrent",
     folder: "Salvar em", choose: "Escolher", connections: "Conexões",
     download: "Baixar", downloads: "Downloads", no_downloads: "Nenhum download ainda. Cole um link acima.",
     need_url: "Cole um link primeiro.", need_folder: "Escolha uma pasta primeiro.", added: "Adicionado à lista.",
@@ -1263,6 +1312,13 @@ const I18N = {
     theme: "Tema",
     tab_downloads: "Descargas", tab_files: "Archivos", tab_log: "Log",
     new_download: "Nueva descarga", link: "Pega tu enlace aquí",
+    torrent_title: "Torrents directos", torrent_hint: "Elige un archivo .torrent o añade un enlace magnet. Ambos usan la carpeta seleccionada arriba.",
+    torrent_magnet_title: "Añadir enlace magnet", torrent_magnet_label: "Enlace magnet", torrent_magnet_add: "Añadir magnet",
+    torrent_file_title: "Añadir archivo .torrent", torrent_file_label: "Selecciona un archivo .torrent", torrent_file_add: "Añadir archivo torrent",
+    torrent_destination: "Guardar archivos torrent en: {path}", torrent_added: "Torrent añadido a la cola de descargas directas.", torrent_need_file: "Elige primero un archivo .torrent.", torrent_file_large: "El archivo .torrent es demasiado grande. El límite es 8 MB.",
+    torrent_state_metadata: "obteniendo metadatos", torrent_state_checking: "comprobando archivos", torrent_state_downloading: "descargando",
+    torrent_state_paused: "pausado", torrent_state_done: "completado", torrent_state_failed: "fallido", torrent_peers: "Peers",
+    torrent_remove: "Quitar", torrent_remove_t: "¿Quitar este torrent?", torrent_remove_text: "Saldrá de la cola. Los archivos ya descargados seguirán en la carpeta seleccionada.", torrent_remove_yes: "Quitar torrent",
     folder: "Guardar en", choose: "Elegir", connections: "Conexiones",
     download: "Descargar", downloads: "Descargas", no_downloads: "Aún no hay descargas. Pega un enlace arriba.",
     need_url: "Pega un enlace primero.", need_folder: "Elige una carpeta primero.", added: "Añadido a la lista.",
@@ -1360,6 +1416,13 @@ const I18N = {
     theme: "Thème",
     tab_downloads: "Téléchargements", tab_files: "Fichiers", tab_log: "Journal",
     new_download: "Nouveau téléchargement", link: "Collez votre lien ici",
+    torrent_title: "Torrents directs", torrent_hint: "Choisissez un fichier .torrent ou ajoutez un lien magnet. Les deux utilisent le dossier choisi ci-dessus.",
+    torrent_magnet_title: "Ajouter un lien magnet", torrent_magnet_label: "Lien magnet", torrent_magnet_add: "Ajouter le magnet",
+    torrent_file_title: "Ajouter un fichier .torrent", torrent_file_label: "Choisissez un fichier .torrent", torrent_file_add: "Ajouter le fichier torrent",
+    torrent_destination: "Enregistrer les fichiers torrent dans : {path}", torrent_added: "Torrent ajouté à la file de téléchargements directs.", torrent_need_file: "Choisissez d'abord un fichier .torrent.", torrent_file_large: "Le fichier .torrent est trop volumineux. La limite est de 8 Mo.",
+    torrent_state_metadata: "récupération des métadonnées", torrent_state_checking: "vérification des fichiers", torrent_state_downloading: "téléchargement",
+    torrent_state_paused: "en pause", torrent_state_done: "terminé", torrent_state_failed: "échec", torrent_peers: "Pairs",
+    torrent_remove: "Retirer", torrent_remove_t: "Retirer ce torrent ?", torrent_remove_text: "Il quittera la file. Les fichiers déjà téléchargés resteront dans le dossier choisi.", torrent_remove_yes: "Retirer le torrent",
     folder: "Enregistrer dans", choose: "Choisir", connections: "Connexions",
     download: "Télécharger", downloads: "Téléchargements", no_downloads: "Aucun téléchargement pour l'instant. Collez un lien ci-dessus.",
     need_url: "Collez d'abord un lien.", need_folder: "Choisissez d'abord un dossier.", added: "Ajouté à la liste.",
@@ -1457,6 +1520,13 @@ const I18N = {
     theme: "Design",
     tab_downloads: "Downloads", tab_files: "Dateien", tab_log: "Log",
     new_download: "Neuer Download", link: "Link hier einfügen",
+    torrent_title: "Direkte Torrents", torrent_hint: "Wähle eine .torrent-Datei oder füge einen Magnet-Link hinzu. Beide verwenden den oben gewählten Ordner.",
+    torrent_magnet_title: "Magnet-Link hinzufügen", torrent_magnet_label: "Magnet-Link", torrent_magnet_add: "Magnet hinzufügen",
+    torrent_file_title: ".torrent-Datei hinzufügen", torrent_file_label: ".torrent-Datei auswählen", torrent_file_add: "Torrent-Datei hinzufügen",
+    torrent_destination: "Torrent-Dateien speichern in: {path}", torrent_added: "Torrent zur direkten Download-Warteschlange hinzugefügt.", torrent_need_file: "Wähle zuerst eine .torrent-Datei aus.", torrent_file_large: "Die .torrent-Datei ist zu groß. Die Grenze liegt bei 8 MB.",
+    torrent_state_metadata: "Metadaten werden geladen", torrent_state_checking: "Dateien werden geprüft", torrent_state_downloading: "wird heruntergeladen",
+    torrent_state_paused: "pausiert", torrent_state_done: "fertig", torrent_state_failed: "fehlgeschlagen", torrent_peers: "Peers",
+    torrent_remove: "Entfernen", torrent_remove_t: "Diesen Torrent entfernen?", torrent_remove_text: "Er wird aus der Warteschlange entfernt. Bereits geladene Dateien bleiben im ausgewählten Ordner.", torrent_remove_yes: "Torrent entfernen",
     folder: "Speichern in", choose: "Wählen", connections: "Verbindungen",
     download: "Herunterladen", downloads: "Downloads", no_downloads: "Noch keine Downloads. Füge oben einen Link ein.",
     need_url: "Füge zuerst einen Link ein.", need_folder: "Wähle zuerst einen Ordner.", added: "Zur Liste hinzugefügt.",
@@ -1554,6 +1624,13 @@ const I18N = {
     theme: "Тема",
     tab_downloads: "Загрузки", tab_files: "Файлы", tab_log: "Журнал",
     new_download: "Новая загрузка", link: "Вставьте ссылку сюда",
+    torrent_title: "Торренты напрямую", torrent_hint: "Выберите файл .torrent или добавьте magnet-ссылку. Для обоих вариантов используется папка, выбранная выше.",
+    torrent_magnet_title: "Добавить magnet-ссылку", torrent_magnet_label: "Magnet-ссылка", torrent_magnet_add: "Добавить magnet",
+    torrent_file_title: "Добавить файл .torrent", torrent_file_label: "Выберите файл .torrent", torrent_file_add: "Добавить torrent-файл",
+    torrent_destination: "Сохранять файлы торрента в: {path}", torrent_added: "Торрент добавлен в очередь прямых загрузок.", torrent_need_file: "Сначала выберите файл .torrent.", torrent_file_large: "Файл .torrent слишком большой. Максимальный размер — 8 МБ.",
+    torrent_state_metadata: "получение метаданных", torrent_state_checking: "проверка файлов", torrent_state_downloading: "загрузка",
+    torrent_state_paused: "пауза", torrent_state_done: "готово", torrent_state_failed: "ошибка", torrent_peers: "Пиры",
+    torrent_remove: "Убрать", torrent_remove_t: "Убрать этот торрент?", torrent_remove_text: "Он будет удалён из очереди. Уже загруженные файлы останутся в выбранной папке.", torrent_remove_yes: "Убрать торрент",
     folder: "Сохранить в", choose: "Выбрать", connections: "Соединения",
     download: "Скачать", downloads: "Загрузки", no_downloads: "Загрузок пока нет. Вставьте ссылку выше.",
     need_url: "Сначала вставьте ссылку.", need_folder: "Сначала выберите папку.", added: "Добавлено в список.",
@@ -1651,6 +1728,13 @@ const I18N = {
     theme: "テーマ",
     tab_downloads: "ダウンロード", tab_files: "ファイル", tab_log: "ログ",
     new_download: "新しいダウンロード", link: "ここにリンクを貼り付け",
+    torrent_title: "直接トレント", torrent_hint: ".torrent ファイルを選ぶか、magnet リンクを追加してください。どちらも上で選んだフォルダーに保存します。",
+    torrent_magnet_title: "Magnet リンクを追加", torrent_magnet_label: "Magnet リンク", torrent_magnet_add: "Magnet を追加",
+    torrent_file_title: ".torrent ファイルを追加", torrent_file_label: ".torrent ファイルを選択", torrent_file_add: "Torrent ファイルを追加",
+    torrent_destination: "Torrent ファイルの保存先: {path}", torrent_added: "トレントを直接ダウンロードのキューに追加しました。", torrent_need_file: "先に .torrent ファイルを選択してください。", torrent_file_large: ".torrent ファイルが大きすぎます。上限は 8 MB です。",
+    torrent_state_metadata: "メタデータを取得中", torrent_state_checking: "ファイルを確認中", torrent_state_downloading: "ダウンロード中",
+    torrent_state_paused: "一時停止", torrent_state_done: "完了", torrent_state_failed: "失敗", torrent_peers: "ピア",
+    torrent_remove: "削除", torrent_remove_t: "このトレントを削除しますか？", torrent_remove_text: "キューから削除します。ダウンロード済みのファイルは選択したフォルダーに残ります。", torrent_remove_yes: "トレントを削除",
     folder: "保存先", choose: "選択", connections: "接続数",
     download: "ダウンロード", downloads: "ダウンロード", no_downloads: "ダウンロードはまだありません。上にリンクを貼り付けてください。",
     need_url: "先にリンクを貼り付けてください。", need_folder: "先にフォルダーを選んでください。", added: "リストに追加しました。",
@@ -1784,7 +1868,7 @@ function applyLang() {
   document.documentElement.lang = lang === "pt" ? "pt-BR" : lang;
   $("lang").value = lang;
   document.querySelectorAll("[data-t]").forEach(function (e) { e.textContent = t(e.getAttribute("data-t")); });
-  renderDownloads(); renderHistory(); renderExtractions(); renderFaq(); renderFs(); renderPkg(); renderCatch(); renderSaved(); settingsShown = ""; renderSettings();
+  renderDownloads(); renderTorrents(); renderHistory(); renderExtractions(); renderFaq(); renderFs(); renderPkg(); renderCatch(); renderSaved(); settingsShown = ""; renderSettings();
   tbKeyShown = tbListShown = ""; renderTorbox();
 }
 
@@ -2355,7 +2439,7 @@ async function poll() {
     if (!langFromUser && I18N[state.lang] && state.lang !== lang) { lang = state.lang; applyLang(); }
     $("ver").textContent = "v" + state.version;
     renderPhone();
-    renderDownloads(); renderJob(); renderExNow(); renderRestHint(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderUpdate(); renderSupportAsk();
+    renderDownloads(); renderTorrents(); renderJob(); renderExNow(); renderRestHint(); renderSettings(); renderCatch(); renderTorbox(); renderUseTb(); renderUpdate(); renderSupportAsk();
     if (tab === "dl") { loadHistory(); loadExtractions(); }
     if (tab === "pkg") loadPkg();
   } catch (e) { /* offline: the next poll tries again */ }
@@ -2404,6 +2488,11 @@ function showFolder() {
   const box = $("dl-folder"), p = placeNode("", dlFolder);
   box.innerHTML = "";
   while (p.firstChild) box.appendChild(p.firstChild);
+  const dest = $("torrent-dest"), template = t("torrent_destination"), parts = template.split("{path}");
+  dest.textContent = "";
+  dest.appendChild(document.createTextNode(parts[0] || ""));
+  dest.appendChild(el("b", "", placeText(dlFolder)));
+  if (parts.length > 1 && parts[1]) dest.appendChild(document.createTextNode(parts[1]));
 }
 const savedConns = store("ps5dm.conns");
 if (savedConns !== null && Array.prototype.some.call($("conns").options, function (o) { return o.value === savedConns; }))
@@ -2519,6 +2608,49 @@ $("pick-folder").onclick = async function () {
   if (path) { dlFolder = path; store("ps5dm.folder", path); showFolder(); }
 };
 
+function torrentMsg(text, bad) {
+  const m = $("torrent-msg");
+  m.hidden = !text;
+  m.textContent = text || "";
+  m.className = "msg " + (bad ? "bad" : "ok");
+}
+async function addTorrentMagnet() {
+  const magnet = $("torrent-magnet").value.trim();
+  if (!/^magnet:\?\S+$/i.test(magnet)) { torrentMsg(t("e_link_scheme"), true); return; }
+  if (!dlFolder) { torrentMsg(t("need_folder"), true); return; }
+  const button = $("torrent-magnet-add"); button.disabled = true;
+  try {
+    await api("POST", "/api/torrents", { magnet: magnet, dir: dlFolder });
+    $("torrent-magnet").value = "";
+    torrentMsg(t("torrent_added"), false);
+    poll();
+  } catch (e) { torrentMsg(errText(e.message), true); }
+  button.disabled = false;
+}
+$("torrent-magnet-add").onclick = addTorrentMagnet;
+$("torrent-magnet").addEventListener("keydown", function (e) {
+  if ((e.ctrlKey || e.metaKey) && e.key === "Enter") addTorrentMagnet();
+});
+$("torrent-file-add").onclick = async function () {
+  const file = $("torrent-file").files && $("torrent-file").files[0];
+  if (!file) { torrentMsg(t("torrent_need_file"), true); return; }
+  if (file.size > 8 * 1024 * 1024) { torrentMsg(t("torrent_file_large"), true); return; }
+  if (!dlFolder) { torrentMsg(t("need_folder"), true); return; }
+  const button = $("torrent-file-add"); button.disabled = true;
+  try {
+    const response = await fetch("/api/torrents/file?dir=" + encodeURIComponent(dlFolder), {
+      method: "POST", headers: { "Content-Type": "application/x-bittorrent" }, body: file
+    });
+    let data = null;
+    try { data = await response.json(); } catch (e) { data = null; }
+    if (!response.ok || (data && data.ok === false)) throw new Error((data && data.error) || ("HTTP " + response.status));
+    $("torrent-file").value = "";
+    torrentMsg(t("torrent_added"), false);
+    poll();
+  } catch (e) { torrentMsg(errText(e.message), true); }
+  button.disabled = false;
+};
+
 function stat(label, value) { const d = el("div"); d.appendChild(el("b", "", label)); d.appendChild(el("span", "", value)); return d; }
 function actionBtn(text, fn, cls) { const b = el("button", "btn small" + (cls ? " " + cls : ""), text); b.onclick = fn; return b; }
 
@@ -2552,7 +2684,7 @@ function renderDownloads() {
       live.appendChild(progressBar("running", pct));
     }
   }
-  if (!items.length) { if (!(state && state.torbox && state.torbox.length)) list.appendChild(el("p", "empty", t("no_downloads"))); return; }
+  if (!items.length) { if (!(state && ((state.torbox && state.torbox.length) || (state.torrents && state.torrents.length)))) list.appendChild(el("p", "empty", t("no_downloads"))); return; }
   items.forEach(function (d) {
     const box = el("div", "dl");
     const title = el("div", "name", d.name || d.host);
@@ -2600,6 +2732,39 @@ function renderDownloads() {
         });
       }, "danger"));
     }
+    box.appendChild(a);
+    list.appendChild(box);
+  });
+}
+
+function renderTorrents() {
+  const list = $("torrent-list");
+  if (!list) return;
+  list.innerHTML = "";
+  const jobs = state && state.torrents ? state.torrents : [];
+  const label = { metadata: "torrent_state_metadata", checking: "torrent_state_checking", downloading: "torrent_state_downloading", paused: "torrent_state_paused", done: "torrent_state_done", failed: "torrent_state_failed" };
+  jobs.forEach(function (j) {
+    const box = el("div", "dl"), title = el("div", "name", j.name || t("torrent_title"));
+    title.appendChild(el("span", "badge " + (j.state === "metadata" || j.state === "checking" ? "running" : j.state), t(label[j.state] || "torrent_state_downloading")));
+    box.appendChild(title);
+    const pct = j.size > 0 ? Math.min(100, j.done * 100 / j.size) : 0;
+    box.appendChild(progressBar(j.state === "metadata" || j.state === "checking" ? "running" : j.state, pct));
+    const stats = el("div", "stats");
+    stats.appendChild(stat(j.size > 0 ? pct.toFixed(1) + "%" : "", j.size > 0 ? t("of", { done: fmtBytes(j.done), size: fmtBytes(j.size) }) : t("torrent_state_metadata")));
+    if (j.state === "downloading" || j.speed > 0) stats.appendChild(stat(t("speed"), fmtSpeed(j.speed)));
+    stats.appendChild(stat(t("torrent_peers"), String(j.peers || 0)));
+    stats.appendChild(stat(t("saved_in"), placeText(j.dir)));
+    box.appendChild(stats);
+    if (j.state === "failed" && j.error) errBox(box, j.error);
+    const a = el("div", "actions"), id = j.id;
+    if (j.state === "downloading" || j.state === "metadata" || j.state === "checking")
+      a.appendChild(actionBtn(t("pause"), function () { act(function () { return api("POST", "/api/torrents/" + id + "/pause"); }); }));
+    if (j.state === "paused")
+      a.appendChild(actionBtn(t("resume"), function () { act(function () { return api("POST", "/api/torrents/" + id + "/resume"); }); }, "primary"));
+    a.appendChild(actionBtn(t("torrent_remove"), async function () {
+      const ok = await modal({ title: t("torrent_remove_t"), text: t("torrent_remove_text"), yes: t("torrent_remove_yes"), no: t("keep"), danger: true });
+      if (ok) act(function () { return api("DELETE", "/api/torrents/" + id); });
+    }, "danger"));
     box.appendChild(a);
     list.appendChild(box);
   });

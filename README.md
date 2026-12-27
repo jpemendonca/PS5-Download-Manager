@@ -27,6 +27,7 @@ Downloads:
 - A history of finished and cancelled downloads, where each file can be extracted, moved or deleted.
 - A Saved tab for links to download later, each with a description. Save one there or with "Save for later" beside Download; the list stays on the console.
 - Asks the console to stay awake while it works.
+- Direct BitTorrent downloads from a magnet link or an uploaded `.torrent` file. They have their own fields and queue; both save into the folder selected above. Finished torrents stop seeding. Removing a torrent from the queue keeps its files.
 
 Archives:
 
@@ -61,9 +62,10 @@ Horizonte is the default theme. Its astronaut rides the progress bar as your dow
 
 To find that link, the payload reads the memory of the PS5's browser. It does so only after you give it a link that opens a page, only for those 2 minutes, changes nothing there and keeps nothing but the link. It asks the hosts of the likely links whether they are the file.
 
-- Magnet links, if you have a [TorBox](https://torbox.app) account. Open the TorBox box under the link box and save your TorBox API key once, then paste magnet links like any other link. TorBox downloads the torrent on its servers, and the PS5 then downloads the files from TorBox, with the connections you picked. With several files, the page asks which ones you want. Any other link can go through TorBox too: tick "Use TorBox" under the link box. The key stays on the console and is sent only to TorBox.
+- Magnet links and `.torrent` files can be downloaded directly from the separate **Direct torrents** card. The torrent session runs on the PS5, uses DHT and UDP/HTTP trackers, and downloads the torrent's files into the folder selected above. HTTPS trackers are not supported in this build.
+- The original link box and optional TorBox flow are unchanged. Magnet links entered in the original link box still follow the TorBox path; use the separate Direct torrents card for a local BitTorrent download.
 
-Torrent files, torrents without TorBox, and Mega do not work.
+Mega does not work.
 
 ## Good to know
 
@@ -75,7 +77,7 @@ Torrent files, torrents without TorBox, and Mega do not work.
 
 ## Building
 
-Get the extraction libraries once with `bash tools/get-deps.sh`. Then, in WSL or Linux, with the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk) in `/opt/ps5-payload-sdk`:
+Get the extraction and torrent libraries once with `bash tools/get-deps.sh`. Then, in WSL or Linux, with the [PS5 payload SDK](https://github.com/ps5-payload-dev/sdk) in `/opt/ps5-payload-sdk`:
 
 ```bash
 make test
@@ -85,7 +87,7 @@ make test
 export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk && make
 ```
 
-The SDK decides which firmware the payload starts on: built with one that does not know the console's firmware, it exits before `main`, with no notification and no log. SDK v0.50 covers up to 14.22. For 14.23, 14.40 and 14.42, install the SDK from its main branch at commit [`dfcd88c5`](https://github.com/ps5-payload-dev/sdk/commit/dfcd88c5) or newer.
+The SDK decides which firmware the payload starts on: built with one that does not know the console's firmware, it exits before `main`, with no notification and no log. SDK v0.50 covers up to 14.22. For 14.23, 14.40 and 14.42, install the SDK from its main branch at commit [`dfcd88c5`](https://github.com/ps5-payload-dev/sdk/commit/dfcd88c5) or newer. The build also compiles libtorrent 2.0.12 for PS5 with Boost 1.84.0; this first build can take several minutes.
 
 To work on the page without a PS5, run the mock server and open `http://localhost:8130`, or `http://127.0.0.1:8130` for what the TV shows. Its API is fake: downloads move by themselves and the files live in memory.
 

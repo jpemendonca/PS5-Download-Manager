@@ -108,7 +108,8 @@ Only rules you can check by reading a diff.
 | `src/pkg.c` | Packages: what they are, the search for them, and the installation queue |
 | `src/catch.c` | Opens a site's page on the PS5 and finds the file's link |
 | `src/torbox.c` | Magnet links through the user's TorBox account: what it downloads, and the file links it gives |
-| `tools/mk/deps.mk`, `src/deps/`, `tools/get-deps.sh` | The extraction libraries: how they are fetched and built |
+| `src/torrent.c`, `src/torrent_backend.cpp` | Direct torrent queue, saved jobs, and the local libtorrent session |
+| `tools/mk/deps.mk`, `src/deps/`, `tools/get-deps.sh`, `tools/libtorrent/` | The extraction and torrent libraries: how they are fetched and built |
 | `src/settings.c` | Speed limit and favourite folders |
 | `src/json.c` | Small JSON reader and writer for the API and the saved state |
 | `src/launcher.c` | Media tab tile (`PSDM00001`) |

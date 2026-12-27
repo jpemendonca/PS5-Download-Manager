@@ -13,13 +13,14 @@ In scope:
 - Installing PKGs from the allowed roots, always started by the user. See "PKGs".
 - A cookie, Authorization, Referer and User-Agent for a link, taken from a "Copy as cURL" command pasted in the link box. It is not advertised.
 - A speed limit for all downloads together, and favourite folders.
+- Direct BitTorrent downloads from magnet links and `.torrent` files, with a queue separate from HTTP downloads and TorBox.
 - Keeping the console awake while a download or a file job runs.
 - Extraction of zip, rar (4 and 5), 7z, tar, tar.gz and tar.xz archives, with a password and in parts. It is always started by the user, never on its own.
 - A page on port 8130, also reachable from a Media tab tile, usable from a phone, a PC or the PS5 browser.
 - Page and notifications in English, Portuguese, Spanish, French, German, Russian and Japanese, following the console's language (English for any other). The page can also be switched by hand.
 
 Out of scope:
-- Torrents, Mega, and signing in to sites. A link that needs the browser's cookies is taken with them, pasted by the user.
+- Mega and signing in to sites. A link that needs the browser's cookies is taken with them, pasted by the user.
 - Saves, payload loading, or anything else ProsperoMgr does beyond files and PKGs.
 - Uploading files from the PC to the console.
 
@@ -55,6 +56,7 @@ One process, with these threads:
 | pkg, pkg scan | `pkg.c` | Hands packages to the PS5's installer one at a time; looks for packages when asked |
 | catch | `catch.c` | Only while a site's page is open for a download: looks for its link |
 | torbox | `torbox.c` | Only while a magnet link is in the list: sends it to TorBox and follows it until its files can be downloaded |
+| torrent session | `torrent.c`, `torrent_backend.cpp` | Saves magnet and `.torrent` jobs, talks to the local BitTorrent session, and reports its queue |
 
 Shared state goes through small mutex-guarded structs. No thread holds a lock while doing network or disk I/O.
 
@@ -309,6 +311,7 @@ GitHub releases on `jpemendonca/PS5-Download-Manager`. Asset: `PS5-Download-Mana
 - **2026-12-18: pictures of games, and a review by game before installing** (maintainer, after ProsperoMgr 1.2.1; no code taken from it). Packages show the `icon0.png` they carry, game and app folders show `sce_sys/icon0.png` and their name, and anything else falls back to the installed game's picture in `/user/appmeta`. The PS5's own app database would find more pictures, but reading it needs SQLite, a new dependency. The window before installing groups packages by game, numbers them in install order, colours their type and warns about a missing base game or a game already installed. Picking several packages at once in the Install PKG tab and skipping the updates of a base game that failed were left out (maintainer: they could complicate things).
 - **2026-12-18: a support balloon now and then** (maintainer). At the top of the page, where the update balloon goes, and never with it: "Enjoying PS5 Download Manager? If it helped you, consider supporting the project.", with Support (the same window) and a close button. It comes from the second finished download in the history. Closed, it comes back 7 days later; after Support, 30 days later. The PS5 keeps the date in `settings.json` (`support_after`), so an answer on the phone also holds on the TV. The maintainer first heard "after the 5th download" and found it too rare.
 - **2026-12-05: magnet links through TorBox, not torrent code** (maintainer). A torrent library needs Boost and OpenSSL ported to the PS5; TorBox needs only the HTTP client. `api.torbox.app` is the one host the payload asks on its own, and only with the user's key. A file found on a page is no longer taken for another page's file, and one like a download from before is asked about.
+- **2026-12-27: separate direct torrent fields** (maintainer). The magnet and `.torrent` controls use a local libtorrent session and share the selected download folder. The existing link box and TorBox route stay unchanged. The PS5 build fetches libtorrent 2.0.12 and Boost 1.84.0, enables DHT and UDP/HTTP trackers, and stops a torrent when it finishes; HTTPS trackers are not enabled in this build.
 
 - **2026-12-04: a Support button on the page** (maintainer). It opens a window with LivePix (Pix, from Brazil) and Ko-fi (card or PayPal), each with a QR code drawn by the page itself and, off the TV, a link. Nothing is fetched: the user's phone opens the site. Ko-fi replaces Buy Me a Coffee, which keeps 5% of each gift.
 - **2026-12-04: free space is checked before an installation** (maintainer). Games go to the console's own storage (`/user`), so a package is refused when it does not fit there with 512 MB to spare, both when it is queued and when its turn comes. The page shows the space left after it, as ProsperoMgr does. Every Install button first asks, in a window with what the packages need, what is free now and what will be free after; when they do not fit, the window only goes back. Downloads and extractions already checked their space; their message is now shown in the user's language.
