@@ -55,6 +55,7 @@ One process, with these threads:
 | pkg, pkg scan | `pkg.c` | Hands packages to the PS5's installer one at a time; looks for packages when asked |
 | catch | `catch.c` | Only while a site's page is open for a download: looks for its link |
 | torrent | `torrent.cpp` | The torrent list: starts, stops, saves and follows them. libtorrent has its own threads for the network (1), the disk (4) and hashing (2), while its session is open |
+| stream server, stream starter | `stream.c` | Gives the PS5's installer a package that is still arriving, one more thread per connection; hands such packages over once their start is here |
 | torbox | `torbox.c` | Only while a link is in the TorBox list: sends it to TorBox and follows it until its files can be downloaded |
 
 Shared state goes through small mutex-guarded structs. No thread holds a lock while doing network or disk I/O.
@@ -134,6 +135,24 @@ Seeding:
 
 After rest mode the session's sockets are opened again. The log has the first 8 characters of a torrent's hash and our id, never a magnet, a tracker's path (it often carries the user's key) or somebody's address.
 
+### Installing while a torrent downloads
+
+When the files of a torrent are chosen, the largest `.pkg` among them can be marked to be installed while it arrives (`stream` in `/start`, unticked at first). The PS5's installer takes an `http://` address as well as a path and reads the package with ranges, so `stream.c` serves the file from the bytes the torrent already has. Tested on a PC only: how long the PS5 waits when the torrent stalls is not known yet.
+
+- **What the installer asks** (PS5 14.23, 28 Dec, from the log of another program that serves it a package): the first 64 KB three times, 64 KB at 512 KB, the last 64 KB, then up to 10 MB, then parts of 16 MB almost in order over two connections. It adds `?product=...` to the address, hangs up on some parts early and asks for them again, and the call that starts the installation comes back only after it has read the beginning.
+- **Order.** The package's pieces come before the other files, in order (libtorrent's sequential range, said again every second because it is ignored before a torrent runs). The pieces a reader waits for, and up to 32 MB after them, get the top priority; one waited for longer than 5 s is asked of several people at once. This is why `TORRENT_DISABLE_STREAMING` is not set.
+- **Bytes** come from `tor_read()`: while the torrent downloads, from libtorrent (`read_piece`), because a piece that passed its check may not be on the drive yet, with up to 64 MB of pieces kept; from the file when it is finished. Only bytes that passed the torrent's hash are given.
+- **Nothing runs until it is needed:** the server and its threads start when the first torrent with such a package is in the list (`stream_tick()`), so who does not use this has the same start-up as before.
+- **The server** listens on `127.0.0.1:8131` only: `/<torrent hash>/<file index>/package.pkg`, `GET` and `HEAD`, ranges, up to 16 connections. A request ahead of the torrent is held, never answered with an error, because an error makes the PS5 throw away what it has. `404` is only for a torrent that is not in the list, or another of its files. The address has the hash, so an installation the PS5 kept from before never gets another torrent's bytes, and goes on after the payload is started again.
+- **The hand-over** waits for the first 64 MB in a row and the last 64 KB, reads the header as for any other package, and puts it in the queue of `pkg.c`. A refusal is kept in `stream_error` and shown; the download goes on.
+- **Room.** On the console's own storage the torrent needs its size and the package's again. The package is not deleted after it.
+- **Not on exFAT and FAT32:** the end is read before the middle, and there the drive would fill all that is between with zeros.
+- The log has the first 60 requests, then those that waited more than 5 s or were cut, one line for each GB, and one when the PS5 has waited 30 s.
+
+A package of a torrent that has not finished has its full size and holes in it, so `pkg_install()` refuses it.
+
+### Threads of libtorrent
+
 libtorrent makes its threads with the system's stack, which is small on the PS5, so `pthread_create` is wrapped at link time to give 1 MB to any thread that asks for no size.
 
 ### TorBox
@@ -190,7 +209,7 @@ The tile opens `/start` (`web/start.html`), not the page. Its AppCache manifest 
 ### PKGs
 
 - `pkg.c` reads the header of a package (PS4 `CNT`, PS5 `FIH`) and its `param.sfo` or `param.json`: name, title id, version, and whether it is a game, an update or a DLC. Anything else is refused before the PS5 sees it.
-- Installing is `sceAppInstUtilInstallByPackage` in our own process, with the rights it needs held only during the call: the system's from firmware 11 on, ShellCore's before. After a refusal the library is started again and tried once more. `/data` is given as `/user/data`, where the installer sees it.
+- Installing is `sceAppInstUtilInstallByPackage` in our own process, with the rights it needs held only during the call: the system's from firmware 11 on and for a package given by address, ShellCore's before. After a refusal the library is started again and tried once more. `/data` is given as `/user/data`, where the installer sees it.
 - One package at a time. A game goes before its own update, and the update before the DLC.
 - "Installed" needs the PS5's word: `sceAppInstUtilGetInstallStatus` says completed, or stays playable with everything copied. When it stops answering, the state is `unknown` and the page says to look at the PS5's notifications.
 - A package being installed, or the folder it is in, cannot be moved, renamed or deleted. The payload never deletes a package on its own.
@@ -265,7 +284,7 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `GET /ping.gif` | A 1×1 GIF, for the start page's image check |
 | `GET /art/<theme>.jpg?b=<build>`, `GET /art/cartucho.png?b=<build>` | One theme's art, from `web/art/`, sent with `max-age` of a year: the build in the address makes a new build fetch it again. Each ask is logged. As data URIs in the page's CSS they never showed on the PS5 (18 Dec) |
 | `GET /start`, `GET /ps5dm.appcache` | The tile's start page and its AppCache manifest, sent without `no-store` |
-| `GET /api/state` | Version, build, firmware, console language, uptime, downloads (id, name, folder, size, done, speed, connections, state, error), settings (with `torbox`: whether a key is saved), running file job, `catch`: null or `{state, download, left, error, host, files}`, and `torbox`: the magnet links waiting (`id`, `name`, `state` `adding`, `waiting`, `choose` or `failed`, `progress`, `size`, `error`, and `files` while it asks) |
+| `GET /api/state` | Version, build, firmware, console language, uptime, downloads (id, name, folder, size, done, speed, connections, state, error), settings (with `torbox`: whether a key is saved), running file job, `catch`: null or `{state, download, left, error, host, files}`, `streams`: the packages installed while their torrent downloads (`torrent`, `state` `waiting`, `installing`, `done`, `failed` or `unknown`, `ready` and `start`: bytes here in a row and how many it starts with, `got` and `total` as the PS5 says, `code`, `error`), and `torbox`: the magnet links waiting (`id`, `name`, `state` `adding`, `waiting`, `choose` or `failed`, `progress`, `size`, `error`, and `files` while it asks) |
 | `POST /api/downloads` | `{url, dir, name?, connections?, insecure?, cookie?, auth?, referer?, agent?}` (`insecure` defaults to true). Returns the new id. `400` when the URL is not http/https or the folder is outside the roots. |
 | `POST /api/downloads/<id>/pause`, `/resume`, `/retry` | Change a download's state |
 | `POST /api/downloads/<id>/url` | `{url, cookie?, auth?, referer?, agent?}`: a new link for a paused or failed download. It resumes only if the size (and ETag or Last-Modified, when sent) match the part file. |
@@ -296,7 +315,7 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `POST /api/torrents/file?dir=` | The same with the bytes of a `.torrent` as the body, up to 10 MB |
 | `POST /api/torrents/open` | `{path, dir}`: the same with a `.torrent` on a drive |
 | `GET /api/torrents/<id>` | `{id, state, hash, piece, name, dir, error, files: [{i, size, done, want, path}], trackers: [{ok, host, answer}]}` |
-| `POST /api/torrents/<id>/start`, `/files` | `{files: [i], dir?}`: start with these files, in this folder; change which ones are wanted |
+| `POST /api/torrents/<id>/start`, `/files` | `{files: [i], dir?, stream?}`: start with these files, in this folder; change which ones are wanted. `stream` is the index of a package to install while it arrives |
 | `POST /api/torrents/<id>/pause`, `/resume`, `/check` | Pause, go on (also after a failure), check the files again |
 | `POST /api/torrents/<id>/seed` | `{on, goal?}`: seed, or stop. `goal` is the ratio times 100, 0 for none, -1 without end, -2 as the settings say |
 | `DELETE /api/torrents/<id>?files=0\|1` | Take it off the list; with `1`, delete its files too |
@@ -331,6 +350,7 @@ The policy is to test the main path only.
 - `tests/test_torrent.cpp` runs the real torrent engine against other libtorrent sessions on `127.0.0.1`, with DHT, local peers and port mapping off, so nothing leaves the PC: files byte for byte, one left out, a magnet, a restart in the middle on both kinds of drive, the end of seeding, a move while seeding, a file of somebody else in the way, a damaged piece, and hostile `.torrent` files. `tests/test_tor_rules.c` covers the rules.
 - File manager operations are tested on a temporary folder on the host.
 - `tests/test_pkg.c` covers what packages say about themselves, the order of installation and the extraction history, over a stand-in installer. `tests/test_catch.c` covers finding links in bytes and telling files from the rest. Reading the browser and the real installer exist only on the PS5.
+- `tests/test_stream.c` asks the server for a package as the PS5's installer does, over real connections, with a stand-in for the torrent; `test_torrent.cpp` reads a package while a slow giver sends it, and while the only giver leaves.
 - `tests/test_resolve.c` covers the page links, `tests/test_settings.c` the settings, and `tests/test_curl.js` the cURL reader (run where node is installed).
 - Seen on the maintainer's PS5 (13.60): a MediaFire page link, extracting a zip, downloading to an external drive (up to b13, 2 Dec); an open page of VikingFile, whose link was found 31 s after it opened, and the installation of a 3.4 GB game (b16, 3 Dec).
 - Speed, HTTPS, and behaviour on exFAT and in rest mode are validated by the maintainer on a PS5. Commit messages and release notes say which parts were validated where.
@@ -351,6 +371,7 @@ GitHub releases on `jpemendonca/PS5-Download-Manager`. Asset: `PS5-Download-Mana
 
 ## Decisions
 
+- **2026-12-28: a PKG can be installed while its torrent downloads** (asked for in issue 25). Off unless the user ticks it, and said to be in testing: it saves the time of the installation, not space, and depends on the PS5 waiting when the torrent is slow. The torrent keeps the whole file, so a failed installation is done again when the download ends. Not validated on a PS5 yet.
 - **2026-12-21: torrents on the console itself** (maintainer), with a tab to follow them and stop seeding. This replaces the decision of 5 Dec; TorBox stays as an option. libtorrent was chosen over libtransmission (it wants C++20 and about ten more libraries), aria2 (no uTP and no port mapping) and an engine of our own (years of work). Seeding is on with an end, ratio 1.0, so that the PS5 gives back what it took and then stops.
 - **2026-12-20: files on exFAT and FAT32 are written in order** (maintainer, after issue 7). Downloads to a USB drive crawled and could not be paused or cancelled, and the space was taken by the `.part` file. Writing the parts where they go made the drive fill the file with zeros first. Connections now fetch 4 MiB chunks in order and wait to write them; the internal drive keeps the segments. This costs up to 4 MiB of memory per connection on those drives, against 1 MiB elsewhere.
 

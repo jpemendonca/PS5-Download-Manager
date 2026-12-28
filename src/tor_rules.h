@@ -24,6 +24,9 @@ int tor_first_missing(const unsigned char *map, int n, int from);
 /* Where the window that starts at piece first ends (that piece is out of it): count wanted pieces later, or n. */
 int tor_window_end(const unsigned char *map, int n, int first, int count);
 
+/* The pieces that hold bytes off to off + n of a file that starts at byte at of the torrent. */
+void tor_span(long long piece_size, long long at, long long off, long long n, int *first, int *last);
+
 /* A path of a torrent with names every drive takes: no "..", no empty parts, no characters exFAT refuses.
  * Returns 0 when it does not fit in out. */
 int tor_clean_path(const char *path, char *out, size_t n);

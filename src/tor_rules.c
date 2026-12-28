@@ -38,6 +38,12 @@ int tor_window_end(const unsigned char *map, int n, int first, int count)
     return i;
 }
 
+void tor_span(long long piece_size, long long at, long long off, long long n, int *first, int *last)
+{
+    *first = (int)((at + off) / piece_size);
+    *last = (int)((at + off + (n > 0 ? n - 1 : 0)) / piece_size);
+}
+
 int tor_clean_path(const char *path, char *out, size_t n)
 {
     size_t o = 0;

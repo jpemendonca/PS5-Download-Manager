@@ -30,8 +30,9 @@ int tor_add_link(const char *link, const char *dir, char *err, size_t errn);
 int tor_add_data(const void *data, size_t len, const char *dir, char *err, size_t errn);
 int tor_add_path(const char *path, const char *dir, char *err, size_t errn);
 
-/* Starts a torrent that waits for the choice: files are the indexes wanted, dir is where to. Returns 0 with err. */
-int tor_start(int id, const int *files, int n, const char *dir, char *err, size_t errn);
+/* Starts a torrent that waits for the choice: files are the indexes wanted, dir is where to, stream is the package
+ * the PS5 installs while it arrives (-1 for none). Returns 0 with err. */
+int tor_start(int id, const int *files, int n, const char *dir, int stream, char *err, size_t errn);
 
 /* Changes which files are wanted. Returns 0 with err set. */
 int tor_set_files(int id, const int *files, int n, char *err, size_t errn);
@@ -78,6 +79,29 @@ void tor_path_changed(const char *from, const char *to);
 
 /* The console woke from rest mode: its sockets are gone. */
 void tor_woke(void);
+
+/* ---- a package installed while it arrives (stream.c) ---- */
+
+typedef struct {
+    int id, file;          /* the torrent, and the package's index in it */
+    char hash[80];
+    char path[1024];       /* where the package is being written */
+    long long size, ready; /* its size, and how much of it is here in a row from its start */
+    int going;             /* 0 while the torrent is paused, failed or being checked */
+    int handed;            /* the PS5's installer was given it */
+    char error[192];       /* why it was not, "" for no problem */
+} tor_stream_t;
+
+/* The i-th of the torrents whose package is installed while it arrives. Returns 0 when there are no more. */
+int tor_stream_at(int i, tor_stream_t *out);
+
+/* The package was given to the PS5's installer, or error says why not. */
+void tor_stream_handed(const char *hash, const char *error);
+
+/* Reads up to n bytes of that package at off, waiting for them to arrive. want is how many the caller needs from off
+ * on: they are asked for before the rest of the torrent. gone (called every quarter of a second, with the list locked)
+ * returns 1 to give up. Returns how many bytes were read, or -1. */
+int tor_read(const char *hash, int file, long long off, void *buf, size_t n, long long want, int (*gone)(void *), void *ctx);
 
 #ifdef __cplusplus
 }

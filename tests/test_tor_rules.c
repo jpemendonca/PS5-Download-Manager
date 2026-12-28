@@ -77,12 +77,26 @@ static void test_tor_down_share_limit_is_shared(void)
     check(tor_down_share(5, 5) == 1, "a tiny limit never becomes no limit");
 }
 
+static void test_tor_span_bytes_of_a_file_fall_in_the_right_pieces(void)
+{
+    int first, last;
+    tor_span(100, 0, 0, 100, &first, &last);
+    check(first == 0 && last == 0, "a whole piece is one piece");
+    tor_span(100, 0, 99, 2, &first, &last);
+    check(first == 0 && last == 1, "two bytes over the edge are two pieces");
+    tor_span(100, 250, 40, 20, &first, &last);
+    check(first == 2 && last == 3, "a file that starts in the middle of a piece");
+    tor_span(16 << 20, 200LL << 30, 10LL << 30, 16 << 20, &first, &last);
+    check(first == 13440 && last == 13440, "far into a big torrent");
+}
+
 int main(void)
 {
     test_tor_seed_over_goal_reached_stops();
     test_tor_window_any_state_never_passes_its_limit();
     test_tor_clean_path_hostile_names_stay_inside();
     test_tor_down_share_limit_is_shared();
+    test_tor_span_bytes_of_a_file_fall_in_the_right_pieces();
     printf("test_tor_rules: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0;
 }

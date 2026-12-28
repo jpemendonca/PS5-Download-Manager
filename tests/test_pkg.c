@@ -170,6 +170,68 @@ static void test_pkg_install_game_goes_before_its_update(void)
     pkg_stop();
 }
 
+/* A package that is still arriving: what is asked of it past g_arrived fails */
+static unsigned char g_bytes[0x2000];
+static long long g_arrived;
+
+static int arriving(void *ctx, long long off, void *buf, size_t n)
+{
+    (void)ctx;
+    if (off + (long long)n > g_arrived) return 0;
+    memcpy(buf, g_bytes + off, n);
+    return 1;
+}
+
+static void test_pkg_install_stream_reads_the_header_from_what_arrived(void)
+{
+    /* arrange */
+    char whole[400], path[400], err[200] = "x";
+    const char *url = "http://127.0.0.1:1/ab/0/package.pkg";
+    long long got = 0, total = 0;
+    unsigned code = 0;
+    snprintf(whole, sizeof(whole), "%s/whole.pkg", g_root);
+    snprintf(path, sizeof(path), "%s/arriving.pkg", g_root);
+    make_ps5(whole);
+    FILE *f = fopen(whole, "rb");
+    check(f && fread(g_bytes, 1, sizeof(g_bytes), f) == sizeof(g_bytes), "a package to send");
+    if (f) fclose(f);
+    unlink(whole);
+    pkg_init(g_root);
+    /* act and assert */
+    g_arrived = 0;
+    check(!pkg_install_stream(path, url, sizeof(g_bytes), arriving, NULL, err, sizeof(err)) && !err[0], "bytes that gave up are no verdict on the package");
+    g_arrived = sizeof(g_bytes);
+    check(pkg_install_stream(path, url, sizeof(g_bytes), arriving, NULL, err, sizeof(err)), "it is queued before it is whole on the drive");
+    check(says(pkg_json, "\\\"PS5\\\" Game") && says(pkg_json, url) && pkg_busy_path(path), "with its name, its address, and its place kept");
+    check(!pkg_install_stream(path, url, sizeof(g_bytes), arriving, NULL, err, sizeof(err)) && strstr(err, "already"), "once");
+    for (int i = 0; i < 300 && pkg_is_active(); i++) sleep_ms(100);
+    check(!strcmp(pkg_progress(path, &got, &total, &code), "done") && got == total && total > 0, "it ends installed though no file is there");
+    check(!pkg_progress("/nowhere.pkg", &got, &total, &code)[0], "another package has no installation");
+    memset(g_bytes, 'x', sizeof(g_bytes));
+    check(!pkg_install_stream(path, url, sizeof(g_bytes), arriving, NULL, err, sizeof(err)) && strstr(err, "not a PKG"), "something else is refused before the PS5 sees it");
+    pkg_stop();
+}
+
+static int unfinished(const char *path)
+{
+    return strstr(path, "half") != NULL;
+}
+
+static void test_pkg_install_unfinished_download_is_refused(void)
+{
+    /* arrange */
+    char half[400], err[200] = "";
+    snprintf(half, sizeof(half), "%s/half.pkg", g_root);
+    make_ps4(half, "Half", "gd");
+    pkg_set_skip(unfinished);
+    /* act */
+    int queued = pkg_install(half, err, sizeof(err));
+    /* assert */
+    check(!queued && strstr(err, "has not finished"), "a package with holes in it is never installed");
+    pkg_set_skip(NULL);
+    unlink(half);
+}
+
 static void test_exhistory_follows_the_files(void)
 {
     /* arrange */
@@ -306,6 +368,8 @@ int main(void)
     test_pkg_read_tells_games_updates_and_dlc();
     test_pkg_install_game_goes_before_its_update();
     test_pkg_install_bigger_than_free_space_refused();
+    test_pkg_install_stream_reads_the_header_from_what_arrived();
+    test_pkg_install_unfinished_download_is_refused();
     test_pkg_check_tells_size_and_free_space();
     test_pkg_icon_from_package_and_game_folder_shown();
     test_exhistory_follows_the_files();

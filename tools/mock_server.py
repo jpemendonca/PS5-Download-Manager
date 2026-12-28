@@ -120,30 +120,46 @@ TORRENTS = [
     torrent(10, "downloading", "A Paused One", 8 * GB, sub="paused", done=3 * GB, sent=GB // 3),
     torrent(11, "getting", "", 0, files=0),
     torrent(12, "choosing", "Some Linux ISO", 6 * GB),
+    torrent(14, "choosing", "Big Homebrew Game", 9 * GB, pkgs=True),
+    torrent(15, "downloading", "Homebrew Installed Meanwhile", 30 * GB, done=9 * GB, down=52 * 1024 ** 2, up=400 * 1024, peers=31, seeds=20, sub=""),
+    torrent(16, "downloading", "Homebrew The PS5 Refused", 30 * GB, done=3 * GB, down=21 * 1024 ** 2, peers=12, seeds=4),
     torrent(13, "downloading", "Linux Collection 2026 with a rather long name to see how it wraps", 40 * GB, done=11 * GB, sent=GB, down=38 * 1024 ** 2, up=900 * 1024, peers=57, seeds=31),
 ]
+# Packages installed while their torrent downloads
+STREAMS = [{"torrent": 15, "state": "installing", "ready": 9 * GB, "start": 64 * 1024 ** 2, "size": 30 * GB, "got": 8 * GB, "total": 30 * GB, "code": 0, "error": ""},
+           {"torrent": 16, "state": "failed", "ready": 3 * GB, "start": 64 * 1024 ** 2, "size": 30 * GB, "got": 0, "total": 0, "code": 0x80B2116F, "error": ""}]
+PKG_FILES = [("game/Big Homebrew Game.pkg", 0.9), ("game/update.PKG", 0.09), ("read me.txt", 0.01)]
 TOR_FILES = [("disc/linux-1.iso", 0.6), ("disc/linux-2.iso", 0.39), ("readme and checksums.txt", 0.01)]
 
 
 def torrent_detail(t):
     return {"id": t["id"], "state": t["state"], "hash": "0123456789abcdef0123456789abcdef01234567", "piece": 4194304, "name": t["name"], "dir": t["dir"], "error": t["error"],
             "files": [{"i": i, "size": int(t["size"] * part), "done": int(t["done"] * part), "want": i not in t.get("off", []), "path": path}
-                      for i, (path, part) in enumerate(TOR_FILES)] if t["size"] else [],
+                      for i, (path, part) in enumerate(PKG_FILES if t.get("pkgs") else TOR_FILES)] if t["size"] else [],
             "trackers": [{"ok": True, "host": "tracker.example.org", "answer": ""}, {"ok": False, "host": "tracker.example.com", "answer": "timed out"}]}
 
 
 def tick_torrents():
     for t in TORRENTS:
-        if t["state"] == "getting" and t["sub"] != "paused" and t["id"] > 13:
+        if t["state"] == "getting" and t["sub"] != "paused" and t["id"] > 16:
             t["age"] = t.get("age", 0) + 1
             if t["age"] > 3:
                 t.update(state="choosing", name=t["name"] or "Freshly Added", size=6 * GB, files=3)
         if t["state"] == "downloading" and not t["sub"]:
-            t["done"] = min(t["size"], t["done"] + (t["down"] if t["id"] == 13 else t["size"] // 12))
+            t["done"] = min(t["size"], t["done"] + (t["down"] if t["id"] in (13, 15, 16) else t["size"] // 12))
             if t["done"] == t["size"]:
                 t.update(state="seeding", down=0, up=700 * 1024, finished=int(time.time()), path=t["dir"] + "/" + t["name"])
         if t["state"] == "seeding" and not t["sub"]:
             t["sent"] += t["up"]
+    for s in STREAMS:
+        if s["state"] == "waiting":
+            s["ready"] += 16 * 1024 ** 2
+            if s["ready"] > s["start"]:
+                s.update(state="installing", total=s["size"])
+        elif s["state"] == "installing":
+            s["got"] = min(s["total"], s["got"] + s["total"] // 40)
+            if s["got"] == s["total"]:
+                s["state"] = "done"
     TORRENT.update(down=sum(t["down"] for t in TORRENTS), up=sum(t["up"] for t in TORRENTS))
 
 
@@ -160,7 +176,7 @@ def post_torrents(rest, b, raw):
             return 400, {"ok": False, "error": "this is not a magnet link or a link to a .torrent"}
         if rest == ["file"] and not raw.startswith(b"d"):
             return 400, {"ok": False, "error": "this is not a .torrent file"}
-        tid = max([t["id"] for t in TORRENTS] + [13]) + 1
+        tid = max([t["id"] for t in TORRENTS] + [16]) + 1
         TORRENTS.append(torrent(tid, "getting", parse_qs(urlparse(link).query).get("dn", [""])[0], 0, files=0, dir=b.get("dir", "/data")))
         return 200, {"ok": True, "id": tid}
     t = next((x for x in TORRENTS if x["id"] == int(rest[0])), None)
@@ -173,6 +189,8 @@ def post_torrents(rest, b, raw):
         t["off"] = [i for i in range(len(TOR_FILES)) if i not in b["files"]]
         if act == "start":
             t.update(state="downloading", dir=b["dir"], down=60 * 1024 ** 2, peers=22, seeds=9)
+            if b.get("stream", -1) >= 0:
+                STREAMS.append({"torrent": t["id"], "state": "waiting", "ready": 0, "start": 64 * 1024 ** 2, "size": t["size"], "got": 0, "total": 0, "code": 0, "error": ""})
     elif act == "pause":
         t.update(sub="paused", down=0, up=0)
     elif act == "resume":
@@ -322,7 +340,7 @@ class H(BaseHTTPRequestHandler):
                 if any(x in (self.headers.get("User-Agent") or "") for x in ("iPhone", "Android", "Mobile")):
                     PHONE = time.time()
                 return self.send(200, {"version": VERSION, "build": BUILD, "firmware": "9.60", "lang": "pt", "uptime": int(time.time() - START),
-                                       "roots_loaded": 121, "phone": time.time() - PHONE < 6, "address": f"http://192.168.100.14:{self.server.server_port}", "downloads": DOWNLOADS, "settings": SETTINGS, "catch": CATCH, "torbox": TORBOX, "torrents": TORRENTS, "torrent": TORRENT, "update": update_state(), "support": SUPPORT, "job": JOB and {k: v for k, v in JOB.items() if k != "paths"}})
+                                       "roots_loaded": 121, "phone": time.time() - PHONE < 6, "address": f"http://192.168.100.14:{self.server.server_port}", "downloads": DOWNLOADS, "settings": SETTINGS, "catch": CATCH, "torbox": TORBOX, "torrents": TORRENTS, "torrent": TORRENT, "streams": STREAMS, "update": update_state(), "support": SUPPORT, "job": JOB and {k: v for k, v in JOB.items() if k != "paths"}})
             if u.path == "/api/log":
                 text = "\n".join(LOG) + "\n"
                 return self.send(200, text, "text/plain", {"X-Log-Offset": str(len(text))})

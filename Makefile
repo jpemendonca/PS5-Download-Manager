@@ -21,7 +21,7 @@ DEPS_AR := ar
 OSSL_TARGET := linux-x86_64
 include tools/mk/torrent.mk
 ARC := src/arc.c src/arc_rar.c src/arc_7z.c src/arc_zip.c src/extract.c
-HOST_C := $(CORE) $(ARC) src/tor_rules.c src/pkg.c src/catch.c src/saved.c src/update.c src/web.c src/launcher.c src/main.c
+HOST_C := $(CORE) $(ARC) src/tor_rules.c src/stream.c src/pkg.c src/catch.c src/saved.c src/update.c src/web.c src/launcher.c src/main.c
 HDEPS := $(DEPS_INC) -DHAVE_CONFIG_H -D__LIBARCHIVE_BUILD
 
 ps5:
@@ -77,6 +77,8 @@ test: $(DEPS_O) $(TOR_O) $(BUILD)/test_torrent.o $(patsubst src/%.c,$(BUILD)/c/%
 	./$(BUILD)/test_settings
 	$(CC_HOST) $(HFLAGS) $(CORE) src/pkg.c tests/test_pkg.c -lpthread -o $(BUILD)/test_pkg
 	./$(BUILD)/test_pkg
+	$(CC_HOST) $(HFLAGS) src/util.c src/log.c src/json.c src/http.c src/stream.c tests/test_stream.c -lpthread -o $(BUILD)/test_stream
+	./$(BUILD)/test_stream
 	$(CC_HOST) $(HFLAGS) $(CORE) src/catch.c src/saved.c tests/test_catch.c -lpthread -o $(BUILD)/test_catch
 	./$(BUILD)/test_catch
 	$(CC_HOST) $(HFLAGS) $(CORE) tests/test_torbox.c -lpthread -o $(BUILD)/test_torbox

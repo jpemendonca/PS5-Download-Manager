@@ -23,6 +23,7 @@ extern "C" {
 #include <memory>
 #include <random>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace lt = libtorrent;
@@ -164,13 +165,13 @@ static std::vector<int> indexes(int id, std::vector<std::string> const &names)
 }
 
 /* names empty: all of them */
-static int add_all(std::vector<char> const &torrent, fs::path const &dir, std::vector<std::string> const &names = {})
+static int add_all(std::vector<char> const &torrent, fs::path const &dir, std::vector<std::string> const &names = {}, int stream = -1)
 {
     char err[200] = "";
     fs::create_directories(dir);
     int id = tor_add_data(torrent.data(), torrent.size(), dir.c_str(), err, sizeof(err));
     std::vector<int> files = indexes(id, names);
-    if (id && !tor_start(id, files.data(), (int)files.size(), dir.c_str(), err, sizeof(err))) printf("  not started: %s\n", err);
+    if (id && !tor_start(id, files.data(), (int)files.size(), dir.c_str(), stream, err, sizeof(err))) printf("  not started: %s\n", err);
     if (!id) printf("  not added: %s\n", err);
     return id;
 }
@@ -242,7 +243,7 @@ static void test_tor_magnet_details_come_before_the_choice(void)
     check(fs::is_empty(to), "nothing was written before the choice");
     check(tor_add_link(link.c_str(), to.c_str(), err, sizeof(err)) == id, "pasted again, it is the same one");
     std::vector<int> all = indexes(id, {});
-    check(tor_start(id, all.data(), (int)all.size(), to.c_str(), err, sizeof(err)) == 1, "it starts");
+    check(tor_start(id, all.data(), (int)all.size(), to.c_str(), -1, err, sizeof(err)) == 1, "it starts");
     check(until([&] { return field(id, "state") == "seeding"; }, [&] { giver.meet(); }), "and completes");
     check(same(to, NAMES[0]) && same(to, NAMES[1]) && same(to, NAMES[2]), "byte for byte");
     check(!tor_add_link(link.c_str(), to.c_str(), err, sizeof(err)) && strstr(err, "already"), "a torrent of the list is not added twice");
@@ -446,6 +447,106 @@ static void test_tor_download_hostile_names_stay_in_the_folder(void)
     until([&] { return field(id, "state") == "gone"; });
 }
 
+/* Reads n bytes at off as the package's reader does. waits is how long they may take. */
+static std::string read_back(std::string const &hash, int file, long long off, size_t n, other_t *giver, int waits)
+{
+    struct ctx_t { other_t *giver; long long until; } ctx = {giver, now_ms() + waits};
+    std::string out;
+    while (out.size() < n) {
+        char buf[100000];
+        size_t k = std::min(sizeof(buf), n - out.size());
+        int got = tor_read(hash.c_str(), file, off + (long long)out.size(), buf, k, (long long)(n - out.size()), [](void *p) {
+            auto *c = (ctx_t *)p;
+            return now_ms() > c->until ? 1 : 0;
+        }, &ctx);
+        if (got <= 0) break;
+        out.append(buf, (size_t)got);
+    }
+    return out;
+}
+
+static void test_tor_read_package_is_given_while_it_arrives(void)
+{
+    /* arrange: a slow giver, and a package that is neither the first file nor at the start of a piece */
+    fs::path to = g_root / "live", src = g_root / "live-src";
+    std::string pkg = noise((20 << 20) + 12345, 21), before = noise((6 << 20) + 777, 22);
+    put(src / "set/a.bin", before);
+    put(src / "set/b.pkg", pkg);
+    put(src / "set/c.bin", noise(6 << 20, 23));
+    auto torrent = make_torrent(src / "set");
+    std::string hash = lt::aux::to_hex(lt::load_torrent_buffer(torrent).info_hashes.get_best());
+    other_t giver(GIVER, torrent, src, 5 << 20);
+    char err[200] = "";
+    fs::create_directories(to);
+    int id = tor_add_data(torrent.data(), torrent.size(), to.c_str(), err, sizeof(err));
+    std::vector<int> all = indexes(id, {});
+    int file = indexes(id, {"set/b.pkg"}).at(0), other = indexes(id, {"set/a.bin"}).at(0);
+    tor_stream_t s;
+    /* act and assert: what cannot be */
+    check(!tor_start(id, all.data(), (int)all.size(), to.c_str(), other, err, sizeof(err)) && strstr(err, "cannot be installed"), "only a package can be");
+    setenv("PS5DM_IN_ORDER", "1", 1);
+    check(!tor_start(id, all.data(), (int)all.size(), to.c_str(), file, err, sizeof(err)) && strstr(err, "this drive"), "not on a drive that fills holes with zeros");
+    unsetenv("PS5DM_IN_ORDER");
+    check(tor_start(id, all.data(), (int)all.size(), to.c_str(), file, err, sizeof(err)) == 1, "it starts");
+    check(tor_stream_at(0, &s) && s.id == id && s.file == file && s.hash == hash && s.size == (long long)pkg.size() && !s.handed && !tor_stream_at(1, &s), "and is listed");
+    check(until([&] { return field(id, "peers") != "0"; }, [&] { giver.meet(); }), "somebody gives it");
+    /* the end first, as the installer asks */
+    std::string end = read_back(hash, file, (long long)pkg.size() - 65536, 65536, &giver, 20000);
+    long long done = atoll(field(id, "done").c_str());
+    check(end == pkg.substr(pkg.size() - 65536), "the end comes when it is asked for");
+    check(done < (long long)pkg.size() / 2, "long before the rest");
+    /* two readers side by side, as the installer has */
+    std::string even, odd;
+    std::thread one([&] { for (size_t at = 0; at < pkg.size(); at += 8 << 20) even += read_back(hash, file, (long long)at, std::min<size_t>(4 << 20, pkg.size() - at), &giver, 60000); });
+    for (size_t at = 4 << 20; at < pkg.size(); at += 8 << 20) odd += read_back(hash, file, (long long)at, std::min<size_t>(4 << 20, pkg.size() - at), &giver, 60000);
+    one.join();
+    std::string even_want, odd_want;
+    for (size_t at = 0; at < pkg.size(); at += 8 << 20) even_want += pkg.substr(at, 4 << 20);
+    for (size_t at = 4 << 20; at < pkg.size(); at += 8 << 20) odd_want += pkg.substr(at, 4 << 20);
+    check(even == even_want && odd == odd_want, "every byte is right, though it was not whole yet");
+    check(field(id, "state") == "downloading", "the other files still arrive");
+    check(tor_stream_at(0, &s) && s.ready == s.size, "the package came before them");
+    tor_stream_handed(hash.c_str(), "");
+    tor_stop();
+    start_ours();
+    check(tor_stream_at(0, &s) && s.handed && s.file == file, "after a restart it is still known");
+    check(until([&] { return field(id, "state") == "seeding"; }, [&] { giver.meet(); }), "it completes and seeds");
+    check(read_back(hash, file, 1000, 300000, &giver, 5000) == pkg.substr(1000, 300000), "finished, it is read from the drive");
+    check(slurp(to / "set/b.pkg") == pkg && slurp(to / "set/a.bin") == before, "byte for byte");
+    char b[8];
+    check(tor_read(hash.c_str(), other, 0, b, sizeof(b), 1, NULL, NULL) == -1, "another file is not given");
+    tor_remove(id, 1);
+    check(tor_read(hash.c_str(), file, 0, b, sizeof(b), 1, NULL, NULL) == -1 && !tor_stream_at(0, &s), "off the list, a reader is let go");
+    until([&] { return field(id, "state") == "gone"; });
+}
+
+/* The one who has everything hangs up in the middle: the reader waits, and goes on when somebody else comes */
+static void test_tor_read_giver_leaves_and_another_comes(void)
+{
+    /* arrange */
+    fs::path to = g_root / "live2";
+    std::string pkg = noise(16 << 20, 31);
+    put(g_root / "live2-src/x.pkg", pkg);
+    auto torrent = make_torrent(g_root / "live2-src/x.pkg");
+    std::string hash = lt::aux::to_hex(lt::load_torrent_buffer(torrent).info_hashes.get_best()), got;
+    auto first = std::make_unique<other_t>(GIVER, torrent, g_root / "live2-src", 4 << 20);
+    int id = add_all(torrent, to, {}, 0);
+    until([&] { return atoll(field(id, "done").c_str()) > (2 << 20); }, [&] { first->meet(); });
+    /* act */
+    std::thread reader([&] { got = read_back(hash, 0, 0, pkg.size(), nullptr, 60000); });
+    first.reset();
+    sleep_ms(6500); /* past the time when a piece is asked for with urgency */
+    bool waited = field(id, "state") == "downloading";
+    other_t second(TAKER, torrent, g_root / "live2-src");
+    until([&] { return field(id, "state") == "seeding"; }, [&] { second.meet(); });
+    reader.join();
+    /* assert */
+    check(waited, "with nobody to give it, it waits");
+    check(got == pkg, "and goes on byte for byte");
+    tor_remove(id, 1);
+    until([&] { return field(id, "state") == "gone"; });
+}
+
 typedef struct {
     const char *name;
     void (*fn)(void);
@@ -463,6 +564,8 @@ static const case_t CASES[] = {
     {"foreign", test_tor_start_foreign_file_with_its_name_is_left_alone},
     {"check", test_tor_check_damaged_piece_is_fetched_again},
     {"hostile", test_tor_download_hostile_names_stay_in_the_folder},
+    {"live", test_tor_read_package_is_given_while_it_arrives},
+    {"live_lost", test_tor_read_giver_leaves_and_another_comes},
 };
 #define NCASES (sizeof(CASES) / sizeof(CASES[0]))
 

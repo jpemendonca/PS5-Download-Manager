@@ -9,6 +9,7 @@
 #include "pkg.h"
 #include "saved.h"
 #include "settings.h"
+#include "stream.h"
 #include "torbox.h"
 #include "torrent.h"
 #include "ui_text.h"
@@ -251,9 +252,11 @@ int main(void)
     exhist_init(STATE_DIR);
     dl_set_page_opener(open_page);
     if (!dl_init(STATE_DIR)) log_line("main: the download queue did not start");
-    if (!pkg_init(STATE_DIR)) log_line("main: the package installer did not start");
     if (!tb_init(STATE_DIR)) log_line("main: TorBox did not start");
     if (!tor_init(STATE_DIR, dl_speed)) log_line("main: torrents did not start");
+    /* Before the installer's queue: a package that was waiting to be read from here goes on */
+    stream_tick(PSDM_STREAM_PORT);
+    if (!pkg_init(STATE_DIR)) log_line("main: the package installer did not start");
     log_step("starting the page");
     if (!web_init(PSDM_PORT, LOG_PATH)) log_line("main: the page did not start");
     upd_init(STATE_DIR, console_busy);
@@ -279,6 +282,7 @@ int main(void)
             tor_woke();
         }
         last = now;
+        stream_tick(PSDM_STREAM_PORT);
         dl_set_reserved(tor_is_active() ? settings_limit() / 10 : 0);
         if (now - awake >= AWAKE_MS && (console_busy() || tor_wants_awake())) {
             awake = now;
@@ -292,6 +296,7 @@ int main(void)
     catch_stop();
     tb_stop();
     dl_stop();
+    stream_stop();
     tor_stop();
     fs_stop();
     pkg_stop();
