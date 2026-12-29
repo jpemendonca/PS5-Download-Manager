@@ -50,8 +50,9 @@ int pkg_install_stream(const char *path, const char *url, long long size, int (*
  * when there is none, with the bytes copied and the PS5's error code. */
 const char *pkg_progress(const char *path, long long *got, long long *total, unsigned *code);
 
-/* Copies the display name of the last installation job for path into out. Returns 1 when a non-empty name was found. */
-int pkg_job_name(const char *path, char *out, size_t n);
+/* Copies the display name, kind ("game", "update", "dlc") and version of the last installation job for path into the
+ * given buffers (any may be NULL). Returns 1 when a job for path was found. */
+int pkg_job_meta(const char *path, char *name, size_t nn, char *kind, size_t nk, char *ver, size_t nv);
 
 /* Tells who knows the packages that are not whole yet: the search leaves them out, and pkg_install refuses them. */
 void pkg_set_skip(int (*skip)(const char *path));

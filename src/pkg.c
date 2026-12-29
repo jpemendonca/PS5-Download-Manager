@@ -906,18 +906,19 @@ const char *pkg_progress(const char *path, long long *got, long long *total, uns
     return state;
 }
 
-int pkg_job_name(const char *path, char *out, size_t n)
+int pkg_job_meta(const char *path, char *name, size_t nn, char *kind, size_t nk, char *ver, size_t nv)
 {
     int found = 0;
-    if (!n) return 0;
-    out[0] = 0;
+    if (name && nn) name[0] = 0;
+    if (kind && nk) kind[0] = 0;
+    if (ver && nv) ver[0] = 0;
     pthread_mutex_lock(&g_lock);
     for (int i = 0; i < g_n; i++) {
         if (strcmp(g_jobs[i].path, path) != 0) continue;
-        if (g_jobs[i].info.name[0]) {
-            snprintf(out, n, "%s", g_jobs[i].info.name);
-            found = 1;
-        }
+        found = 1;
+        if (name && nn) snprintf(name, nn, "%s", g_jobs[i].info.name);
+        if (kind && nk) snprintf(kind, nk, "%s", g_jobs[i].info.kind);
+        if (ver && nv) snprintf(ver, nv, "%s", g_jobs[i].info.version);
     }
     pthread_mutex_unlock(&g_lock);
     return found;

@@ -398,6 +398,8 @@ body.has-job .upd-toast { transform: translate(-50%, 60px); }
 .live-list { list-style: none; margin: 0; padding: 4px 12px 8px; display: grid; gap: 4px; }
 .live-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 0; font-size: .86em; color: var(--ink-dim); border-top: 1px solid var(--line); }
 .live-list li:first-child { border-top: 0; }
+.live-info { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.live-ver { color: var(--ink-mute); font-size: .88em; white-space: nowrap; }
 .live-list li .nm { min-width: 0; overflow-wrap: anywhere; }
 .live-list li .badge { margin-left: 0; flex: none; }
 
@@ -3174,7 +3176,7 @@ function liveNote(box, s, keep) {
     box.appendChild(el("p", "hint", s.error ? errText(s.error) : t("pkg_e_installer", { code: "0x" + (s.code >>> 0).toString(16) })));
   }
   if (!extras.length) return;
-  const all = [{ name: s.name || "", state: s.state, got: s.got, total: s.total, code: s.code }].concat(extras);
+  const all = [{ name: s.name || "", kind: s.kind || "", version: s.version || "", state: s.state, got: s.got, total: s.total, code: s.code }].concat(extras);
   let doneCount = 0, badCount = 0, busyCount = 0;
   all.forEach(function (it) {
     if (it.state === "done") doneCount++;
@@ -3190,7 +3192,12 @@ function liveNote(box, s, keep) {
   d.appendChild(sum);
   const ul = el("ul", "live-list");
   all.forEach(function (it) {
-    const li = el("li"), nm = el("span", "nm", it.name || "PKG");
+    const li = el("li"), info = el("div", "live-info");
+    if (it.kind === "game" || it.kind === "update" || it.kind === "dlc")
+      info.appendChild(el("span", "kind kind-" + it.kind, t("pkg_kind_" + it.kind)));
+    info.appendChild(el("span", "nm", it.name || "PKG"));
+    if (it.version && (it.kind === "game" || it.kind === "update"))
+      info.appendChild(el("span", "live-ver", "v" + it.version));
     let cls = "queued", label = t("pkg_waiting");
     if (it.state === "done") { cls = "done"; label = t("pkg_done"); }
     else if (it.state === "installing") {
@@ -3198,7 +3205,7 @@ function liveNote(box, s, keep) {
       label = t("pkg_installing") + (it.total > 0 ? " " + Math.min(100, it.got * 100 / it.total).toFixed(0) + "%" : "");
     } else if (it.state === "failed") { cls = "failed"; label = t("pkg_failed"); }
     else if (it.state === "unknown") { cls = "failed"; label = t("pkg_unknown"); }
-    li.appendChild(nm);
+    li.appendChild(info);
     li.appendChild(el("span", "badge " + cls, label));
     ul.appendChild(li);
   });

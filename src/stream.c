@@ -443,26 +443,33 @@ void stream_stop(void)
     }
 }
 
-static const char *pkg_label(const char *path, char *buf, size_t n)
+static void pkg_meta(const char *path, char *name, size_t nn, char *kind, size_t nk, char *ver, size_t nv)
 {
-    if (pkg_job_name(path, buf, n)) return buf;
-    const char *base = strrchr(path, '/');
-    return base ? base + 1 : path;
+    pkg_job_meta(path, name, nn, kind, nk, ver, nv);
+    if (!name[0]) {
+        const char *base = strrchr(path, '/');
+        snprintf(name, nn, "%s", base ? base + 1 : path);
+    }
 }
 
 void stream_json(jb_t *b)
 {
     tor_stream_t s;
     tor_extra_t e;
-    char name[128];
+    char name[128], kind[8], ver[16];
     jb_printf(b, "\"streams\":[");
     for (int i = 0; tor_stream_at(i, &s); i++) {
         long long got = 0, total = 0;
         unsigned code = 0;
         const char *state = s.error[0] ? "failed" : !s.handed && !s.over ? "waiting" : pkg_progress(s.path, &got, &total, &code);
+        pkg_meta(s.path, name, sizeof(name), kind, sizeof(kind), ver, sizeof(ver));
         jb_printf(b, "%s{\"torrent\":%d,\"state\":\"%s\",\"ready\":%lld,\"start\":%lld,\"size\":%lld,\"got\":%lld,\"total\":%lld,\"code\":%lld,\"name\":",
                   i ? "," : "", s.id, state, s.ready, s.size < START_BYTES ? s.size : START_BYTES, s.size, got, total, (long long)code);
-        jb_str(b, pkg_label(s.path, name, sizeof(name)));
+        jb_str(b, name);
+        jb_printf(b, ",\"kind\":");
+        jb_str(b, kind);
+        jb_printf(b, ",\"version\":");
+        jb_str(b, ver);
         jb_printf(b, ",\"extras\":[");
         int n = 0;
         for (int after = -1; tor_extra_next(s.hash, after, 1, &e); after = e.file) {
@@ -470,8 +477,13 @@ void stream_json(jb_t *b)
             unsigned ecode = 0;
             const char *st = pkg_progress(e.path, &egot, &etot, &ecode);
             const char *est = st[0] ? st : e.gone ? "done" : e.state == TOR_EXTRA_DONE ? "failed" : "pending";
+            pkg_meta(e.path, name, sizeof(name), kind, sizeof(kind), ver, sizeof(ver));
             jb_printf(b, "%s{\"name\":", n++ ? "," : "");
-            jb_str(b, pkg_label(e.path, name, sizeof(name)));
+            jb_str(b, name);
+            jb_printf(b, ",\"kind\":");
+            jb_str(b, kind);
+            jb_printf(b, ",\"version\":");
+            jb_str(b, ver);
             jb_printf(b, ",\"state\":\"%s\",\"got\":%lld,\"total\":%lld,\"code\":%lld}", est, egot, etot, (long long)ecode);
         }
         jb_printf(b, "],\"error\":");

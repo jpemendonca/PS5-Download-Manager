@@ -118,20 +118,25 @@ const char *pkg_progress(const char *path, long long *got, long long *total, uns
     return g_progress;
 }
 
-int pkg_job_name(const char *path, char *out, size_t n)
+int pkg_job_meta(const char *path, char *name, size_t nn, char *kind, size_t nk, char *ver, size_t nv)
 {
-    if (!n) return 0;
+    if (name && nn) name[0] = 0;
+    if (kind && nk) kind[0] = 0;
+    if (ver && nv) ver[0] = 0;
     if (!strcmp(path, "/data/game.pkg")) {
-        snprintf(out, n, "Main Game");
+        if (name && nn) snprintf(name, nn, "Main Game");
+        if (kind && nk) snprintf(kind, nk, "game");
+        if (ver && nv) snprintf(ver, nv, "01.00");
         return 1;
     }
     for (int i = 0; i < MAX_EXTRAS; i++) {
         if (g_ex[i].on && !strcmp(path, g_ex[i].path)) {
-            snprintf(out, n, "Extra %d", i + 1);
+            if (name && nn) snprintf(name, nn, "Extra %d", i + 1);
+            if (kind && nk) snprintf(kind, nk, "%s", i == 0 ? "update" : "dlc");
+            if (ver && nv) snprintf(ver, nv, "%s", i == 0 ? "01.09" : "01.000.000");
             return 1;
         }
     }
-    out[0] = 0;
     return 0;
 }
 
@@ -382,12 +387,15 @@ static void test_stream_extra_packages_are_queued_and_cleaned_up(void)
     g_progress = "done";
     sleep_ms(1300);
     check(g_ex[0].installs >= 1 && g_ex[0].state == TOR_EXTRA_NONE && g_ex[1].installs == 0, "full queue stops and retries");
-    check(says("\"name\":\"Main Game\"") && says("\"extras\":[") && says("{\"name\":\"Extra 1\",\"state\":\"pending\""), "stream json exposes main name and pending extras");
+    check(says("\"name\":\"Main Game\",\"kind\":\"game\",\"version\":\"01.00\"") && says("\"extras\":[") &&
+          says("{\"name\":\"Extra 1\",\"kind\":\"update\",\"version\":\"01.09\",\"state\":\"pending\"") &&
+          says("{\"name\":\"Extra 2\",\"kind\":\"dlc\",\"version\":\"01.000.000\",\"state\":\"pending\""),
+          "stream json exposes name, kind, version and pending extras");
     g_ex_full = 0;
     for (int i = 0; i < 60 && (g_ex[0].state != TOR_EXTRA_DONE || g_ex[1].state != TOR_EXTRA_DONE); i++) sleep_ms(50);
     check(g_ex[0].state == TOR_EXTRA_DONE && g_ex[1].state == TOR_EXTRA_DONE, "with keep, extras are queued once and marked done");
     check(g_ex[0].remove_calls == 0 && g_ex[1].remove_calls == 0, "with keep, extras are not removed");
-    check(says("{\"name\":\"Extra 1\",\"state\":\"installing\""), "stream json exposes installing extra state");
+    check(says("{\"name\":\"Extra 1\",\"kind\":\"update\",\"version\":\"01.09\",\"state\":\"installing\""), "stream json exposes installing extra state");
 
     /* act: keep = 0, over = 1 -> queued, then done removes and failed keeps */
     memset(g_ex, 0, sizeof(g_ex));
@@ -402,7 +410,9 @@ static void test_stream_extra_packages_are_queued_and_cleaned_up(void)
     for (int i = 0; i < 60 && (g_ex[0].state != TOR_EXTRA_DONE || g_ex[1].state != TOR_EXTRA_DONE); i++) sleep_ms(50);
     check(g_ex[0].removed == 1 && g_ex[0].remove_calls == 1, "without keep, a done extra is removed");
     check(g_ex[1].removed == 0 && g_ex[1].remove_calls == 0, "without keep, a failed extra is kept");
-    check(says("{\"name\":\"Extra 1\",\"state\":\"done\"") && says("{\"name\":\"Extra 2\",\"state\":\"failed\""), "stream json exposes done and failed extras");
+    check(says("{\"name\":\"Extra 1\",\"kind\":\"update\",\"version\":\"01.09\",\"state\":\"done\"") &&
+          says("{\"name\":\"Extra 2\",\"kind\":\"dlc\",\"version\":\"01.000.000\",\"state\":\"failed\""),
+          "stream json exposes done and failed extras");
 
     g_ex_on = 0;
     g_over = 0;
