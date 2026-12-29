@@ -114,7 +114,7 @@ The site cannot be shown inside our own page: the sites refuse frames, and a pag
 - **Closing.** uTP connections give up after one unanswered goodbye. libtorrent waits for all of them, which took 23 s after a fast download and now takes up to 3 s (PC, 22 Dec); a new copy of the payload waits 10 s for the old one.
 - **Looking for people.** The DHT is asked again 4 s after a torrent starts, then at growing intervals up to 5 minutes, while nobody is found. libtorrent asks once, before its DHT knows anybody, and again only 15 minutes later.
 - **The list is ours.** A torrent is in libtorrent's session only while it gets its details, downloads or seeds. Paused, waiting for the choice of files, finished and failed ones exist only in the list and in their `.resume` file.
-- **States:** `getting` (details of a magnet, or the `.torrent` of a link), `choosing`, `downloading`, `seeding`, `finished`, `failed`. `sub` says more: `checking`, `paused`, `queued`, `no_peers`, `no_drive`. `why` says how a finished one ended: `ratio`, `user`, `noseed`, `moved`, `deleted`, `missing`.
+- **States:** `getting` (details of a magnet, or the `.torrent` of a link), `choosing`, `downloading`, `seeding`, `finished`, `failed`. `sub` says more: `checking`, `paused`, `queued`, `no_peers`, `no_drive`. `why` says how a finished one ended: `ratio`, `user`, `noseed`, `moved`, `deleted`, `missing`, `installed` (its package was installed and not kept).
 - **Nothing is downloaded before the user chooses** the files and the folder.
 - **Limits:** 3 downloading and 5 seeding at once, the others wait in line; 200 connections; 64 MB waiting for the disk; at most 200 torrents in the list and 20,000 files in one. Port 28130, or one of the next 20 when it is taken, opened on the router with UPnP and NAT-PMP unless the user turns that off.
 
@@ -137,7 +137,7 @@ After rest mode the session's sockets are opened again. The log has the first 8 
 
 ### Installing while a torrent downloads
 
-When the files of a torrent are chosen, the largest `.pkg` among them can be marked to be installed while it arrives (`stream` in `/start`, unticked at first). The PS5's installer takes an `http://` address as well as a path and reads the package with ranges, so `stream.c` serves the file from the bytes the torrent already has. Tested on a PC only: how long the PS5 waits when the torrent stalls is not known yet.
+When the files of a torrent are chosen, the largest `.pkg` among them can be marked to be installed while it arrives (`stream` in `/start`, unticked at first). The PS5's installer takes an `http://` address as well as a path and reads the package with ranges, so `stream.c` serves the file from the bytes the torrent already has. A package of 222 GB was installed this way on a PS5 14.23 on 28 Dec. How long the PS5 waits when the torrent stops altogether is not known yet.
 
 - **What the installer asks** (PS5 14.23, 28 Dec, from the log of another program that serves it a package): the first 64 KB three times, 64 KB at 512 KB, the last 64 KB, then up to 10 MB, then parts of 16 MB almost in order over two connections. It adds `?product=...` to the address, hangs up on some parts early and asks for them again, and the call that starts the installation comes back only after it has read the beginning.
 - **Order.** The package's pieces come before the other files, in order (libtorrent's sequential range, said again every second because it is ignored before a torrent runs). The pieces a reader waits for, and up to 32 MB after them, get the top priority; one waited for longer than 5 s is asked of several people at once. This is why `TORRENT_DISABLE_STREAMING` is not set.
@@ -150,6 +150,22 @@ When the files of a torrent are chosen, the largest `.pkg` among them can be mar
 - The log has the first 60 requests, then those that waited more than 5 s or were cut, one line for each GB, and one when the PS5 has waited 30 s.
 
 A package of a torrent that has not finished has its full size and holes in it, so `pkg_install()` refuses it.
+
+#### Not keeping the package
+
+A second tick under the first, off at first (`keep: false` in `/start`), gives the PS5 the package in the same way and throws its data away once it was read. A game of 222 GB then needs its installed size and up to 5 GB, not twice its size. Tested on a PS5 14.23 on 28 Dec with a package of 33.6 GB, installed in 35 minutes: at most 2.7 GB of it were on the drive, no part was downloaded twice, and the PS5 waited for up to 56 s for a request. Not tested there: a package of 200 GB, a torrent that stops for long, and a pause or a power cut in the middle.
+
+- **What is on the drive.** The package is a file libtorrent does not want, whose pieces are wanted all the same, so they go to libtorrent's part file (`.<hash>.parts`), in places that are used again (`tools/patch_libtorrent.py`). Nothing depends on the drive making holes in a file. The package never exists under its own name. The torrent's other files are stored as usual.
+- **What is asked for** (`tor_hold_span`): from 1 GB behind the installer's position to 2 GB ahead of it (`TOR_HOLD_AHEAD`), moved half a GB at a time, so a slow installation holds the torrent back. Measured on a PC on 28 Dec with sizes and speeds at an eighth, 260 s each, and two crowds of 47 and 44 people (fast, slow, stalling, and 16 or 24 with only parts): limits of 1, 2 and 4 GB all downloaded as fast as no limit (2.79 and 2.31 MB/s), 89 to 102% of it in a row, with 21 to 36 s as the longest wait for a piece. 2 GB are 80 s at 25 MB/s, so such a wait leaves nobody idle.
+- **What comes first** (`order_from`): the first piece missing where the installer is, and by turns with it what it reads far from there. Pieces a reader waits for do not get the top priority here, as they do for a package that is kept: when libtorrent 2.1.3 downloads in order, it looks for top priority only until the first piece without it, in a list that also goes by how many people have a piece, and then leaves out every piece that has it. With people who hold only parts of the torrent, nobody is asked for the very piece that is waited for (PC, 28 Dec: 47 people, 16 of them with parts, the front stood still for 4 minutes while the rest arrived).
+- **What may leave** (`tor_may_drop`): what is more than 1 GB behind the position. The first and last 64 MB never do, nor what was read out of turn, up to 1 GB of it. What is far ahead of the position leaves after 10 s without a reader. A package of up to 5 GB is whole on the drive until the end.
+- **The position** (`tor_given`) follows what was given, not what was asked. A part read far from it is out of turn, until more than 1 GB in a row was read there: then the installer is there.
+- **Asked for again.** A piece that left is missing again and is downloaded again, with the request held. libtorrent has no call for that, so `forget()` does it on libtorrent's own thread: the piece is unwanted, then missing, the people connected are told (`lt_donthave`) and what they had asked of it is refused, and its place is free once every operation on it is over. A failed read for somebody else does not stop the torrent.
+- **Staying connected.** When all that was asked for is here, libtorrent calls the torrent finished and closes the connections to who has everything. One piece nobody waits for is asked for and locked, so that never happens (`hold_open()`).
+- **Every piece read back is checked again** against the torrent's SHA-1. A wrong one is downloaded again and never given. Torrents with v2 hashes only are not checked twice.
+- **The end.** Once a second the starter thread asks `pkg.c` how the installation stands. Installed, and 10 s without a request: the data goes and the torrent is `finished` with `why` `installed`, or goes on for its other files first. Failed, or 5 minutes without a request while the PS5 does not say how it stands: `failed`, and resuming starts from the beginning. It is never seeded, checked or given other files.
+- **Nothing stays behind.** The part file is deleted at every pause, end, failure and removal, when the payload closes, and when the list is loaded after the console was turned off. Only the position is kept: going on downloads again what was read ahead and not given. When something with the torrent's name is in the folder, the torrent goes beside it and never touches it.
+- **Room:** the other files, 5 GB or the package's size if it is less, and the installed game when the folder is on the console's own storage.
 
 ### Threads of libtorrent
 
@@ -314,8 +330,8 @@ HTTP on port 8130 (`web.c`). Bodies are JSON. `/api/` answers only the page itse
 | `POST /api/torrents` | `{link, dir}`: a magnet, or a link to a `.torrent`. Returns the id. Nothing downloads until `/start` |
 | `POST /api/torrents/file?dir=` | The same with the bytes of a `.torrent` as the body, up to 10 MB |
 | `POST /api/torrents/open` | `{path, dir}`: the same with a `.torrent` on a drive |
-| `GET /api/torrents/<id>` | `{id, state, hash, piece, name, dir, error, files: [{i, size, done, want, path}], trackers: [{ok, host, answer}]}` |
-| `POST /api/torrents/<id>/start`, `/files` | `{files: [i], dir?, stream?}`: start with these files, in this folder; change which ones are wanted. `stream` is the index of a package to install while it arrives |
+| `GET /api/torrents/<id>` | `{id, state, hash, piece, hold, name, dir, error, files: [{i, size, done, want, path}], trackers: [{ok, host, answer}]}`. `hold` is the most room a package that is not kept takes on its way |
+| `POST /api/torrents/<id>/start`, `/files` | `{files: [i], dir?, stream?, keep?}`: start with these files, in this folder; change which ones are wanted. `stream` is the index of a package to install while it arrives, `keep: false` throws its data away once it was read |
 | `POST /api/torrents/<id>/pause`, `/resume`, `/check` | Pause, go on (also after a failure), check the files again |
 | `POST /api/torrents/<id>/seed` | `{on, goal?}`: seed, or stop. `goal` is the ratio times 100, 0 for none, -1 without end, -2 as the settings say |
 | `DELETE /api/torrents/<id>?files=0\|1` | Take it off the list; with `1`, delete its files too |
@@ -371,7 +387,8 @@ GitHub releases on `jpemendonca/PS5-Download-Manager`. Asset: `PS5-Download-Mana
 
 ## Decisions
 
-- **2026-12-28: a PKG can be installed while its torrent downloads** (asked for in issue 25). Off unless the user ticks it, and said to be in testing: it saves the time of the installation, not space, and depends on the PS5 waiting when the torrent is slow. The torrent keeps the whole file, so a failed installation is done again when the download ends. Not validated on a PS5 yet.
+- **2026-12-28: the package can be installed without being kept.** A second tick, off at first, because a game of 222 GB needed twice its size. It gives up seeding and starting again from the drive: a failed installation is downloaded again from the beginning, and the page says so before it starts.
+- **2026-12-28: a PKG can be installed while its torrent downloads** (asked for in issue 25). Off unless the user ticks it, and said to be in testing: it saves the time of the installation, not space, and depends on the PS5 waiting when the torrent is slow. The torrent keeps the whole file, so a failed installation is done again when the download ends. Validated on a PS5 14.23 with a package of 222 GB.
 - **2026-12-21: torrents on the console itself** (maintainer), with a tab to follow them and stop seeding. This replaces the decision of 5 Dec; TorBox stays as an option. libtorrent was chosen over libtransmission (it wants C++20 and about ten more libraries), aria2 (no uTP and no port mapping) and an engine of our own (years of work). Seeding is on with an end, ratio 1.0, so that the PS5 gives back what it took and then stops.
 - **2026-12-20: files on exFAT and FAT32 are written in order** (maintainer, after issue 7). Downloads to a USB drive crawled and could not be paused or cancelled, and the space was taken by the `.part` file. Writing the parts where they go made the drive fill the file with zeros first. Connections now fetch 4 MiB chunks in order and wait to write them; the internal drive keeps the segments. This costs up to 4 MiB of memory per connection on those drives, against 1 MiB elsewhere.
 

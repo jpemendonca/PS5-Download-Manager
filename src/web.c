@@ -581,7 +581,7 @@ static void api_torrents(int fd, const char *method, const char *rest, const cha
     } else if (id > 0 && post && (!strcmp(what, "start") || !strcmp(what, "files"))) {
         json_str(body, "dir", dir, sizeof(dir));
         n = torrent_files(body, ids);
-        int ok = n >= 0 && (what[0] == 's' ? tor_start(id, ids, n, dir, (int)json_num(body, "stream", -1), err, sizeof(err)) : tor_set_files(id, ids, n, err, sizeof(err)));
+        int ok = n >= 0 && (what[0] == 's' ? tor_start(id, ids, n, dir, (int)json_num(body, "stream", -1), json_bool(body, "keep", 1), err, sizeof(err)) : tor_set_files(id, ids, n, err, sizeof(err)));
         respond_result(fd, ok, err[0] ? err : "files is required");
     } else if (id > 0 && post && !strcmp(what, "pause")) {
         respond_result(fd, tor_pause(id), NULL);

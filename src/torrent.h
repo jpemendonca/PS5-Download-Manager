@@ -31,8 +31,9 @@ int tor_add_data(const void *data, size_t len, const char *dir, char *err, size_
 int tor_add_path(const char *path, const char *dir, char *err, size_t errn);
 
 /* Starts a torrent that waits for the choice: files are the indexes wanted, dir is where to, stream is the package
- * the PS5 installs while it arrives (-1 for none). Returns 0 with err. */
-int tor_start(int id, const int *files, int n, const char *dir, int stream, char *err, size_t errn);
+ * the PS5 installs while it arrives (-1 for none). keep 0: that package is not kept, its data leaves the drive once the
+ * PS5 has read it, and nothing is seeded. Returns 0 with err. */
+int tor_start(int id, const int *files, int n, const char *dir, int stream, int keep, char *err, size_t errn);
 
 /* Changes which files are wanted. Returns 0 with err set. */
 int tor_set_files(int id, const int *files, int n, char *err, size_t errn);
@@ -89,6 +90,8 @@ typedef struct {
     long long size, ready; /* its size, and how much of it is here in a row from its start */
     int going;             /* 0 while the torrent is paused, failed or being checked */
     int handed;            /* the PS5's installer was given it */
+    int keep;              /* it stays on the drive */
+    int over;              /* not kept, and its data is gone: nothing more can be read */
     char error[192];       /* why it was not, "" for no problem */
 } tor_stream_t;
 
@@ -97,6 +100,10 @@ int tor_stream_at(int i, tor_stream_t *out);
 
 /* The package was given to the PS5's installer, or error says why not. */
 void tor_stream_handed(const char *hash, const char *error);
+
+/* How the installation of a package that is not kept stands, told again and again once it is no longer going on: 1 for
+ * installed, 0 for failed, -1 when the PS5 does not say. The torrent ends, and what was left of the package goes. */
+void tor_stream_ended(const char *hash, int how);
 
 /* Reads up to n bytes of that package at off, waiting for them to arrive. want is how many the caller needs from off
  * on: they are asked for before the rest of the torrent. gone (called every quarter of a second, with the list locked)

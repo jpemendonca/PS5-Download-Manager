@@ -90,8 +90,66 @@ static void test_tor_span_bytes_of_a_file_fall_in_the_right_pieces(void)
     check(first == 13440 && last == 13440, "far into a big torrent");
 }
 
+/* What is on the drive is a row of pieces; the installer reads as it does on the PS5: the start, the end, and then
+ * forward, three parts at once in a bad order */
+static void test_tor_hold_a_package_passes_in_little_room(void)
+{
+    /* arrange: units of 16 pieces, a package of 40 units */
+    static unsigned char map[640], aside[640];
+    const long long unit = 1600, size = 64000, piece = 100;
+    tor_reader_t r = { 0, 0, 0 };
+    long long from, to, worst = 0;
+    int lost = 0, ends = 0;
+    memset(map, TOR_MISSING, sizeof(map));
+    for (int i = 630; i < 640; i++) aside[i] = (unsigned char)tor_given(&r, i * piece, piece, unit);
+    for (int i = 630; i < 640; i++) ends += aside[i];
+    /* act */
+    for (int step = 0; step < 630; step++) {
+        static const int swap[3] = { 2, 0, 1 };
+        int want = step / 3 * 3 + swap[step % 3];
+        long long here = 0;
+        tor_hold_span(r.at, size, unit, &from, &to);
+        for (long long i = from / piece; i < (to + piece - 1) / piece; i++)
+            if (map[i] == TOR_MISSING) map[i] = TOR_HAVE;
+        lost += map[want] != TOR_HAVE;
+        aside[want] = (unsigned char)tor_given(&r, want * piece, piece, unit);
+        for (int i = 0; i < 640; i++) {
+            if (map[i] == TOR_HAVE && !aside[i] && tor_may_drop(r.at, size, i * piece, (i + 1) * piece, 1 << 30, unit)) map[i] = TOR_GONE;
+            here += map[i] == TOR_HAVE ? piece : 0;
+        }
+        if (here > worst) worst = here;
+    }
+    /* assert */
+    check(ends == 10, "the end, read first, is read out of turn");
+    check(lost == 0, "nothing left before it was read");
+    check(worst < tor_hold_room(size, unit), "it never takes more than its room");
+    check(r.at == 63000, "the reader is where it is");
+}
+
+static void test_tor_hold_the_installer_jumps_and_is_followed(void)
+{
+    const long long unit = 1000, size = 100000;
+    tor_reader_t r = { 50000, 0, 0 };
+    long long from, to;
+    check(tor_given(&r, 200, 100, unit) == 1 && r.at == 50000, "a small part read again changes nothing");
+    check(!tor_may_drop(r.at, size, 1000, 1100, 500, unit) && tor_may_drop(r.at, size, 1000, 1100, 60000, unit), "it leaves only once nobody wants it for a while");
+    check(!tor_may_drop(r.at, size, 0, 50, 60000, unit) && !tor_may_drop(r.at, size, size - 50, size, 60000, unit), "the two ends never leave");
+    check(!tor_may_drop(r.at, size, 49500, 49600, 60000, unit) && !tor_may_drop(r.at, size, 51000, 51100, 60000, unit), "nor what is around the installer");
+    int turns = 0;
+    for (long long at = 0; at < 1500; at += 100) turns += tor_given(&r, at, 100, unit);
+    check(r.at == 1500 && turns == 10, "reading on from the start, that is where it is now");
+    tor_hold_span(r.at, size, unit, &from, &to);
+    check(from == 500 && to == 3500, "and the window goes there");
+    check(tor_may_drop(r.at, size, 50000, 50100, 60000, unit), "what is far ahead of it can leave too");
+    tor_hold_span(0, 4000, unit, &from, &to);
+    check(from == 0 && to == 4000 && !tor_may_drop(3900, 4000, 1000, 1100, 60000, unit) && tor_hold_room(4000, unit) == 4000, "a small package is whole until the end");
+    check(tor_hold_room(222LL << 30, TOR_HOLD_UNIT) == 5LL << 30, "a big one takes 5 GB");
+}
+
 int main(void)
 {
+    test_tor_hold_a_package_passes_in_little_room();
+    test_tor_hold_the_installer_jumps_and_is_followed();
     test_tor_seed_over_goal_reached_stops();
     test_tor_window_any_state_never_passes_its_limit();
     test_tor_clean_path_hostile_names_stay_inside();

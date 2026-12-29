@@ -22,6 +22,8 @@
 static int g_checks, g_failures;
 static volatile long long g_arrived;     /* bytes here from the start */
 static volatile int g_offered, g_readers, g_handed, g_error, g_torrent = 1;
+static volatile int g_kept = 1, g_over, g_ends, g_how; /* a package that is not kept, and what was told of its end */
+static const char *volatile g_progress = "installing";
 static char g_url[PKG_URL_MAX];
 
 static void check(int ok, const char *what)
@@ -50,6 +52,8 @@ int tor_stream_at(int i, tor_stream_t *out)
     out->ready = g_arrived;
     out->going = 1;
     out->handed = g_handed;
+    out->keep = g_kept;
+    out->over = g_over;
     snprintf(out->hash, sizeof(out->hash), HASH);
     snprintf(out->path, sizeof(out->path), "/data/game.pkg");
     if (g_error) snprintf(out->error, sizeof(out->error), "this is not a PKG");
@@ -60,6 +64,13 @@ void tor_stream_handed(const char *hash, const char *error)
 {
     g_handed = !strcmp(hash, HASH) && !error[0];
     g_error = error[0] != 0;
+}
+
+void tor_stream_ended(const char *hash, int how)
+{
+    if (strcmp(hash, HASH) != 0) return;
+    g_how = how;
+    g_ends++;
 }
 
 /* The end is always here, as the real one asks for it first */
@@ -94,7 +105,7 @@ const char *pkg_progress(const char *path, long long *got, long long *total, uns
     *got = 3;
     *total = 4;
     *code = 0;
-    return "installing";
+    return g_progress;
 }
 
 /* ---------- a client ---------- */
@@ -241,6 +252,39 @@ static void test_stream_package_goes_to_the_installer_once_its_start_is_here(voi
     check(!strcmp(g_url, "http://127.0.0.1:28431" PATH), "the address stays the same for the same torrent");
 }
 
+/* The state the installer says, and what the torrent is told: 2 for nothing */
+static int told(const char *state)
+{
+    g_progress = state;
+    sleep_ms(1500); /* what was being said before */
+    g_ends = 0;
+    g_how = 2;
+    for (int i = 0; i < 50 && !g_ends; i++) sleep_ms(50);
+    return g_how;
+}
+
+static void test_stream_package_not_kept_its_end_is_told(void)
+{
+    /* arrange */
+    char h[1024];
+    int kept = told("done");
+    g_kept = 0;
+    /* act and assert */
+    check(kept == 2, "of a package that is kept nothing is told");
+    check(told("installing") == 2 && told("waiting") == 2, "nor while the installation goes on");
+    check(told("done") == 1 && told("failed") == 0 && told("") == -1, "installed, failed and unknown are told apart");
+    g_over = 1;
+    check(told("done") == 2 && says("\"state\":\"done\""), "once over it is only shown");
+    g_arrived = SIZE;
+    int fd = dial();
+    ask(fd, "GET", PATH, "Range: bytes=0-99\r\n");
+    check(take(fd, h, sizeof(h), 0, 0) == 0 && strstr(h, " 404 "), "and nothing more is given");
+    close(fd);
+    g_over = 0;
+    g_kept = 1;
+    g_progress = "installing";
+}
+
 static void test_stream_stop_hangs_up_on_who_waits(void)
 {
     /* arrange */
@@ -292,6 +336,7 @@ int main(void)
     test_stream_request_ahead_of_the_torrent_waits();
     g_handed = 0;
     test_stream_package_goes_to_the_installer_once_its_start_is_here();
+    test_stream_package_not_kept_its_end_is_told();
     test_stream_stop_hangs_up_on_who_waits();
     printf("test_stream: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0;

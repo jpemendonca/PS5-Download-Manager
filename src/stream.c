@@ -173,7 +173,7 @@ static int answer(conn_t *c, size_t head_len)
     int head_only = !strcmp(method, "HEAD");
     int keep = !(http_header(c->head, head_len, "Connection", value, sizeof(value)) && !strcasecmp(value, "close"));
     if (!head_only && strcmp(method, "GET") != 0) return answer_none(c, "405 Method Not Allowed", "", 0);
-    if (sscanf(target, "/%79[0-9a-f]/%d/", hash, &file) != 2 || !find_package(hash, file, &s)) {
+    if (sscanf(target, "/%79[0-9a-f]/%d/", hash, &file) != 2 || !find_package(hash, file, &s) || s.over) {
         log_line("stream: asked for something that is not here");
         return answer_none(c, "404 Not Found", "", keep);
     }
@@ -331,13 +331,26 @@ static void hand_over(const tor_stream_t *s)
     tor_stream_handed(s->hash, ok ? "" : err);
 }
 
+/* A package that is not kept: the torrent has to know when the installation is over */
+static void follow(const tor_stream_t *s)
+{
+    long long got, total;
+    unsigned code;
+    const char *state = pkg_progress(s->path, &got, &total, &code);
+    if (strcmp(state, "waiting") != 0 && strcmp(state, "installing") != 0)
+        tor_stream_ended(s->hash, !strcmp(state, "done") ? 1 : !strcmp(state, "failed") ? 0 : -1);
+}
+
 static void *starter(void *arg)
 {
     (void)arg;
     static tor_stream_t s;
     while (g.running) {
-        for (int i = 0; g.running && g.fd >= 0 && tor_stream_at(i, &s); i++)
-            if (!s.handed && !s.error[0] && s.going && s.ready >= (s.size < START_BYTES ? s.size : START_BYTES)) hand_over(&s);
+        for (int i = 0; g.running && g.fd >= 0 && tor_stream_at(i, &s); i++) {
+            if (s.over || s.error[0]) continue;
+            if (s.handed && !s.keep) follow(&s);
+            if (!s.handed && s.going && s.ready >= (s.size < START_BYTES ? s.size : START_BYTES)) hand_over(&s);
+        }
         for (int i = 0; i < 1000 / 100 && g.running; i++) sleep_ms(100);
     }
     return NULL;
@@ -388,7 +401,7 @@ void stream_json(jb_t *b)
     for (int i = 0; tor_stream_at(i, &s); i++) {
         long long got = 0, total = 0;
         unsigned code = 0;
-        const char *state = s.error[0] ? "failed" : !s.handed ? "waiting" : pkg_progress(s.path, &got, &total, &code);
+        const char *state = s.error[0] ? "failed" : !s.handed && !s.over ? "waiting" : pkg_progress(s.path, &got, &total, &code);
         jb_printf(b, "%s{\"torrent\":%d,\"state\":\"%s\",\"ready\":%lld,\"start\":%lld,\"size\":%lld,\"got\":%lld,\"total\":%lld,\"code\":%lld,\"error\":",
                   i ? "," : "", s.id, state, s.ready, s.size < START_BYTES ? s.size : START_BYTES, s.size, got, total, (long long)code);
         jb_str(b, s.error);

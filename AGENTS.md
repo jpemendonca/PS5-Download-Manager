@@ -109,10 +109,10 @@ Only rules you can check by reading a diff.
 | `src/catch.c` | Opens a site's page on the PS5 and finds the file's link |
 | `src/torrent.cpp`, `src/torrent.h` | Torrents: the list, libtorrent's session, seeding, and the files it holds. C++ behind a C header |
 | `src/stream.c` | A package installed while its torrent downloads: the local server the PS5's installer reads, and the hand-over |
-| `src/tor_rules.c` | Torrent decisions that need no engine: when seeding ends, the write window, names, the share of the speed limit |
+| `src/tor_rules.c` | Torrent decisions that need no engine: when seeding ends, the write window, names, the share of the speed limit, what stays of a package that is not kept |
 | `src/torbox.c` | Magnet links through the user's TorBox account: what it downloads, and the file links it gives |
 | `tools/mk/deps.mk`, `src/deps/`, `tools/get-deps.sh` | The extraction libraries: how they are fetched and built |
-| `tools/mk/torrent.mk`, `tools/patch_libtorrent.py` | libtorrent, Boost's headers and OpenSSL: how they are built, and our two changes to libtorrent |
+| `tools/mk/torrent.mk`, `tools/patch_libtorrent.py` | libtorrent, Boost's headers and OpenSSL: how they are built, and our four changes to libtorrent |
 | `src/settings.c` | Speed limit and favourite folders |
 | `src/json.c` | Small JSON reader and writer for the API and the saved state |
 | `src/launcher.c` | Media tab tile (`PSDM00001`) |
