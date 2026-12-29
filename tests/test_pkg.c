@@ -72,12 +72,10 @@ static void make_ps4(const char *path, const char *title, const char *category)
 /* A small PNG: its signature and some bytes */
 static const unsigned char k_png[] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13, 'I', 'H', 'D', 'R', 1, 2, 3 };
 
-/* A PS5 package: the wrapper, then the header with a param.json and an icon0.png */
-static void make_ps5(const char *path)
+/* A PS5 package: the wrapper, then the header with a custom param.json and an icon0.png */
+static void make_ps5_json(const char *path, const char *json)
 {
     static unsigned char f[0x2000];
-    const char *json = "{\"titleId\":\"PPSA00001\",\"contentVersion\":\"01.002.000\",\"applicationDrmType\":\"standard\","
-                       "\"localizedParameters\":{\"en-US\":{\"titleName\":\"My \\\"PS5\\\" Game\"}}}";
     memset(f, 0, sizeof(f));
     memcpy(f, "\x7f" "FIH", 4);
     le(f + 0x58, 0x1000, 4);
@@ -99,6 +97,12 @@ static void make_ps5(const char *path)
         fwrite(f, 1, sizeof(f), o);
         fclose(o);
     }
+}
+
+static void make_ps5(const char *path)
+{
+    make_ps5_json(path, "{\"titleId\":\"PPSA00001\",\"contentVersion\":\"01.002.000\",\"applicationDrmType\":\"standard\","
+                        "\"localizedParameters\":{\"en-US\":{\"titleName\":\"My \\\"PS5\\\" Game\"}}}");
 }
 
 static int says(void (*json)(jb_t *), const char *text)
@@ -127,6 +131,16 @@ static void test_pkg_read_tells_games_updates_and_dlc(void)
     make_ps5(p);
     check(pkg_read(p, &i, err, sizeof(err)) && !strcmp(i.name, "My \"PS5\" Game") && !strcmp(i.title_id, "PPSA00001") &&
           !strcmp(i.version, "01.002.000") && !strcmp(i.kind, "game"), "a PS5 game");
+    make_ps5_json(p, "{\"titleId\":\"PPSA00001\",\"contentVersion\":\"01.002.000\",\"localizedParameters\":{"
+                     "\"defaultLanguage\":\"pt-BR\",\"ar-AE\":{\"titleName\":\"Arabic\"},"
+                     "\"en-US\":{\"titleName\":\"English\"},\"pt-BR\":{\"titleName\":\"Portugues\"}}}");
+    check(pkg_read(p, &i, err, sizeof(err)) && !strcmp(i.name, "Portugues"), "PS5 param.json prefers defaultLanguage");
+    make_ps5_json(p, "{\"titleId\":\"PPSA00001\",\"contentVersion\":\"01.002.000\",\"localizedParameters\":{"
+                     "\"ar-AE\":{\"titleName\":\"Arabic\"},\"en-US\":{\"titleName\":\"English\"}}}");
+    check(pkg_read(p, &i, err, sizeof(err)) && !strcmp(i.name, "English"), "PS5 param.json falls back to en-US before first entry");
+    make_ps5_json(p, "{\"titleId\":\"PPSA00001\",\"contentVersion\":\"01.002.000\",\"localizedParameters\":{"
+                     "\"ja-JP\":{\"titleName\":\"Japanese\"}}}");
+    check(pkg_read(p, &i, err, sizeof(err)) && !strcmp(i.name, "Japanese"), "PS5 param.json falls back to first titleName");
     FILE *f = fopen(p, "wb");
     if (f) {
         fprintf(f, "<!doctype html><html>not a package</html>");

@@ -141,12 +141,26 @@ static void read_sfo(const unsigned char *s, size_t n, pkg_info_t *info, char *c
     }
 }
 
-/* param.json, the PS5's. The name is inside one of its languages, so it is looked for as text. */
+/* param.json, the PS5's: prefers localizedParameters.defaultLanguage, then en-US / en-GB, then the first titleName. */
 static void read_param_json(const char *s, pkg_info_t *info)
 {
-    const char *p = strchr(s, '{'), *name = strstr(s, "\"titleName\"");
+    const char *p = strchr(s, '{');
     if (!p) return;
-    if (name && (name = strchr(name + 11, '"')) != NULL) json_str_at(name, info->name, sizeof(info->name));
+    const char *loc = json_get(p, "localizedParameters");
+    if (loc && *loc == '{') {
+        char def[32] = "";
+        json_str(loc, "defaultLanguage", def, sizeof(def));
+        const char *langs[] = { def, "en-US", "en-GB" };
+        for (size_t i = 0; i < sizeof(langs) / sizeof(langs[0]) && !info->name[0]; i++) {
+            if (!langs[i][0]) continue;
+            const char *entry = json_get(loc, langs[i]);
+            if (entry && *entry == '{') json_str(entry, "titleName", info->name, sizeof(info->name));
+        }
+    }
+    if (!info->name[0]) {
+        const char *name = strstr(s, "\"titleName\"");
+        if (name && (name = strchr(name + 11, '"')) != NULL) json_str_at(name, info->name, sizeof(info->name));
+    }
     json_str(p, "titleId", info->title_id, sizeof(info->title_id));
     json_str(p, "contentVersion", info->version, sizeof(info->version));
 }
