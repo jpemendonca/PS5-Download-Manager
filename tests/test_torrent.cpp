@@ -773,6 +773,66 @@ static void test_tor_pass_with_people_who_have_parts_the_start_comes_first(void)
     check(here < (long long)(start + (40 << 20)), "and did not wait for the rest");
 }
 
+static void test_tor_extra_packages_list_and_cleanup(void)
+{
+    /* arrange: a torrent with a streamed main package and two DLC packages in DLC/ */
+    fs::path src = g_root / "ex-src", to = g_root / "ex-to";
+    fs::create_directories(to);
+    std::string main_pkg = noise(2 << 20, 71), d1 = noise(100000, 72), d2 = noise(120000, 73);
+    put(src / "set/game.pkg", main_pkg);
+    put(src / "set/DLC/dlc1.pkg", d1);
+    put(src / "set/DLC/dlc2.pkg", d2);
+    std::vector<char> torrent = make_torrent(src / "set", lt::create_torrent::v1_only);
+    std::string hash = lt::aux::to_hex(lt::load_torrent_buffer(torrent).info_hashes.get_best());
+    other_t giver(GIVER, torrent, src, 25 << 20);
+    char err[200] = "";
+    int id = tor_add_data(torrent.data(), torrent.size(), to.c_str(), err, sizeof(err));
+    std::vector<int> all = indexes(id, {});
+    int f_game = indexes(id, {"set/game.pkg"}).at(0);
+    int f_d1 = indexes(id, {"set/DLC/dlc1.pkg"}).at(0);
+    int f_d2 = indexes(id, {"set/DLC/dlc2.pkg"}).at(0);
+    check(id > 0 && f_game >= 0 && f_d1 >= 0 && f_d2 >= 0, "multi-pkg torrent added");
+    check(tor_start(id, all.data(), (int)all.size(), to.c_str(), f_game, 0, err, sizeof(err)) == 1, "started without keeping main pkg");
+    tor_extra_t e;
+    check(tor_extra_next(hash.c_str(), -1, &e) == 0, "extras are not ready while downloading");
+
+    /* act: install main package and finish the two DLCs */
+    check(until([&] { return field(id, "peers") != "0" || field(id, "done") == field(id, "size"); }, [&] { giver.meet(); }), "giver connects");
+    check(read_back(hash, f_game, 0, 64 << 10, &giver, 20000) == main_pkg.substr(0, 64 << 10), "main start read");
+    tor_stream_handed(hash.c_str(), "");
+    check(until([&] { tor_stream_ended(hash.c_str(), 1); return field(id, "state") == "finished"; }, [&] { giver.meet(); }), "torrent finishes after main installed and DLCs fetched");
+    check(fs::exists(to / "set/DLC/dlc1.pkg") && fs::exists(to / "set/DLC/dlc2.pkg"), "both DLC files exist on disk");
+    std::string sj = state_json();
+    check(sj.find("dlc1.pkg") != std::string::npos && sj.find("dlc2.pkg") != std::string::npos && sj.find("\"pkgs\":[") != std::string::npos, "state json lists all extra pkgs");
+
+    /* assert: tor_extra_next enumerates both */
+    check(tor_extra_next(hash.c_str(), -1, &e) == 1 && !e.keep && !e.queued, "first extra returned");
+    int first = e.file;
+    check(tor_extra_next(hash.c_str(), first, &e) == 1 && !e.keep && !e.queued, "second extra returned");
+    int second = e.file;
+    check(tor_extra_next(hash.c_str(), second, &e) == 0, "no more extras");
+
+    /* queued state hides from pkgs list and survives restart */
+    tor_extra_state(hash.c_str(), first, TOR_EXTRA_QUEUED, 0);
+    std::string first_name = first == f_d1 ? "dlc1.pkg" : "dlc2.pkg";
+    std::string second_name = second == f_d1 ? "dlc1.pkg" : "dlc2.pkg";
+    sj = state_json();
+    check(sj.find(first_name) == std::string::npos && sj.find(second_name) != std::string::npos, "queued extra is omitted from pkgs list");
+    tor_stop();
+    start_ours();
+    check(tor_extra_next(hash.c_str(), -1, &e) == 1 && e.file == first && e.queued == 1, "queued extra state persists across restart");
+
+    /* removing both cleans files, empty DLC/ folder, and clears torrent path */
+    tor_extra_state(hash.c_str(), first, TOR_EXTRA_DONE, 1);
+    check(!fs::exists(to / "set/DLC" / first_name) && fs::exists(to / "set/DLC" / second_name), "first extra removed, second stays");
+    tor_extra_state(hash.c_str(), second, TOR_EXTRA_DONE, 1);
+    check(!fs::exists(to / "set/DLC" / second_name) && !fs::exists(to / "set/DLC"), "second extra and empty DLC folder removed");
+    check(field(id, "path").empty(), "torrent path clears when nothing remains");
+    tor_stop();
+    start_ours();
+    check(tor_extra_next(hash.c_str(), -1, &e) == 0 && field(id, "path").empty(), "done and gone state persist across restart");
+}
+
 static void test_tor_pass_room_is_for_what_passes(void)
 {
     /* arrange: a package larger than the drive */
@@ -816,6 +876,7 @@ static const case_t CASES[] = {
     {"pass_mid", test_tor_pass_stops_in_the_middle_leave_nothing},
     {"pass_room", test_tor_pass_room_is_for_what_passes},
     {"pass_crowd", test_tor_pass_with_people_who_have_parts_the_start_comes_first},
+    {"extras", test_tor_extra_packages_list_and_cleanup},
 };
 #define NCASES (sizeof(CASES) / sizeof(CASES[0]))
 

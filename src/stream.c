@@ -341,15 +341,64 @@ static void follow(const tor_stream_t *s)
         tor_stream_ended(s->hash, !strcmp(state, "done") ? 1 : !strcmp(state, "failed") ? 0 : -1);
 }
 
+/* Queues extra packages (updates, DLC) once the streamed one is installed and the torrent finished downloading them;
+ * when the streamed package was not kept, each extra package is removed once the PS5 confirms it is installed. */
+static void follow_extras(const tor_stream_t *s)
+{
+    long long got, total;
+    unsigned code;
+    if (!s->over) {
+        const char *st = pkg_progress(s->path, &got, &total, &code);
+        if (strcmp(st, "done") != 0) return;
+    }
+    tor_extra_t e;
+    for (int after = -1; g.running && tor_extra_next(s->hash, after, &e); after = e.file) {
+        const char *st = pkg_progress(e.path, &got, &total, &code);
+        const char *name = strrchr(e.path, '/');
+        name = name ? name + 1 : e.path;
+        if (!e.queued) {
+            if (!st[0]) {
+                char err[192] = "";
+                if (pkg_install(e.path, err, sizeof(err))) {
+                    log_line("stream: queued extra package %s", name);
+                    tor_extra_state(s->hash, e.file, e.keep ? TOR_EXTRA_DONE : TOR_EXTRA_QUEUED, 0);
+                } else if (strstr(err, "list is full")) {
+                    break;
+                } else if (strstr(err, "already being installed")) {
+                    tor_extra_state(s->hash, e.file, e.keep ? TOR_EXTRA_DONE : TOR_EXTRA_QUEUED, 0);
+                } else {
+                    log_line("stream: extra package %s not queued: %s", name, err);
+                    tor_extra_state(s->hash, e.file, TOR_EXTRA_DONE, 0);
+                }
+            } else if (!strcmp(st, "done")) {
+                tor_extra_state(s->hash, e.file, TOR_EXTRA_DONE, !e.keep);
+            } else if (!strcmp(st, "waiting") || !strcmp(st, "installing")) {
+                tor_extra_state(s->hash, e.file, e.keep ? TOR_EXTRA_DONE : TOR_EXTRA_QUEUED, 0);
+            } else {
+                tor_extra_state(s->hash, e.file, TOR_EXTRA_DONE, 0);
+            }
+        } else {
+            if (!strcmp(st, "done")) {
+                tor_extra_state(s->hash, e.file, TOR_EXTRA_DONE, 1);
+            } else if (!st[0] || !strcmp(st, "failed") || !strcmp(st, "unknown")) {
+                log_line("stream: extra package %s was not confirmed installed (%s), kept", name, st[0] ? st : "gone");
+                tor_extra_state(s->hash, e.file, TOR_EXTRA_DONE, 0);
+            }
+        }
+    }
+}
+
 static void *starter(void *arg)
 {
     (void)arg;
     static tor_stream_t s;
     while (g.running) {
         for (int i = 0; g.running && g.fd >= 0 && tor_stream_at(i, &s); i++) {
-            if (s.over || s.error[0]) continue;
-            if (s.handed && !s.keep) follow(&s);
-            if (!s.handed && s.going && s.ready >= (s.size < START_BYTES ? s.size : START_BYTES)) hand_over(&s);
+            if (!s.over && !s.error[0]) {
+                if (s.handed && !s.keep) follow(&s);
+                if (!s.handed && s.going && s.ready >= (s.size < START_BYTES ? s.size : START_BYTES)) hand_over(&s);
+            }
+            if (s.handed && !s.error[0]) follow_extras(&s);
         }
         for (int i = 0; i < 1000 / 100 && g.running; i++) sleep_ms(100);
     }

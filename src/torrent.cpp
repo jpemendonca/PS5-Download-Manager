@@ -123,7 +123,8 @@ enum leave_t { STAYS, SAVING, REMOVING };
 struct file_t {
     std::string path; /* in the torrent, cleaned; the first part is replaced by root */
     long long size = 0, done = 0;
-    bool want = true, pad = false;
+    bool want = true, pad = false, gone = false;
+    unsigned char extra = TOR_EXTRA_NONE;
 };
 
 struct tracker_t {
@@ -364,8 +365,12 @@ void save_list()
     for (auto &p : g.list) {
         tor_t const &t = *p;
         if (t.erase || t.hash.empty()) continue;
-        std::string want;
-        for (auto &f : t.files) want += f.want ? '1' : '0';
+        std::string want, extras, gone;
+        for (auto &f : t.files) {
+            want += f.want ? '1' : '0';
+            extras += (char)('0' + (f.extra <= TOR_EXTRA_DONE ? f.extra : TOR_EXTRA_NONE));
+            gone += f.gone ? '1' : '0';
+        }
         jb_printf(&b, "%s\n{\"id\":%d,\"state\":%d,\"paused\":%s,\"verify\":%s,\"goal\":%d,\"added\":%lld,\"finished\":%lld,\"have\":%lld,\"sent\":%lld,"
                   "\"sent_before\":%lld,\"stream\":%d,\"handed\":%s,\"keep\":%s,\"installed\":%s,\"read\":%lld,\"hash\":", first ? "" : ",", t.id,
                   (int)t.state, t.paused ? "true" : "false", t.verify ? "true" : "false", t.goal, t.added, t.finished, t.have, t.sent, t.sent_before,
@@ -385,7 +390,7 @@ void save_list()
         jb_str(&b, t.error.c_str());
         jb_printf(&b, ",\"stream_error\":");
         jb_str(&b, t.stream_error.c_str());
-        jb_printf(&b, ",\"want\":\"%s\"}", want.c_str());
+        jb_printf(&b, ",\"want\":\"%s\",\"extras\":\"%s\",\"gone\":\"%s\"}", want.c_str(), extras.c_str(), gone.c_str());
     }
     jb_printf(&b, "]}\n");
     if (!b.failed) write_file(g.list_file, b.buf, b.len);
@@ -411,8 +416,13 @@ bool take_info(tor_t &t, lt::torrent_info const &ti, std::string &err)
         return false;
     }
     char clean[FS_PATH_MAX];
-    std::vector<bool> want;
-    for (auto &f : t.files) want.push_back(f.want);
+    std::vector<bool> want, gone;
+    std::vector<unsigned char> extra;
+    for (auto &f : t.files) {
+        want.push_back(f.want);
+        extra.push_back(f.extra);
+        gone.push_back(f.gone);
+    }
     t.files.clear();
     t.piece_len = ti.piece_length();
     t.name = ti.name();
@@ -430,6 +440,8 @@ bool take_info(tor_t &t, lt::torrent_info const &ti, std::string &err)
         f.pad = fo.pad_file_at(i) || (fo.file_flags(i) & lt::file_storage::flag_symlink);
         size_t n = t.files.size();
         f.want = !f.pad && (n < want.size() ? want[n] : true);
+        f.extra = n < extra.size() ? extra[n] : TOR_EXTRA_NONE;
+        f.gone = n < gone.size() ? gone[n] : false;
         /* Two names can become the same one, and the drives do not tell upper from lower case */
         if (!f.pad) {
             std::string base = f.path;
@@ -1415,7 +1427,7 @@ void delete_files(tor_t const &t)
     struct stat st;
     std::set<std::string> dirs;
     for (size_t i = 0; i < t.files.size(); i++) {
-        if (t.files[i].pad || passes(t, i)) continue; /* a file with the name of a package that passes is not ours */
+        if (t.files[i].pad || passes(t, i) || t.files[i].gone) continue; /* a file with the name of a package that passes is not ours */
         std::string p = full_path(t, i);
         for (std::string d = p.substr(0, p.rfind('/')); d.size() > t.dir.size() && inside(d, t.dir); d = d.substr(0, d.rfind('/'))) dirs.insert(d);
         if (lstat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode) && unlink(p.c_str()) == 0) n++;
@@ -1723,7 +1735,7 @@ void load_list()
     g.map_port = json_bool(j, "map_port", 1) != 0;
     g.up_limit = std::max<long long>(0, json_num(j, "up_limit", UP_LIMIT_FIRST));
     g.ratio = (int)std::max<long long>(TOR_GOAL_FOREVER, json_num(j, "ratio", 100));
-    std::vector<char> want(TOR_FILES_MAX + 1);
+    std::vector<char> want(TOR_FILES_MAX + 1), extras(TOR_FILES_MAX + 1), gone(TOR_FILES_MAX + 1);
     for (const char *p = json_get(j, "torrents"); p && (p = json_next(p, &item)) != NULL;) {
         char hash[80], text[FS_PATH_MAX];
         auto tp = std::make_unique<tor_t>();
@@ -1755,13 +1767,20 @@ void load_list()
         if (json_str(item, "why", text, sizeof(text))) t.why = text;
         if (json_str(item, "error", text, sizeof(text))) t.error = text;
         json_str(item, "want", want.data(), want.size());
+        extras[0] = 0;
+        gone[0] = 0;
+        json_str(item, "extras", extras.data(), extras.size());
+        json_str(item, "gone", gone.data(), gone.size());
         lt::error_code ec;
         std::string err;
         if (read_file(resume_path(t), res, TOR_FILE_MAX * 4)) {
             lt::add_torrent_params a = lt::read_resume_data(res, ec, limits());
-            for (const char *w = want.data(); *w; w++) {
+            size_t ne = strlen(extras.data()), ng = strlen(gone.data()), idx = 0;
+            for (const char *w = want.data(); *w; w++, idx++) {
                 file_t f;
                 f.want = *w == '1';
+                if (idx < ne && extras[idx] >= '0' && extras[idx] <= '2') f.extra = (unsigned char)(extras[idx] - '0');
+                if (idx < ng) f.gone = gone[idx] == '1';
                 t.files.push_back(f);
             }
             if (!ec && a.ti && take_info(t, *a.ti, err)) {
@@ -1777,14 +1796,14 @@ void load_list()
     }
 }
 
-/* The first wanted file the PS5 can install, and the first that can be extracted */
-void useful(tor_t const &t, std::string &pkg, std::string &arc)
+/* Every wanted file the PS5 can install, and the first that can be extracted */
+void useful(tor_t const &t, std::vector<std::string> &pkgs, std::string &arc)
 {
     char ext[16];
     for (size_t i = 0; i < t.files.size(); i++) {
-        if (!t.files[i].want || passes(t, i)) continue;
+        if (!t.files[i].want || passes(t, i) || t.files[i].gone) continue;
         ext_of(t.files[i].path, ext, sizeof(ext));
-        if (pkg.empty() && !strcasecmp(ext, "pkg")) pkg = full_path(t, i);
+        if (!strcasecmp(ext, "pkg") && t.files[i].extra != TOR_EXTRA_QUEUED) pkgs.push_back(full_path(t, i));
         std::string const &p = t.files[i].path;
         bool later = p.size() > 11 && strstr(p.c_str(), ".part") && !strstr(p.c_str(), ".part1.") && !strstr(p.c_str(), ".part01.") && !strstr(p.c_str(), ".part001.");
         if (arc.empty() && !later && (!strcasecmp(ext, "rar") || !strcasecmp(ext, "zip") || !strcasecmp(ext, "7z") || !strcmp(ext, "001"))) arc = full_path(t, i);
@@ -1922,17 +1941,30 @@ int tor_start(int id, const int *files, int n, const char *dir, int stream, int 
             return 0;
         }
         if (stream >= 0 && !can_stream(*t, stream, to, want, err, errn)) return 0;
-        /* The PS5 installs to its own storage: a package on it needs room twice. One that is not kept needs room for what
-         * is on its way, and for the installed game. */
+        /* The PS5 installs to its own storage: packages on it need room twice. One that is not kept needs room for what
+         * is on its way, and for the installed game (plus any extra packages chosen). */
         bool pass = stream >= 0 && !keep;
         std::vector<bool> stay = want;
-        long long size = stream >= 0 ? t->files[(size_t)stream].size : 0, more = inside(to, "/data") ? size : 0;
+        long long size = stream >= 0 ? t->files[(size_t)stream].size : 0, pkgs_size = 0;
+        if (stream >= 0) {
+            char ext[16];
+            for (size_t i = 0; i < want.size(); i++) {
+                if (!want[i] || t->files[i].size <= 0) continue;
+                ext_of(t->files[i].path, ext, sizeof(ext));
+                if (!strcasecmp(ext, "pkg")) pkgs_size += t->files[i].size;
+            }
+        }
+        long long more = inside(to, "/data") ? pkgs_size : 0;
         if (pass) {
             stay[(size_t)stream] = false;
             more += tor_hold_room(size, g.unit);
         }
         if (!fits(*t, to, stay, more, err, errn)) return 0;
-        for (size_t i = 0; i < want.size(); i++) t->files[i].want = want[i];
+        for (size_t i = 0; i < want.size(); i++) {
+            t->files[i].want = want[i];
+            t->files[i].extra = TOR_EXTRA_NONE;
+            t->files[i].gone = false;
+        }
         t->dir = to;
         t->stream = stream >= 0 ? stream : -1;
         t->handed = t->installed = false;
@@ -2097,14 +2129,15 @@ void tor_state_json(jb_t *b)
     for (auto &p : g.list) {
         tor_t const &t = *p;
         if (t.erase) continue;
-        std::string pkg, arc;
+        std::vector<std::string> pkgs;
+        std::string arc;
         bool have_files = (t.state == SEED || t.state == DONE) && t.why != "deleted" && t.why != "missing";
-        if (have_files) useful(t, pkg, arc);
+        if (have_files) useful(t, pkgs, arc);
         int nfiles = 0;
         bool stays = false;
         for (size_t i = 0; i < t.files.size(); i++) {
             nfiles += !t.files[i].pad;
-            stays |= t.files[i].want && !passes(t, i);
+            stays |= t.files[i].want && !passes(t, i) && !t.files[i].gone;
         }
         const char *sub = t.no_drive && belongs(t) ? "no_drive" : t.verify || t.check_pct >= 0 ? "checking" : t.paused ? "paused"
                           : t.queued ? "queued" : t.state == DOWN && t.peers == 0 && now - t.last_data > 20000 ? "no_peers" : "";
@@ -2124,8 +2157,13 @@ void tor_state_json(jb_t *b)
         jb_printf(b, ",\"error\":");
         jb_str(b, t.error.c_str());
         jb_printf(b, ",\"pkg\":");
-        jb_str(b, pkg.c_str());
-        jb_printf(b, ",\"arc\":");
+        jb_str(b, pkgs.empty() ? "" : pkgs[0].c_str());
+        jb_printf(b, ",\"pkgs\":[");
+        for (size_t i = 0; i < pkgs.size(); i++) {
+            if (i) jb_printf(b, ",");
+            jb_str(b, pkgs[i].c_str());
+        }
+        jb_printf(b, "],\"arc\":");
         jb_str(b, arc.c_str());
         jb_printf(b, "}");
     }
@@ -2326,6 +2364,70 @@ void tor_stream_ended(const char *hash, int how)
     else if (how > 0 && quiet > QUIET_MS) was_installed(*t);
     else if (how < 0 && quiet > LOST_MS && !t->paused) not_installed(*t, "the PS5 stopped asking for the package");
     g.wake.notify_all();
+}
+
+int tor_extra_next(const char *hash, int after_file, tor_extra_t *out)
+{
+    guard l(g.lock);
+    tor_t *t = find_hash(hash);
+    if (!t || t->erase || t->stream < 0 || !t->handed || !t->stream_error.empty() || (t->state != SEED && t->state != DONE) || t->why == "deleted" || t->why == "missing")
+        return 0;
+    char ext[16];
+    for (size_t i = (size_t)std::max(0, after_file + 1); i < t->files.size(); i++) {
+        file_t const &f = t->files[i];
+        if ((int)i == t->stream || !f.want || f.pad || f.size <= 0 || f.gone || f.extra == TOR_EXTRA_DONE) continue;
+        ext_of(f.path, ext, sizeof(ext));
+        if (strcasecmp(ext, "pkg") != 0) continue;
+        memset(out, 0, sizeof(*out));
+        out->id = t->id;
+        out->file = (int)i;
+        out->keep = t->keep;
+        out->queued = f.extra == TOR_EXTRA_QUEUED;
+        snprintf(out->hash, sizeof(out->hash), "%s", t->hash.c_str());
+        snprintf(out->path, sizeof(out->path), "%s", full_path(*t, i).c_str());
+        return 1;
+    }
+    return 0;
+}
+
+void tor_extra_state(const char *hash, int file, int state, int remove)
+{
+    std::string p, dir, t_tag, name;
+    bool do_remove = false;
+    {
+        guard l(g.lock);
+        tor_t *t = find_hash(hash);
+        if (!t || file < 0 || (size_t)file >= t->files.size() || file == t->stream) return;
+        t->files[(size_t)file].extra = (unsigned char)(state >= TOR_EXTRA_NONE && state <= TOR_EXTRA_DONE ? state : TOR_EXTRA_NONE);
+        g.list_dirty = true;
+        if (remove && !t->keep && !t->files[(size_t)file].gone) {
+            do_remove = true;
+            p = full_path(*t, (size_t)file);
+            dir = t->dir;
+            t_tag = tag(*t);
+            name = t->files[(size_t)file].path;
+        }
+        g.wake.notify_all();
+    }
+    if (!do_remove) return;
+    struct stat st;
+    int existed = lstat(p.c_str(), &st) == 0;
+    int gone = !existed || (S_ISREG(st.st_mode) && unlink(p.c_str()) == 0);
+    if (gone && existed) {
+        for (std::string d = p.substr(0, p.rfind('/')); d.size() > dir.size() && inside(d, dir); d = d.substr(0, d.rfind('/')))
+            if (rmdir(d.c_str()) != 0) break;
+        fs_tell_changed(p.c_str(), NULL);
+        log_line("torrent %s: extra package installed and removed: %s", t_tag.c_str(), name.c_str());
+    }
+    if (gone) {
+        guard l(g.lock);
+        tor_t *t = find_hash(hash);
+        if (t && (size_t)file < t->files.size()) {
+            t->files[(size_t)file].gone = true;
+            g.list_dirty = true;
+            g.wake.notify_all();
+        }
+    }
 }
 
 int tor_read(const char *hash, int file, long long off, void *buf, size_t n, long long want, int (*gone)(void *), void *ctx)

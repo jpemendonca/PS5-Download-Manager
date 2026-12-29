@@ -26,6 +26,15 @@ static volatile int g_kept = 1, g_over, g_ends, g_how; /* a package that is not 
 static const char *volatile g_progress = "installing";
 static char g_url[PKG_URL_MAX];
 
+/* stand-in state for extra packages */
+#define MAX_EXTRAS 2
+static struct {
+    int on, state, queued, keep, installs, remove_calls, removed;
+    char path[64];
+    const char *volatile progress;
+} g_ex[MAX_EXTRAS];
+static volatile int g_ex_on, g_ex_full;
+
 static void check(int ok, const char *what)
 {
     g_checks++;
@@ -101,11 +110,58 @@ int pkg_install_stream(const char *path, const char *url, long long size, int (*
 
 const char *pkg_progress(const char *path, long long *got, long long *total, unsigned *code)
 {
-    (void)path;
     *got = 3;
     *total = 4;
     *code = 0;
+    for (int i = 0; i < MAX_EXTRAS; i++)
+        if (g_ex[i].on && !strcmp(path, g_ex[i].path)) return g_ex[i].progress;
     return g_progress;
+}
+
+int pkg_install(const char *path, char *err, size_t errn)
+{
+    for (int i = 0; i < MAX_EXTRAS; i++) {
+        if (!g_ex[i].on || strcmp(path, g_ex[i].path) != 0) continue;
+        g_ex[i].installs++;
+        if (g_ex_full) {
+            snprintf(err, errn, "the list is full");
+            return 0;
+        }
+        g_ex[i].progress = "installing";
+        return 1;
+    }
+    snprintf(err, errn, "not found");
+    return 0;
+}
+
+int tor_extra_next(const char *hash, int after_file, tor_extra_t *out)
+{
+    if (!g_ex_on || strcmp(hash, HASH) != 0) return 0;
+    for (int i = 0; i < MAX_EXTRAS; i++) {
+        int file = 10 + i;
+        if (!g_ex[i].on || file <= after_file || g_ex[i].state == TOR_EXTRA_DONE) continue;
+        memset(out, 0, sizeof(*out));
+        out->id = 7;
+        out->file = file;
+        out->keep = g_ex[i].keep;
+        out->queued = g_ex[i].state == TOR_EXTRA_QUEUED;
+        snprintf(out->hash, sizeof(out->hash), HASH);
+        snprintf(out->path, sizeof(out->path), "%s", g_ex[i].path);
+        return 1;
+    }
+    return 0;
+}
+
+void tor_extra_state(const char *hash, int file, int state, int remove)
+{
+    if (strcmp(hash, HASH) != 0) return;
+    int i = file - 10;
+    if (i < 0 || i >= MAX_EXTRAS) return;
+    g_ex[i].state = state;
+    if (remove) {
+        g_ex[i].remove_calls++;
+        g_ex[i].removed = 1;
+    }
 }
 
 /* ---------- a client ---------- */
@@ -285,6 +341,52 @@ static void test_stream_package_not_kept_its_end_is_told(void)
     g_progress = "installing";
 }
 
+static void test_stream_extra_packages_are_queued_and_cleaned_up(void)
+{
+    /* arrange: main package still installing, keep = 1 */
+    memset(g_ex, 0, sizeof(g_ex));
+    g_handed = 1;
+    g_over = 0;
+    g_kept = 1;
+    g_progress = "installing";
+    g_ex_full = 0;
+    g_ex[0].on = 1; g_ex[0].keep = 1; g_ex[0].progress = ""; snprintf(g_ex[0].path, sizeof(g_ex[0].path), "/data/DLC/a.pkg");
+    g_ex[1].on = 1; g_ex[1].keep = 1; g_ex[1].progress = ""; snprintf(g_ex[1].path, sizeof(g_ex[1].path), "/data/DLC/b.pkg");
+    g_ex_on = 1;
+    sleep_ms(1300);
+    /* assert: nothing queued while main package is not done */
+    check(g_ex[0].installs == 0 && g_ex[1].installs == 0, "extras wait until the main package is done");
+
+    /* act: main done, first list full -> retried later */
+    g_ex_full = 1;
+    g_progress = "done";
+    sleep_ms(1300);
+    check(g_ex[0].installs >= 1 && g_ex[0].state == TOR_EXTRA_NONE && g_ex[1].installs == 0, "full queue stops and retries");
+    g_ex_full = 0;
+    for (int i = 0; i < 60 && (g_ex[0].state != TOR_EXTRA_DONE || g_ex[1].state != TOR_EXTRA_DONE); i++) sleep_ms(50);
+    check(g_ex[0].state == TOR_EXTRA_DONE && g_ex[1].state == TOR_EXTRA_DONE, "with keep, extras are queued once and marked done");
+    check(g_ex[0].remove_calls == 0 && g_ex[1].remove_calls == 0, "with keep, extras are not removed");
+
+    /* act: keep = 0, over = 1 -> queued, then done removes and failed keeps */
+    memset(g_ex, 0, sizeof(g_ex));
+    g_kept = 0;
+    g_over = 1;
+    g_ex[0].on = 1; g_ex[0].keep = 0; g_ex[0].progress = ""; snprintf(g_ex[0].path, sizeof(g_ex[0].path), "/data/DLC/c.pkg");
+    g_ex[1].on = 1; g_ex[1].keep = 0; g_ex[1].progress = ""; snprintf(g_ex[1].path, sizeof(g_ex[1].path), "/data/DLC/d.pkg");
+    for (int i = 0; i < 60 && (g_ex[0].state != TOR_EXTRA_QUEUED || g_ex[1].state != TOR_EXTRA_QUEUED); i++) sleep_ms(50);
+    check(g_ex[0].state == TOR_EXTRA_QUEUED && g_ex[1].state == TOR_EXTRA_QUEUED, "without keep, extras are queued to be followed");
+    g_ex[0].progress = "done";
+    g_ex[1].progress = "failed";
+    for (int i = 0; i < 60 && (g_ex[0].state != TOR_EXTRA_DONE || g_ex[1].state != TOR_EXTRA_DONE); i++) sleep_ms(50);
+    check(g_ex[0].removed == 1 && g_ex[0].remove_calls == 1, "without keep, a done extra is removed");
+    check(g_ex[1].removed == 0 && g_ex[1].remove_calls == 0, "without keep, a failed extra is kept");
+
+    g_ex_on = 0;
+    g_over = 0;
+    g_kept = 1;
+    g_progress = "installing";
+}
+
 static void test_stream_stop_hangs_up_on_who_waits(void)
 {
     /* arrange */
@@ -337,6 +439,7 @@ int main(void)
     g_handed = 0;
     test_stream_package_goes_to_the_installer_once_its_start_is_here();
     test_stream_package_not_kept_its_end_is_told();
+    test_stream_extra_packages_are_queued_and_cleaned_up();
     test_stream_stop_hangs_up_on_who_waits();
     printf("test_stream: %d checks, %d failures\n", g_checks, g_failures);
     return g_failures != 0;

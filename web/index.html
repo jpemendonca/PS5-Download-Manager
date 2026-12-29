@@ -3047,10 +3047,11 @@ async function chooseTorrent(id) {
     passRow.appendChild(passTick); passRow.appendChild(el("span", "", t("tor_pass")));
     const tell = function () {
       const list = ticked(d.files, on), size = sizeOf(list), pkg = livePkg(list, dir);
-      /* The PS5 installs to its own storage: a package kept there needs room twice. One that is not kept needs room only
-       * for what is on its way. */
+      const pkgsSize = sizeOf(list.filter(function (f) { return /\.pkg$/i.test(f.path) && f.size > 0; }));
+      /* The PS5 installs to its own storage: packages kept there need room twice. One that is not kept needs room only
+       * for what is on its way (plus any extra packages chosen). */
       const hold = pkg ? Math.min(pkg.size, d.hold) : 0;
-      const more = pkg && live ? ((dir + "/").indexOf("/data/") === 0 ? pkg.size : 0) + (pass ? hold - pkg.size : 0) : 0;
+      const more = pkg && live ? ((dir + "/").indexOf("/data/") === 0 ? pkgsSize : 0) + (pass ? hold - pkg.size : 0) : 0;
       liveRow.hidden = !pkg; liveHint.hidden = passRow.hidden = !pkg || !live;
       liveHint.textContent = pkg ? t(pass ? "tor_pass_hint" : "tor_live_hint", { name: baseName(pkg.path), size: fmtBytes(hold) }) : "";
       sum.textContent = t("tor_sel", { n: list.length, total: d.files.length, size: fmtBytes(size), free: root ? fmtBytes(root.free) : "?" }) +
@@ -3180,7 +3181,8 @@ function torrentBox(x) {
   /* What the PS5 says of a package that is not kept may be of an earlier try, once this one is over */
   if (live && (x.keep || down || (failed && live.state === "failed"))) liveNote(box, live, x.keep);
   if (x.state === "choosing") a.appendChild(actionBtn(t("tor_choose"), function () { chooseTorrent(x.id); }, "primary"));
-  if (x.pkg && !taken) a.appendChild(actionBtn(t("install"), function () { installPkgs([x.pkg]); }, "primary"));
+  const pkgs = x.pkgs && x.pkgs.length ? x.pkgs : x.pkg ? [x.pkg] : [];
+  if (pkgs.length && !taken) a.appendChild(actionBtn(t("install"), function () { installPkgs(pkgs); }, "primary"));
   if (x.arc) a.appendChild(actionBtn(t("extract"), function () { extractFile(x.arc); }, "primary"));
   if (seed) a.appendChild(actionBtn(t("tor_stop"), say("seed", { on: false })));
   if (done && x.keep && x.why !== "deleted" && x.why !== "missing" && x.why !== "moved") a.appendChild(actionBtn(t("tor_again"), say("seed", { on: true })));

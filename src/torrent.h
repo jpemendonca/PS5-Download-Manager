@@ -105,6 +105,25 @@ void tor_stream_handed(const char *hash, const char *error);
  * installed, 0 for failed, -1 when the PS5 does not say. The torrent ends, and what was left of the package goes. */
 void tor_stream_ended(const char *hash, int how);
 
+/* How an extra package of a streamed torrent stands */
+enum { TOR_EXTRA_NONE = 0, TOR_EXTRA_QUEUED = 1, TOR_EXTRA_DONE = 2 };
+
+typedef struct {
+    int id, file;          /* the torrent, and this extra package's index in it */
+    char hash[80];
+    char path[1024];       /* where the package is on the drive */
+    int keep;              /* 1: stays on the drive; 0: delete once the PS5 has installed it */
+    int queued;            /* 1: already given to pkg_install, waiting for the PS5 to finish */
+} tor_extra_t;
+
+/* The next extra package (after after_file, -1 for the first) ready to be queued or followed once the streamed
+ * package has been installed and the torrent is finished or seeding. Returns 0 when there are no more. */
+int tor_extra_next(const char *hash, int after_file, tor_extra_t *out);
+
+/* Records an extra package's state (TOR_EXTRA_*). With remove on a torrent that does not keep its package, deletes the
+ * file and empty parent folders inside the torrent's folder. */
+void tor_extra_state(const char *hash, int file, int state, int remove);
+
 /* Reads up to n bytes of that package at off, waiting for them to arrive. want is how many the caller needs from off
  * on: they are asked for before the rest of the torrent. gone (called every quarter of a second, with the list locked)
  * returns 1 to give up. Returns how many bytes were read, or -1. */
