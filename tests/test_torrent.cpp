@@ -854,6 +854,46 @@ static void test_tor_pass_room_is_for_what_passes(void)
     until([&] { return field(id, "state") == "gone"; });
 }
 
+static void test_tor_start_slow_peer_does_not_hold_up_ready(void)
+{
+    const size_t size = 24 << 20;
+    const long long want_ready = 1 << 20;
+    fs::path src = g_root / "start-src";
+    put(src / "game/game.pkg", noise(size, 91));
+    lt::create_torrent ct(lt::list_files((src / "game").string()), 256 * 1024, lt::create_torrent::v1_only);
+    lt::set_piece_hashes(ct, src.string());
+    std::vector<char> torrent = ct.generate_buf();
+
+    for (int keep : {1, 0}) {
+        fs::path to = g_root / (keep ? "start-keep" : "start-pass");
+        size_t log_pos = fs::exists(g_root / "log.txt") ? (size_t)fs::file_size(g_root / "log.txt") : 0;
+        other_t slow(TAKER + 1 + keep * 2, torrent, src, 512);
+        char err[200] = "";
+        fs::create_directories(to);
+        int id = tor_add_data(torrent.data(), torrent.size(), to.c_str(), err, sizeof(err));
+        check(id > 0, "slow-start torrent added");
+        std::vector<int> f_pkg_v = indexes(id, {"game/game.pkg"});
+        check(f_pkg_v.size() == 1, "found game/game.pkg index");
+        int f_pkg = f_pkg_v.at(0);
+        check(tor_start(id, &f_pkg, 1, to.c_str(), f_pkg, keep, err, sizeof(err)) == 1, "slow-start torrent started");
+        check(until([&] { return field(id, "peers") == "1"; }, [&] { slow.meet(); }), "slow peer connects first");
+        sleep_ms(1500);
+        /* 2 MB/s takes ~12 s for 24 MB, so end-game mode cannot unblock piece 0 before the 5 s deadline fires */
+        other_t fast(TAKER + 2 + keep * 2, torrent, src, 2 << 20);
+        long long t0 = now_ms();
+        tor_stream_t s{};
+        bool ok = until([&] { return tor_stream_at(0, &s) && s.ready >= want_ready; }, [&] { fast.meet(); slow.meet(); }, 15);
+        long long took = now_ms() - t0;
+        printf("  keep=%d: ready=%lld/%zu in %lld ms\n", keep, s.ready, size, took);
+        check(ok, keep ? "keep=1: ready unblocks despite slow peer" : "keep=0: ready unblocks despite slow peer");
+        std::string log = slurp(g_root / "log.txt");
+        check(log.find("held up at start, asking others", log_pos) != std::string::npos,
+              keep ? "keep=1: logged asking others at start" : "keep=0: logged asking others at start");
+        tor_remove(id, 1);
+        check(until([&] { return field(id, "state") == "gone"; }), "slow-start torrent removed");
+    }
+}
+
 typedef struct {
     const char *name;
     void (*fn)(void);
@@ -874,6 +914,7 @@ static const case_t CASES[] = {
     {"live", test_tor_read_package_is_given_while_it_arrives},
     {"live_lost", test_tor_read_giver_leaves_and_another_comes},
     {"live_crowd", test_tor_read_with_people_who_have_parts_the_start_comes_first},
+    {"live_start", test_tor_start_slow_peer_does_not_hold_up_ready},
     {"pass", test_tor_pass_package_goes_through_and_nothing_stays},
     {"pass_mid", test_tor_pass_stops_in_the_middle_leave_nothing},
     {"pass_room", test_tor_pass_room_is_for_what_passes},

@@ -181,6 +181,9 @@ struct tor_t {
     bool installed = false;   /* not kept, and the PS5 is done with it */
     pass_t pass;
     std::set<int> hurried;    /* pieces asked for before the others, for a reader */
+    int front_piece = -1;     /* first missing piece of the package before hand-over */
+    long long front_at = 0;
+    int front_tries = 0;
 
     int down = 0, up = 0, peers = 0, seeds = 0, check_pct = -1;
     bool queued = false, incoming = false;
@@ -796,6 +799,9 @@ void enter(tor_t &t)
     t.adding = true;
     t.flushing = false;
     t.hurried.clear();
+    t.front_piece = -1;
+    t.front_at = 0;
+    t.front_tries = 0;
     t.first_at = t.saved_at = t.last_data = now_ms();
     t.check_pct = -1;
     t.ask_wait = ASK_FIRST_MS;
@@ -847,6 +853,60 @@ int order_from(tor_t &t, int first, long long now)
     return near ? tor_first_missing(t.map.data(), k.hi, k.lo) : first;
 }
 
+/* Asks the fastest peer that does not already hold each missing block of a stalled piece, on libtorrent's own thread.
+ * libtorrent's set_piece_deadline() skips already-requested pieces while m_average_piece_time is 0 and skips busy fast
+ * peers whose download_queue_time exceeds 2 s (default request_queue_time is 3 s). */
+void ask_others(tor_t &t, int piece)
+{
+    std::weak_ptr<lt::aux::torrent> inside = t.h.native_handle();
+    boost::asio::post(g.ses->get_context(), [inside, piece] {
+        try {
+            auto in = inside.lock();
+            if (!in || in->is_aborted() || !in->valid_metadata() || !in->has_picker() || in->upload_mode() || in->is_seed()) return;
+            lt::piece_index_t p(piece);
+            if (p < lt::piece_index_t(0) || p >= in->torrent_file().end_piece() || in->have_piece(p)) return;
+            if (in->picker().piece_priority(p) == lt::dont_download) return;
+            std::vector<lt::aux::peer_connection *> peers;
+            for (lt::aux::peer_connection *c : *in) {
+                if (c->type() != lt::connection_type::bittorrent || !c->can_request_time_critical() || !c->has_piece(p)) continue;
+                peers.push_back(c);
+            }
+            if (peers.empty()) return;
+            std::sort(peers.begin(), peers.end(), [](lt::aux::peer_connection const *a, lt::aux::peer_connection const *b) {
+                return a->download_queue_time(16 * 1024) < b->download_queue_time(16 * 1024);
+            });
+            int nblocks = in->picker().blocks_in_piece(p);
+            std::set<lt::aux::peer_connection *> asked;
+            for (int b = 0; b < nblocks; b++) {
+                lt::piece_block pb(p, b);
+                if (in->picker().is_downloaded(pb)) continue;
+                bool busy = in->picker().is_requested(pb);
+                for (lt::aux::peer_connection *c : peers) {
+                    auto const &dq = c->download_queue();
+                    auto const &rq = c->request_queue();
+                    auto same = [&](lt::aux::pending_block const &x) { return x.block == pb; };
+                    if (std::any_of(dq.begin(), dq.end(), same)) continue;
+                    if (std::any_of(rq.begin(), rq.end(), same)) {
+                        if (c->make_time_critical(pb)) {
+                            asked.insert(c);
+                            break;
+                        }
+                        continue;
+                    }
+                    auto flags = lt::aux::peer_connection::time_critical | (busy ? lt::aux::peer_connection::busy : lt::aux::request_flags_t{});
+                    if (c->add_request(pb, flags)) {
+                        asked.insert(c);
+                        break;
+                    }
+                }
+            }
+            for (lt::aux::peer_connection *c : asked) c->send_block_requests();
+        } catch (std::exception const &e) {
+            log_line("torrent: error while asking others for a piece: %s", e.what());
+        }
+    });
+}
+
 /* The package goes first, in order. Said again every second: libtorrent takes no range before a torrent runs, and does
  * not tell. */
 void package_first(tor_t &t, long long now)
@@ -854,6 +914,22 @@ void package_first(tor_t &t, long long now)
     int first, last;
     span_of(t, t.stream, 0, t.files[(size_t)t.stream].size, &first, &last);
     first = tor_first_missing(t.map.data(), last + 1, first);
+    if (!t.handed && !t.queued && t.peers > 0 && first <= last) {
+        if (first != t.front_piece) {
+            t.front_piece = first;
+            t.front_at = now;
+            t.front_tries = 0;
+        } else if (t.front_tries < 3 && now - t.front_at > URGENT_MS) {
+            if (t.front_tries == 0) log_line("torrent %s: piece %d held up at start, asking others", tag(t).c_str(), first);
+            t.front_tries++;
+            t.front_at = now;
+            ask_others(t, first);
+        }
+    } else {
+        t.front_piece = -1;
+        t.front_at = 0;
+        t.front_tries = 0;
+    }
     if (by_order(t)) first = order_from(t, first, now);
     if (first <= last) t.h.set_sequential_range(lt::piece_index_t(first), lt::piece_index_t(last));
 }
@@ -1968,6 +2044,9 @@ int tor_start(int id, const int *files, int n, const char *dir, int stream, int 
         t->dir = to;
         t->stream = stream >= 0 ? stream : -1;
         t->handed = t->installed = false;
+        t->front_piece = -1;
+        t->front_at = 0;
+        t->front_tries = 0;
         t->keep = !pass;
         t->pass = pass_t();
         t->stream_error.clear();
@@ -2347,6 +2426,9 @@ void tor_stream_handed(const char *hash, const char *error)
     tor_t *t = find_hash(hash);
     if (!t || t->stream < 0) return;
     t->handed = !error[0];
+    t->front_piece = -1;
+    t->front_at = 0;
+    t->front_tries = 0;
     g.list_dirty = true;
     log_line("torrent %s: %s%s", tag(*t).c_str(), error[0] ? "its package is not installed while it arrives: " : "the PS5 has its package to install while it arrives", error);
     /* Without the installation there is nothing to download a package for that is not kept */
@@ -2438,8 +2520,8 @@ int tor_read(const char *hash, int file, long long off, void *buf, size_t n, lon
 {
     try {
         guard l(g.lock);
-        long long since = now_ms();
-        for (bool urgent = false;;) {
+        long long since = now_ms(), asked_at = since;
+        for (int tries = 0;;) {
             tor_t *t = g.running ? streamed(hash, file) : nullptr;
             if (!t || (t->state == DOWN && t->in_order) || off < 0 || off >= t->files[(size_t)file].size) return -1;
             if (!t->keep && (t->installed || (t->state == FAILED && !t->handed))) return -1;
@@ -2476,10 +2558,10 @@ int tor_read(const char *hash, int file, long long off, void *buf, size_t n, lon
                     if (!b || now - b->asked > READ_RETRY_MS) ask_piece(*t, piece, now);
                 } else {
                     if (by_order(*t)) t->pass.waits[piece] = now;
-                    if (!urgent && now - since > URGENT_MS && !t->queued) {
-                        urgent = true;
-                        t->h.set_piece_deadline(lt::piece_index_t(piece), 0);
-                        if (by_order(*t)) t->h.piece_priority(lt::piece_index_t(piece), lt::default_priority); /* that made it top */
+                    if (tries < 3 && now - asked_at > URGENT_MS && !t->queued) {
+                        tries++;
+                        asked_at = now;
+                        ask_others(*t, piece);
                     }
                 }
             }
