@@ -2366,16 +2366,18 @@ void tor_stream_ended(const char *hash, int how)
     g.wake.notify_all();
 }
 
-int tor_extra_next(const char *hash, int after_file, tor_extra_t *out)
+int tor_extra_next(const char *hash, int after_file, int all, tor_extra_t *out)
 {
     guard l(g.lock);
     tor_t *t = find_hash(hash);
-    if (!t || t->erase || t->stream < 0 || !t->handed || !t->stream_error.empty() || (t->state != SEED && t->state != DONE) || t->why == "deleted" || t->why == "missing")
+    if (!t || t->erase || t->stream < 0) return 0;
+    if (!all && (!t->handed || !t->stream_error.empty() || (t->state != SEED && t->state != DONE) || t->why == "deleted" || t->why == "missing"))
         return 0;
     char ext[16];
     for (size_t i = (size_t)std::max(0, after_file + 1); i < t->files.size(); i++) {
         file_t const &f = t->files[i];
-        if ((int)i == t->stream || !f.want || f.pad || f.size <= 0 || f.gone || f.extra == TOR_EXTRA_DONE) continue;
+        if ((int)i == t->stream || !f.want || f.pad || f.size <= 0) continue;
+        if (!all && (f.gone || f.extra == TOR_EXTRA_DONE)) continue;
         ext_of(f.path, ext, sizeof(ext));
         if (strcasecmp(ext, "pkg") != 0) continue;
         memset(out, 0, sizeof(*out));
@@ -2383,6 +2385,8 @@ int tor_extra_next(const char *hash, int after_file, tor_extra_t *out)
         out->file = (int)i;
         out->keep = t->keep;
         out->queued = f.extra == TOR_EXTRA_QUEUED;
+        out->state = f.extra;
+        out->gone = f.gone;
         snprintf(out->hash, sizeof(out->hash), "%s", t->hash.c_str());
         snprintf(out->path, sizeof(out->path), "%s", full_path(*t, i).c_str());
         return 1;

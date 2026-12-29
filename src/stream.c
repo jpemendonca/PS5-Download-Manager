@@ -352,7 +352,7 @@ static void follow_extras(const tor_stream_t *s)
         if (strcmp(st, "done") != 0) return;
     }
     tor_extra_t e;
-    for (int after = -1; g.running && tor_extra_next(s->hash, after, &e); after = e.file) {
+    for (int after = -1; g.running && tor_extra_next(s->hash, after, 0, &e); after = e.file) {
         const char *st = pkg_progress(e.path, &got, &total, &code);
         const char *name = strrchr(e.path, '/');
         name = name ? name + 1 : e.path;
@@ -443,16 +443,38 @@ void stream_stop(void)
     }
 }
 
+static const char *pkg_label(const char *path, char *buf, size_t n)
+{
+    if (pkg_job_name(path, buf, n)) return buf;
+    const char *base = strrchr(path, '/');
+    return base ? base + 1 : path;
+}
+
 void stream_json(jb_t *b)
 {
     tor_stream_t s;
+    tor_extra_t e;
+    char name[128];
     jb_printf(b, "\"streams\":[");
     for (int i = 0; tor_stream_at(i, &s); i++) {
         long long got = 0, total = 0;
         unsigned code = 0;
         const char *state = s.error[0] ? "failed" : !s.handed && !s.over ? "waiting" : pkg_progress(s.path, &got, &total, &code);
-        jb_printf(b, "%s{\"torrent\":%d,\"state\":\"%s\",\"ready\":%lld,\"start\":%lld,\"size\":%lld,\"got\":%lld,\"total\":%lld,\"code\":%lld,\"error\":",
+        jb_printf(b, "%s{\"torrent\":%d,\"state\":\"%s\",\"ready\":%lld,\"start\":%lld,\"size\":%lld,\"got\":%lld,\"total\":%lld,\"code\":%lld,\"name\":",
                   i ? "," : "", s.id, state, s.ready, s.size < START_BYTES ? s.size : START_BYTES, s.size, got, total, (long long)code);
+        jb_str(b, pkg_label(s.path, name, sizeof(name)));
+        jb_printf(b, ",\"extras\":[");
+        int n = 0;
+        for (int after = -1; tor_extra_next(s.hash, after, 1, &e); after = e.file) {
+            long long egot = 0, etot = 0;
+            unsigned ecode = 0;
+            const char *st = pkg_progress(e.path, &egot, &etot, &ecode);
+            const char *est = st[0] ? st : e.gone ? "done" : e.state == TOR_EXTRA_DONE ? "failed" : "pending";
+            jb_printf(b, "%s{\"name\":", n++ ? "," : "");
+            jb_str(b, pkg_label(e.path, name, sizeof(name)));
+            jb_printf(b, ",\"state\":\"%s\",\"got\":%lld,\"total\":%lld,\"code\":%lld}", est, egot, etot, (long long)ecode);
+        }
+        jb_printf(b, "],\"error\":");
         jb_str(b, s.error);
         jb_printf(b, "}");
     }

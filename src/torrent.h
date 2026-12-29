@@ -114,11 +114,14 @@ typedef struct {
     char path[1024];       /* where the package is on the drive */
     int keep;              /* 1: stays on the drive; 0: delete once the PS5 has installed it */
     int queued;            /* 1: already given to pkg_install, waiting for the PS5 to finish */
+    int state;             /* TOR_EXTRA_* */
+    int gone;              /* 1: removed from the drive after installing */
 } tor_extra_t;
 
-/* The next extra package (after after_file, -1 for the first) ready to be queued or followed once the streamed
- * package has been installed and the torrent is finished or seeding. Returns 0 when there are no more. */
-int tor_extra_next(const char *hash, int after_file, tor_extra_t *out);
+/* The next extra package (after after_file, -1 for the first). With all 0, only those ready to be queued or followed
+ * once the streamed package is installed and the torrent finished or seeding. With all 1, every wanted extra package
+ * for status display, including done or removed ones. Returns 0 when there are no more. */
+int tor_extra_next(const char *hash, int after_file, int all, tor_extra_t *out);
 
 /* Records an extra package's state (TOR_EXTRA_*). With remove on a torrent that does not keep its package, deletes the
  * file and empty parent folders inside the torrent's folder. */

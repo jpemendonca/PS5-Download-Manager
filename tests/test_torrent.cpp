@@ -794,7 +794,8 @@ static void test_tor_extra_packages_list_and_cleanup(void)
     check(id > 0 && f_game >= 0 && f_d1 >= 0 && f_d2 >= 0, "multi-pkg torrent added");
     check(tor_start(id, all.data(), (int)all.size(), to.c_str(), f_game, 0, err, sizeof(err)) == 1, "started without keeping main pkg");
     tor_extra_t e;
-    check(tor_extra_next(hash.c_str(), -1, &e) == 0, "extras are not ready while downloading");
+    check(tor_extra_next(hash.c_str(), -1, 0, &e) == 0, "extras are not ready while downloading");
+    check(tor_extra_next(hash.c_str(), -1, 1, &e) == 1 && !e.gone && e.state == TOR_EXTRA_NONE, "all=1 lists extras while downloading");
 
     /* act: install main package and finish the two DLCs */
     check(until([&] { return field(id, "peers") != "0" || field(id, "done") == field(id, "size"); }, [&] { giver.meet(); }), "giver connects");
@@ -806,11 +807,11 @@ static void test_tor_extra_packages_list_and_cleanup(void)
     check(sj.find("dlc1.pkg") != std::string::npos && sj.find("dlc2.pkg") != std::string::npos && sj.find("\"pkgs\":[") != std::string::npos, "state json lists all extra pkgs");
 
     /* assert: tor_extra_next enumerates both */
-    check(tor_extra_next(hash.c_str(), -1, &e) == 1 && !e.keep && !e.queued, "first extra returned");
+    check(tor_extra_next(hash.c_str(), -1, 0, &e) == 1 && !e.keep && !e.queued, "first extra returned");
     int first = e.file;
-    check(tor_extra_next(hash.c_str(), first, &e) == 1 && !e.keep && !e.queued, "second extra returned");
+    check(tor_extra_next(hash.c_str(), first, 0, &e) == 1 && !e.keep && !e.queued, "second extra returned");
     int second = e.file;
-    check(tor_extra_next(hash.c_str(), second, &e) == 0, "no more extras");
+    check(tor_extra_next(hash.c_str(), second, 0, &e) == 0, "no more extras");
 
     /* queued state hides from pkgs list and survives restart */
     tor_extra_state(hash.c_str(), first, TOR_EXTRA_QUEUED, 0);
@@ -820,7 +821,7 @@ static void test_tor_extra_packages_list_and_cleanup(void)
     check(sj.find(first_name) == std::string::npos && sj.find(second_name) != std::string::npos, "queued extra is omitted from pkgs list");
     tor_stop();
     start_ours();
-    check(tor_extra_next(hash.c_str(), -1, &e) == 1 && e.file == first && e.queued == 1, "queued extra state persists across restart");
+    check(tor_extra_next(hash.c_str(), -1, 0, &e) == 1 && e.file == first && e.queued == 1, "queued extra state persists across restart");
 
     /* removing both cleans files, empty DLC/ folder, and clears torrent path */
     tor_extra_state(hash.c_str(), first, TOR_EXTRA_DONE, 1);
@@ -830,7 +831,8 @@ static void test_tor_extra_packages_list_and_cleanup(void)
     check(field(id, "path").empty(), "torrent path clears when nothing remains");
     tor_stop();
     start_ours();
-    check(tor_extra_next(hash.c_str(), -1, &e) == 0 && field(id, "path").empty(), "done and gone state persist across restart");
+    check(tor_extra_next(hash.c_str(), -1, 0, &e) == 0 && field(id, "path").empty(), "done and gone state persist across restart");
+    check(tor_extra_next(hash.c_str(), -1, 1, &e) == 1 && e.gone == 1 && e.state == TOR_EXTRA_DONE, "all=1 still lists removed extras");
 }
 
 static void test_tor_pass_room_is_for_what_passes(void)

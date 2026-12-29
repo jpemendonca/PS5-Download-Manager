@@ -906,6 +906,23 @@ const char *pkg_progress(const char *path, long long *got, long long *total, uns
     return state;
 }
 
+int pkg_job_name(const char *path, char *out, size_t n)
+{
+    int found = 0;
+    if (!n) return 0;
+    out[0] = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_n; i++) {
+        if (strcmp(g_jobs[i].path, path) != 0) continue;
+        if (g_jobs[i].info.name[0]) {
+            snprintf(out, n, "%s", g_jobs[i].info.name);
+            found = 1;
+        }
+    }
+    pthread_mutex_unlock(&g_lock);
+    return found;
+}
+
 int pkg_remove(int id)
 {
     pthread_mutex_lock(&g_lock);
