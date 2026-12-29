@@ -319,7 +319,8 @@ static void test_stream_package_goes_to_the_installer_once_its_start_is_here(voi
     g_arrived = 10 << 20;
     g_offered = 0;
     sleep_ms(2500);
-    check(g_offered == 0 && says("\"torrent\":7,\"state\":\"waiting\""), "with 10 MB of 80 the PS5 is not told yet");
+    check(g_offered == 0 && says("\"torrent\":7,\"state\":\"waiting\"") &&
+          says("\"name\":\"game.pkg\",\"kind\":\"\",\"version\":\"\""), "with 10 MB of 80 the PS5 is not told yet and stale meta is ignored");
     /* act: refused the first time */
     g_arrived = 64 << 20;
     for (int i = 0; i < 100 && !g_error; i++) sleep_ms(50);
@@ -388,9 +389,9 @@ static void test_stream_extra_packages_are_queued_and_cleaned_up(void)
     sleep_ms(1300);
     check(g_ex[0].installs >= 1 && g_ex[0].state == TOR_EXTRA_NONE && g_ex[1].installs == 0, "full queue stops and retries");
     check(says("\"name\":\"Main Game\",\"kind\":\"game\",\"version\":\"01.00\"") && says("\"extras\":[") &&
-          says("{\"name\":\"Extra 1\",\"kind\":\"update\",\"version\":\"01.09\",\"state\":\"pending\"") &&
-          says("{\"name\":\"Extra 2\",\"kind\":\"dlc\",\"version\":\"01.000.000\",\"state\":\"pending\""),
-          "stream json exposes name, kind, version and pending extras");
+          says("{\"name\":\"a.pkg\",\"kind\":\"\",\"version\":\"\",\"state\":\"pending\"") &&
+          says("{\"name\":\"b.pkg\",\"kind\":\"\",\"version\":\"\",\"state\":\"pending\""),
+          "stream json exposes main meta and filename-only pending extras");
     g_ex_full = 0;
     for (int i = 0; i < 60 && (g_ex[0].state != TOR_EXTRA_DONE || g_ex[1].state != TOR_EXTRA_DONE); i++) sleep_ms(50);
     check(g_ex[0].state == TOR_EXTRA_DONE && g_ex[1].state == TOR_EXTRA_DONE, "with keep, extras are queued once and marked done");
@@ -413,6 +414,26 @@ static void test_stream_extra_packages_are_queued_and_cleaned_up(void)
     check(says("{\"name\":\"Extra 1\",\"kind\":\"update\",\"version\":\"01.09\",\"state\":\"done\"") &&
           says("{\"name\":\"Extra 2\",\"kind\":\"dlc\",\"version\":\"01.000.000\",\"state\":\"failed\""),
           "stream json exposes done and failed extras");
+
+    /* act: reinstall with stale done/failed records in pkg.json while state is still TOR_EXTRA_NONE */
+    memset(g_ex, 0, sizeof(g_ex));
+    g_kept = 0;
+    g_over = 0;
+    g_progress = "installing";
+    g_ex[0].on = 1; g_ex[0].keep = 0; g_ex[0].progress = "done"; snprintf(g_ex[0].path, sizeof(g_ex[0].path), "/data/DLC/e.pkg");
+    g_ex[1].on = 1; g_ex[1].keep = 0; g_ex[1].progress = "failed"; snprintf(g_ex[1].path, sizeof(g_ex[1].path), "/data/DLC/f.pkg");
+    sleep_ms(1300);
+    check(g_ex[0].installs == 0 && g_ex[1].installs == 0 &&
+          says("{\"name\":\"e.pkg\",\"kind\":\"\",\"version\":\"\",\"state\":\"pending\"") &&
+          says("{\"name\":\"f.pkg\",\"kind\":\"\",\"version\":\"\",\"state\":\"pending\""),
+          "stale pkg.json records do not leak into pending extras");
+    g_over = 1;
+    for (int i = 0; i < 60 && (g_ex[0].state != TOR_EXTRA_QUEUED || g_ex[1].state != TOR_EXTRA_QUEUED); i++) sleep_ms(50);
+    check(g_ex[0].installs == 1 && g_ex[1].installs == 1 && g_ex[0].remove_calls == 0 && g_ex[1].remove_calls == 0,
+          "reinstall queues extras despite stale done/failed records without deleting them early");
+    check(says("{\"name\":\"Extra 1\",\"kind\":\"update\",\"version\":\"01.09\",\"state\":\"installing\"") &&
+          says("{\"name\":\"Extra 2\",\"kind\":\"dlc\",\"version\":\"01.000.000\",\"state\":\"installing\""),
+          "stream json exposes queued reinstall meta and installing state");
 
     g_ex_on = 0;
     g_over = 0;

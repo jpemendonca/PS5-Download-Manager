@@ -357,7 +357,9 @@ static void follow_extras(const tor_stream_t *s)
         const char *name = strrchr(e.path, '/');
         name = name ? name + 1 : e.path;
         if (!e.queued) {
-            if (!st[0]) {
+            if (!strcmp(st, "waiting") || !strcmp(st, "installing")) {
+                tor_extra_state(s->hash, e.file, e.keep ? TOR_EXTRA_DONE : TOR_EXTRA_QUEUED, 0);
+            } else {
                 char err[192] = "";
                 if (pkg_install(e.path, err, sizeof(err))) {
                     log_line("stream: queued extra package %s", name);
@@ -370,12 +372,6 @@ static void follow_extras(const tor_stream_t *s)
                     log_line("stream: extra package %s not queued: %s", name, err);
                     tor_extra_state(s->hash, e.file, TOR_EXTRA_DONE, 0);
                 }
-            } else if (!strcmp(st, "done")) {
-                tor_extra_state(s->hash, e.file, TOR_EXTRA_DONE, !e.keep);
-            } else if (!strcmp(st, "waiting") || !strcmp(st, "installing")) {
-                tor_extra_state(s->hash, e.file, e.keep ? TOR_EXTRA_DONE : TOR_EXTRA_QUEUED, 0);
-            } else {
-                tor_extra_state(s->hash, e.file, TOR_EXTRA_DONE, 0);
             }
         } else {
             if (!strcmp(st, "done")) {
@@ -443,9 +439,10 @@ void stream_stop(void)
     }
 }
 
-static void pkg_meta(const char *path, char *name, size_t nn, char *kind, size_t nk, char *ver, size_t nv)
+static void pkg_meta(const char *path, int lookup, char *name, size_t nn, char *kind, size_t nk, char *ver, size_t nv)
 {
-    pkg_job_meta(path, name, nn, kind, nk, ver, nv);
+    name[0] = kind[0] = ver[0] = 0;
+    if (lookup) pkg_job_meta(path, name, nn, kind, nk, ver, nv);
     if (!name[0]) {
         const char *base = strrchr(path, '/');
         snprintf(name, nn, "%s", base ? base + 1 : path);
@@ -461,8 +458,9 @@ void stream_json(jb_t *b)
     for (int i = 0; tor_stream_at(i, &s); i++) {
         long long got = 0, total = 0;
         unsigned code = 0;
-        const char *state = s.error[0] ? "failed" : !s.handed && !s.over ? "waiting" : pkg_progress(s.path, &got, &total, &code);
-        pkg_meta(s.path, name, sizeof(name), kind, sizeof(kind), ver, sizeof(ver));
+        int live = s.handed || s.over;
+        const char *state = s.error[0] ? "failed" : !live ? "waiting" : pkg_progress(s.path, &got, &total, &code);
+        pkg_meta(s.path, live, name, sizeof(name), kind, sizeof(kind), ver, sizeof(ver));
         jb_printf(b, "%s{\"torrent\":%d,\"state\":\"%s\",\"ready\":%lld,\"start\":%lld,\"size\":%lld,\"got\":%lld,\"total\":%lld,\"code\":%lld,\"name\":",
                   i ? "," : "", s.id, state, s.ready, s.size < START_BYTES ? s.size : START_BYTES, s.size, got, total, (long long)code);
         jb_str(b, name);
@@ -475,9 +473,10 @@ void stream_json(jb_t *b)
         for (int after = -1; tor_extra_next(s.hash, after, 1, &e); after = e.file) {
             long long egot = 0, etot = 0;
             unsigned ecode = 0;
-            const char *st = pkg_progress(e.path, &egot, &etot, &ecode);
-            const char *est = st[0] ? st : e.gone ? "done" : e.state == TOR_EXTRA_DONE ? "failed" : "pending";
-            pkg_meta(e.path, name, sizeof(name), kind, sizeof(kind), ver, sizeof(ver));
+            int started = e.state != TOR_EXTRA_NONE;
+            const char *st = started ? pkg_progress(e.path, &egot, &etot, &ecode) : "";
+            const char *est = !started ? "pending" : st[0] ? st : e.gone ? "done" : "failed";
+            pkg_meta(e.path, started, name, sizeof(name), kind, sizeof(kind), ver, sizeof(ver));
             jb_printf(b, "%s{\"name\":", n++ ? "," : "");
             jb_str(b, name);
             jb_printf(b, ",\"kind\":");
