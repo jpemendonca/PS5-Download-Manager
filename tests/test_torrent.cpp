@@ -17,6 +17,7 @@ extern "C" {
 #include <libtorrent/torrent_info.hpp>
 #include <libtorrent/torrent_status.hpp>
 
+#include <atomic>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -70,7 +71,8 @@ struct other_t {
     std::unique_ptr<lt::session> ses;
     lt::torrent_handle h;
     long long met = 0;
-    other_t(int listen, std::vector<char> const &torrent, fs::path const &dir, int up_limit = 0)
+    /* part: how many pieces in a hundred it has, and it asks for no others */
+    other_t(int listen, std::vector<char> const &torrent, fs::path const &dir, int up_limit = 0, int part = 100)
     {
         sp p;
         p.set_str(sp::listen_interfaces, "127.0.0.1:" + std::to_string(listen));
@@ -83,6 +85,14 @@ struct other_t {
         auto a = lt::load_torrent_buffer(torrent);
         a.save_path = dir.string();
         a.upload_limit = up_limit;
+        if (part < 100) {
+            std::mt19937 r((unsigned)listen);
+            a.have_pieces.resize(a.ti->num_pieces(), false);
+            for (lt::piece_index_t i : a.ti->piece_range())
+                if ((int)(r() % 100) < part) a.have_pieces.set_bit(i);
+            a.piece_priorities.assign((size_t)a.ti->num_pieces(), lt::dont_download);
+            a.flags |= lt::torrent_flags::no_verify_files;
+        }
         h = ses->add_torrent(a);
     }
     void meet()
@@ -547,6 +557,37 @@ static void test_tor_read_giver_leaves_and_another_comes(void)
     until([&] { return field(id, "state") == "gone"; });
 }
 
+/* Several readers wait for the start while people with only parts of the torrent give it too. libtorrent left out the pieces
+ * they wait for (3. in tools/patch_libtorrent.py), and everything else came first. */
+static void test_tor_read_with_people_who_have_parts_the_start_comes_first(void)
+{
+    /* arrange */
+    fs::path to = g_root / "live3", src = g_root / "live3-src";
+    std::string pkg = noise(96 << 20, 41);
+    put(src / "x.pkg", pkg);
+    auto torrent = make_torrent(src / "x.pkg");
+    std::string hash = lt::aux::to_hex(lt::load_torrent_buffer(torrent).info_hashes.get_best());
+    const size_t start = 24 << 20, part = 2 << 20;
+    other_t giver(GIVER, torrent, src, 6 << 20);
+    std::vector<std::unique_ptr<other_t>> parts;
+    for (int i = 0; i < 6; i++) parts.push_back(std::make_unique<other_t>(TAKER + 1 + i, torrent, src, 700 << 10, 40));
+    int id = add_all(torrent, to, {}, 0);
+    check(until([&] { return field(id, "peers") == "7"; }, [&] { giver.meet(); for (auto &o : parts) o->meet(); }), "all of them give it");
+    /* act */
+    std::atomic<size_t> next{0}, right{0};
+    std::vector<std::thread> readers;
+    for (int i = 0; i < 6; i++)
+        readers.emplace_back([&] { for (size_t at; (at = next.fetch_add(part)) < start;) right += read_back(hash, 0, (long long)at, part, nullptr, 60000) == pkg.substr(at, part); });
+    for (auto &r : readers) r.join();
+    long long here = atoll(field(id, "done").c_str());
+    printf("  %lld MB here when the first %zu were read\n", here >> 20, start >> 20);
+    /* assert */
+    check(right == start / part, "the start is right");
+    check(here < (long long)(start + (40 << 20)), "and did not wait for the rest");
+    tor_remove(id, 1);
+    until([&] { return field(id, "state") == "gone"; });
+}
+
 typedef struct {
     const char *name;
     void (*fn)(void);
@@ -566,6 +607,7 @@ static const case_t CASES[] = {
     {"hostile", test_tor_download_hostile_names_stay_in_the_folder},
     {"live", test_tor_read_package_is_given_while_it_arrives},
     {"live_lost", test_tor_read_giver_leaves_and_another_comes},
+    {"live_crowd", test_tor_read_with_people_who_have_parts_the_start_comes_first},
 };
 #define NCASES (sizeof(CASES) / sizeof(CASES[0]))
 
