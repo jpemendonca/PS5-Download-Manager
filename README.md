@@ -33,6 +33,7 @@ Torrents:
 - Paste a magnet link or a link to a `.torrent` file, open a `.torrent` file from your phone or PC, or pick one in the Files tab. A window shows the files, the size and the free space: choose what you want and where it goes.
 - The Torrents tab shows what is downloading, what is being seeded and what is finished, with the speed, the people connected and how much was sent.
 - When a torrent finishes, the PS5 seeds it until it has sent as much as it downloaded. You can change that, stop it at any time, seed again later, or turn seeding off.
+- A PKG can be installed while its torrent downloads: tick "Install the PKG while it downloads" when you choose the files. This is being tested. It needs a folder on the console's own storage, with room for the PKG and for the installed game, and it can fail when the torrent stops for long; the download goes on, and you install the PKG when it ends. Tick "Do not keep the PKG" below it to need room for only one copy: what was installed is thrown away as it goes, nothing is seeded afterwards, and a failed installation means downloading it all again.
 - Finished files can be moved, installed and extracted while they are seeded.
 - An upload limit (2 MB/s at first), and the speed limit of the Downloads tab holds for torrents too. The port is opened on the router by itself when the router allows it.
 - Everything goes on from where it was after a restart.

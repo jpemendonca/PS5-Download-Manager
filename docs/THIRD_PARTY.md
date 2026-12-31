@@ -38,6 +38,6 @@ Fetched by `tools/get-deps.sh` with fixed versions and checksums, and linked int
 
 | Library | Version | Licence |
 |---|---|---|
-| [libtorrent-rasterbar](https://github.com/arvidn/libtorrent) | 2.1.3, with the two changes in `tools/patch_libtorrent.py` | BSD 3-clause |
+| [libtorrent-rasterbar](https://github.com/arvidn/libtorrent) | 2.1.3, with the five changes in `tools/patch_libtorrent.py` | BSD 3-clause |
 | [Boost](https://github.com/boostorg/boost), headers only | 1.93.0 | BSL-1.0 |
 | [OpenSSL](https://github.com/openssl/openssl) | 3.5.10 | Apache-2.0 |

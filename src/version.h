@@ -12,5 +12,7 @@
 
 /* Not 8095 (Dump Forge), 8105 (OmniPad), 8090 (HearBridge) nor 8120 (BlueBird) */
 #define PSDM_PORT    8130
+/* Where the PS5's installer reads a package that is still arriving. Only the console itself reaches it. */
+#define PSDM_STREAM_PORT 8131
 
 #endif /* VERSION_H */

@@ -9,6 +9,9 @@
 #include <libtorrent/add_torrent_params.hpp>
 #include <libtorrent/alert_types.hpp>
 #include <libtorrent/announce_entry.hpp>
+#include <libtorrent/aux_/bt_peer_connection.hpp>
+#include <libtorrent/aux_/torrent.hpp>
+#include <libtorrent/hasher.hpp>
 #include <libtorrent/hex.hpp>
 #include <libtorrent/load_torrent.hpp>
 #include <libtorrent/magnet_uri.hpp>
@@ -30,12 +33,16 @@ extern "C" {
 }
 #include "certs_pem.h" /* generated from assets/certs/mozilla-roots.pem by tools/embed_web.py */
 
+#include <algorithm>
+#include <boost/asio/post.hpp>
 #include <cerrno>
+#include <climits>
 #include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fcntl.h>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -69,6 +76,16 @@ using sp = lt::settings_pack;
 #define ASK_FIRST_MS   4000
 #define ASK_MOST_MS    300000
 #define THREAD_STACK   (1024 * 1024)
+#define READ_WAIT_MS   250
+#define READ_RETRY_MS  10000
+#define READ_AHEAD     (32LL << 20)  /* what a reader waits for next is asked for before the rest */
+#define READ_KEEP      (64LL << 20)  /* pieces kept in memory for the readers of a package that is arriving */
+#define READ_KEEP_LEAST 3
+#define READ_IDLE_MS   30000
+#define URGENT_MS      5000          /* a piece a reader waited this long for is asked of several people at once */
+#define FORGET_MS      5000          /* libtorrent was told by then that a piece is gone */
+#define QUIET_MS       10000         /* installed, and the PS5 asked for nothing more for this long: it is over */
+#define LOST_MS        300000        /* the PS5 does not say how it goes, and asked for nothing for this long */
 
 /* ---------------------------------------------------------------- link-time pieces */
 
@@ -106,12 +123,27 @@ enum leave_t { STAYS, SAVING, REMOVING };
 struct file_t {
     std::string path; /* in the torrent, cleaned; the first part is replaced by root */
     long long size = 0, done = 0;
-    bool want = true, pad = false;
+    bool want = true, pad = false, gone = false;
+    unsigned char extra = TOR_EXTRA_NONE;
 };
 
 struct tracker_t {
     std::string host, answer;
     bool ok = false;
+};
+
+/* A package that is not kept, while it passes over the drive */
+struct pass_t {
+    tor_reader_t reader = {};
+    int lo = 0, hi = 0;             /* the pieces asked for, hi is out of them */
+    std::map<int, long long> used;  /* when each was last read or waited for */
+    std::set<int> aside;            /* read out of turn, they stay */
+    std::map<int, long long> going; /* libtorrent may not know yet that these are gone; since when */
+    int post = -1;                  /* the piece that keeps the torrent open, see hold_open() */
+    std::map<int, long long> waits; /* missing pieces a reader waits for; when it last said so */
+    long long asked = 0;            /* when the installer last wanted something */
+    long long saved = 0;            /* reader.at in the saved list */
+    std::shared_ptr<lt::torrent_info const> info;
 };
 
 struct tor_t {
@@ -142,15 +174,34 @@ struct tor_t {
     long long ask_at = 0, ask_wait = 0; /* when the DHT is asked for people again */
     bool in_order = false;
 
+    int stream = -1;          /* the package the PS5 installs while it arrives, or -1 */
+    bool handed = false;      /* the PS5's installer was given it */
+    std::string stream_error; /* why it was not */
+    bool keep = true;         /* that package stays on the drive */
+    bool installed = false;   /* not kept, and the PS5 is done with it */
+    pass_t pass;
+    std::set<int> hurried;    /* pieces asked for before the others, for a reader */
+    int front_piece = -1;     /* first missing piece of the package before hand-over */
+    long long front_at = 0;
+    int front_tries = 0;
+
     int down = 0, up = 0, peers = 0, seeds = 0, check_pct = -1;
     bool queued = false, incoming = false;
     long long last_data = 0, saved_at = 0, watched = 0;
     std::vector<tracker_t> trackers;
 };
 
+/* A piece read back from libtorrent for who reads a package while it arrives */
+struct held_t {
+    int id = 0, piece = 0, size = 0;
+    boost::shared_array<char> data; /* empty until libtorrent answers */
+    long long asked = 0, used = 0;
+};
+
 struct engine_t {
     std::mutex lock;
-    std::condition_variable wake, left;
+    std::condition_variable wake, left, arrived;
+    std::vector<held_t> held;
     std::vector<std::unique_ptr<tor_t>> list;
     std::unique_ptr<lt::session> ses;
     std::string dir, list_file, session_file, error;
@@ -161,6 +212,7 @@ struct engine_t {
 
     bool accepted = false, awake = false, map_port = true;
     long long up_limit = UP_LIMIT_FIRST;
+    long long unit = TOR_HOLD_UNIT;
     int ratio = 100;
 
     long long ses_at = 0, idle_at = 0, down_limit = -1;
@@ -267,6 +319,33 @@ bool overlaps(tor_t const &t, std::string const &path)
     return inside(r, path) || inside(path, r);
 }
 
+/* Is its package being installed, or about to be, while it arrives? */
+bool streams(tor_t const &t)
+{
+    return t.stream >= 0 && t.stream_error.empty();
+}
+
+/* The pieces of n bytes at off of file i */
+void span_of(tor_t const &t, int i, long long off, long long n, int *first, int *last)
+{
+    long long at = 0;
+    for (int k = 0; k < i; k++) at += t.files[(size_t)k].size;
+    tor_span(t.piece_len, at, off, n, first, last);
+}
+
+/* Is file i the package that is not kept? */
+bool passes(tor_t const &t, size_t i)
+{
+    return !t.keep && t.stream == (int)i;
+}
+
+/* What libtorrent keeps of the files that are not written under their own name: those left out, and a package that
+ * passes. The same name in libtorrent. */
+std::string parts_path(tor_t const &t)
+{
+    return t.dir + "/." + t.hash + ".parts";
+}
+
 bool in_engine(tor_t const &t)
 {
     return t.h.is_valid() || t.adding;
@@ -289,11 +368,17 @@ void save_list()
     for (auto &p : g.list) {
         tor_t const &t = *p;
         if (t.erase || t.hash.empty()) continue;
-        std::string want;
-        for (auto &f : t.files) want += f.want ? '1' : '0';
+        std::string want, extras, gone;
+        for (auto &f : t.files) {
+            want += f.want ? '1' : '0';
+            extras += (char)('0' + (f.extra <= TOR_EXTRA_DONE ? f.extra : TOR_EXTRA_NONE));
+            gone += f.gone ? '1' : '0';
+        }
         jb_printf(&b, "%s\n{\"id\":%d,\"state\":%d,\"paused\":%s,\"verify\":%s,\"goal\":%d,\"added\":%lld,\"finished\":%lld,\"have\":%lld,\"sent\":%lld,"
-                  "\"sent_before\":%lld,\"hash\":", first ? "" : ",", t.id, (int)t.state, t.paused ? "true" : "false", t.verify ? "true" : "false",
-                  t.goal, t.added, t.finished, t.have, t.sent, t.sent_before);
+                  "\"sent_before\":%lld,\"stream\":%d,\"handed\":%s,\"keep\":%s,\"installed\":%s,\"read\":%lld,\"hash\":", first ? "" : ",", t.id,
+                  (int)t.state, t.paused ? "true" : "false", t.verify ? "true" : "false", t.goal, t.added, t.finished, t.have, t.sent, t.sent_before,
+                  t.stream, t.handed ? "true" : "false", t.keep ? "true" : "false", t.installed ? "true" : "false", t.pass.reader.at);
+        p->pass.saved = t.pass.reader.at;
         first = false;
         jb_str(&b, t.hash.c_str());
         jb_printf(&b, ",\"name\":");
@@ -306,7 +391,9 @@ void save_list()
         jb_str(&b, t.why.c_str());
         jb_printf(&b, ",\"error\":");
         jb_str(&b, t.error.c_str());
-        jb_printf(&b, ",\"want\":\"%s\"}", want.c_str());
+        jb_printf(&b, ",\"stream_error\":");
+        jb_str(&b, t.stream_error.c_str());
+        jb_printf(&b, ",\"want\":\"%s\",\"extras\":\"%s\",\"gone\":\"%s\"}", want.c_str(), extras.c_str(), gone.c_str());
     }
     jb_printf(&b, "]}\n");
     if (!b.failed) write_file(g.list_file, b.buf, b.len);
@@ -332,8 +419,13 @@ bool take_info(tor_t &t, lt::torrent_info const &ti, std::string &err)
         return false;
     }
     char clean[FS_PATH_MAX];
-    std::vector<bool> want;
-    for (auto &f : t.files) want.push_back(f.want);
+    std::vector<bool> want, gone;
+    std::vector<unsigned char> extra;
+    for (auto &f : t.files) {
+        want.push_back(f.want);
+        extra.push_back(f.extra);
+        gone.push_back(f.gone);
+    }
     t.files.clear();
     t.piece_len = ti.piece_length();
     t.name = ti.name();
@@ -351,6 +443,8 @@ bool take_info(tor_t &t, lt::torrent_info const &ti, std::string &err)
         f.pad = fo.pad_file_at(i) || (fo.file_flags(i) & lt::file_storage::flag_symlink);
         size_t n = t.files.size();
         f.want = !f.pad && (n < want.size() ? want[n] : true);
+        f.extra = n < extra.size() ? extra[n] : TOR_EXTRA_NONE;
+        f.gone = n < gone.size() ? gone[n] : false;
         /* Two names can become the same one, and the drives do not tell upper from lower case */
         if (!f.pad) {
             std::string base = f.path;
@@ -383,10 +477,15 @@ void make_map(tor_t &t)
     for (auto &f : t.files) total += f.size;
     int pieces = t.piece_len > 0 ? (int)((total + t.piece_len - 1) / t.piece_len) : 0;
     std::vector<unsigned char> map((size_t)pieces, TOR_SKIP);
-    for (auto &f : t.files) {
+    for (size_t i = 0; i < t.files.size(); i++) {
+        file_t const &f = t.files[i];
         if (f.want && f.size > 0) {
-            for (long long p = at / t.piece_len; p <= (at + f.size - 1) / t.piece_len; p++) map[(size_t)p] = TOR_MISSING;
             t.size += f.size;
+            for (long long p = at / t.piece_len; p <= (at + f.size - 1) / t.piece_len && !(passes(t, i) && t.installed); p++) {
+                /* What the PS5 read of a package that is not kept does not come again by itself */
+                bool read = passes(t, i) && p * t.piece_len >= at && (p + 1) * t.piece_len <= at + t.pass.reader.at;
+                if (map[(size_t)p] == TOR_SKIP) map[(size_t)p] = read ? TOR_GONE : TOR_MISSING;
+            }
         }
         at += f.size;
     }
@@ -544,10 +643,93 @@ void done(tor_t &t, const char *why)
     log_line("torrent %s: seeding is over (%s), %lld bytes given back", tag(t).c_str(), why, t.sent);
 }
 
+/* A torrent whose package was not kept: there is nothing to seed */
+void ended(tor_t &t)
+{
+    t.state = DONE;
+    t.paused = false;
+    t.why = "installed";
+    t.have = t.size;
+    t.finished = (long long)time(nullptr);
+    g.list_dirty = true;
+    log_line("torrent %s: over, %lld bytes, its package was not kept", tag(t).c_str(), t.size);
+}
+
 /* Should libtorrent have it now? */
 bool belongs(tor_t const &t)
 {
     return g.accepted && !g.stop && !t.held && !t.paused && !t.erase && !t.restart && !t.fetching && (t.state == GETTING || t.state == DOWN || t.state == SEED);
+}
+
+/* ---- a package that is not kept (docs/SPECS.md, "Not keeping the package") ---- */
+
+/* The pieces of it to have now. The last one is out of them. */
+void hold_of(tor_t const &t, int *lo, int *hi)
+{
+    long long from, to, size = t.files[(size_t)t.stream].size;
+    int other;
+    tor_hold_span(t.pass.reader.at, size, g.unit, &from, &to);
+    span_of(t, t.stream, from, 1, lo, &other);
+    span_of(t, t.stream, to - 1, 1, &other, hi);
+    ++*hi;
+}
+
+/* Before libtorrent has it. The package is a file libtorrent does not want, whose pieces are wanted all the same: they go
+ * to its part file, in places that are used again (tools/patch_libtorrent.py). Nothing that was in that file is trusted. */
+void start_passing(tor_t &t, lt::add_torrent_params &p)
+{
+    int first, last;
+    unlink(parts_path(t).c_str());
+    p.unfinished_pieces.clear();
+    for (size_t i = 0; i < t.files.size(); i++) {
+        if ((t.files[i].want && !passes(t, i)) || t.files[i].size <= 0) continue;
+        span_of(t, (int)i, 0, t.files[i].size, &first, &last);
+        for (int k = first; k <= last && k < p.have_pieces.size(); k++) p.have_pieces.clear_bit(lt::piece_index_t(k));
+    }
+    long long at = t.pass.reader.at;
+    t.pass = pass_t();
+    t.pass.reader.at = t.pass.saved = at;
+    t.pass.asked = now_ms();
+    t.pass.info = p.ti;
+    span_of(t, t.stream, 0, t.files[(size_t)t.stream].size, &first, &last);
+    hold_of(t, &t.pass.lo, &t.pass.hi);
+    for (int i = 0; i < (int)t.map.size(); i++) {
+        bool later = i >= first && i <= last && (i < t.pass.lo || i >= t.pass.hi) && !t.installed;
+        p.piece_priorities.push_back(t.map[(size_t)i] == TOR_MISSING && !later ? lt::default_priority : lt::dont_download);
+    }
+}
+
+/* What was here of the package is gone with its part file: what the installer read counts as passed, the rest is to come */
+void emptied(tor_t &t)
+{
+    long long at = 0, read = t.pass.reader.at;
+    int first, last;
+    for (int i = 0; i < t.stream; i++) at += t.files[(size_t)i].size;
+    span_of(t, t.stream, 0, t.files[(size_t)t.stream].size, &first, &last);
+    for (long long i = first; i <= last && i < (long long)t.map.size(); i++)
+        if (t.map[(size_t)i] != TOR_SKIP) t.map[(size_t)i] = i * t.piece_len >= at && (i + 1) * t.piece_len <= at + read ? TOR_GONE : TOR_MISSING;
+    count_have(t);
+    unlink(parts_path(t).c_str());
+}
+
+/* The installation came to nothing, and so did what was read for it: another try starts from the beginning */
+void not_installed(tor_t &t, const char *why)
+{
+    t.handed = false;
+    t.pass.reader = {};
+    emptied(t);
+    fail(t, why);
+}
+
+/* How much of the package has passed, or is here */
+long long passed(tor_t const &t)
+{
+    long long size = t.files[(size_t)t.stream].size, missing = 0;
+    int first, last;
+    if (t.installed) return size;
+    span_of(t, t.stream, 0, size, &first, &last);
+    for (int i = first; i <= last && i < (int)t.map.size(); i++) missing += t.map[(size_t)i] == TOR_MISSING ? t.piece_len : 0;
+    return std::max<long long>(0, size - missing);
 }
 
 void enter(tor_t &t)
@@ -560,7 +742,7 @@ void enter(tor_t &t)
         t.no_drive = stat(t.dir.c_str(), &st) != 0;
         if (t.no_drive) return;
         if (t.state == SEED && lstat(root_path(t).c_str(), &st) != 0) return done(t, "missing");
-        if (t.state == DOWN && t.have > 0 && lstat(root_path(t).c_str(), &st) != 0) {
+        if (t.state == DOWN && t.keep && t.have > 0 && lstat(root_path(t).c_str(), &st) != 0) {
             t.have = 0;
             t.recheck = true;
             return fail(t, "its files are gone");
@@ -588,14 +770,21 @@ void enter(tor_t &t)
         char type[32];
         make_map(t);
         t.in_order = fs_writes_in_order(t.dir.c_str(), type, sizeof(type)) != 0;
-        for (size_t i = 0; i < t.files.size(); i++) {
-            p.file_priorities.push_back(t.files[i].want ? lt::default_priority : lt::dont_download);
-            if (!t.files[i].pad) p.renamed_files[lt::file_index_t((int)i)] = rel_path(t, i);
+        /* Moved to a USB drive while it was paused */
+        if (t.in_order && t.state == DOWN && streams(t)) {
+            if (!t.keep) return fail(t, "this drive cannot install while it downloads");
+            t.stream_error = "this drive cannot install while it downloads";
         }
+        for (size_t i = 0; i < t.files.size(); i++) {
+            p.file_priorities.push_back(t.files[i].want && !passes(t, i) ? lt::default_priority : lt::dont_download);
+            if (!t.files[i].pad) p.renamed_files[lt::file_index_t((int)i)] = passes(t, i) ? "." + t.hash + ".passing" : rel_path(t, i);
+        }
+        if (!t.keep) start_passing(t, p);
         for (size_t i = 0; i < t.map.size(); i++)
             if (t.map[i] == TOR_MISSING && lt::piece_index_t((int)i) < p.have_pieces.end_index() && p.have_pieces[lt::piece_index_t((int)i)])
                 t.map[i] = TOR_HAVE;
         if (t.state == SEED || t.verify) p.flags |= lt::torrent_flags::upload_mode;
+        if (t.state == DOWN && streams(t)) p.flags |= lt::torrent_flags::sequential_download;
         if (t.in_order && t.state == DOWN) {
             int n = (int)t.map.size();
             p.flags |= lt::torrent_flags::sequential_download;
@@ -603,11 +792,16 @@ void enter(tor_t &t)
             t.end = tor_window_end(t.map.data(), n, t.first, tor_window_pieces(t.piece_len, t.doublings));
             for (int i = 0; i < n; i++) p.piece_priorities.push_back(i < t.end && t.map[(size_t)i] != TOR_SKIP ? lt::default_priority : lt::dont_download);
         }
-        log_line("torrent %s: to the engine to %s, %lld of %lld bytes, drive %s%s%s", tag(t).c_str(), t.state == SEED ? "seed" : "download", t.have,
-                 t.size, type, t.in_order ? ", in order" : "", t.verify ? ", checking what is there" : "");
+        log_line("torrent %s: to the engine to %s, %lld of %lld bytes, drive %s%s%s%s", tag(t).c_str(), t.state == SEED ? "seed" : "download", t.have,
+                 t.size, type, t.in_order ? ", in order" : streams(t) ? ", the package first" : "", t.keep ? "" : " and not kept",
+                 t.verify ? ", checking what is there" : "");
     }
     t.adding = true;
     t.flushing = false;
+    t.hurried.clear();
+    t.front_piece = -1;
+    t.front_at = 0;
+    t.front_tries = 0;
     t.first_at = t.saved_at = t.last_data = now_ms();
     t.check_pct = -1;
     t.ask_wait = ASK_FIRST_MS;
@@ -615,12 +809,329 @@ void enter(tor_t &t)
     g.ses->async_add_torrent(std::move(p));
 }
 
+/* A package that is not kept leaves nothing behind, not even while it is paused: what is still to be read comes again */
+void take_out(tor_t &t)
+{
+    t.leaving = REMOVING;
+    if (t.keep) g.ses->remove_torrent(t.h);
+    else g.ses->remove_torrent(t.h, lt::session::delete_partfile);
+}
+
 void leave(tor_t &t)
 {
-    t.leaving = t.erase ? REMOVING : SAVING;
+    t.leaving = SAVING;
     t.leave_at = now_ms();
-    if (t.erase) g.ses->remove_torrent(t.h);
+    if (t.erase) take_out(t);
     else t.h.save_resume_data(lt::torrent_handle::save_info_dict | lt::torrent_handle::flush_disk_cache);
+}
+
+/* How what a reader waits for comes first. A package that is kept has libtorrent's top priority for it. In order,
+ * libtorrent 2.1.3 looks for top priority only until the first piece without it, in a list that also goes by how many
+ * people have a piece, and then leaves out every piece with it: with people who have only parts of the torrent, nobody is
+ * asked for the very piece that is waited for. One that is not kept has where the order starts instead. */
+bool by_order(tor_t const &t)
+{
+    return !t.keep;
+}
+
+/* The first piece to ask for: what is waited for where the installer is, and what it reads far from there, by turns */
+int order_from(tor_t &t, int first, long long now)
+{
+    pass_t &k = t.pass;
+    bool near = false;
+    int far = -1;
+    for (auto i = k.waits.begin(); i != k.waits.end();) {
+        if (t.map[(size_t)i->first] != TOR_MISSING || now - i->second > 4 * READ_WAIT_MS) {
+            i = k.waits.erase(i);
+            continue;
+        }
+        if (i->first >= k.lo && i->first < k.hi) near = true;
+        else if (far < 0) far = i->first;
+        ++i;
+    }
+    if (far >= 0 && (!near || now / 1000 % 2)) return far;
+    return near ? tor_first_missing(t.map.data(), k.hi, k.lo) : first;
+}
+
+/* Asks the fastest peer that does not already hold each missing block of a stalled piece, on libtorrent's own thread.
+ * libtorrent's set_piece_deadline() skips already-requested pieces while m_average_piece_time is 0 and skips busy fast
+ * peers whose download_queue_time exceeds 2 s (default request_queue_time is 3 s). */
+void ask_others(tor_t &t, int piece)
+{
+    std::weak_ptr<lt::aux::torrent> inside = t.h.native_handle();
+    boost::asio::post(g.ses->get_context(), [inside, piece] {
+        try {
+            auto in = inside.lock();
+            if (!in || in->is_aborted() || !in->valid_metadata() || !in->has_picker() || in->upload_mode() || in->is_seed()) return;
+            lt::piece_index_t p(piece);
+            if (p < lt::piece_index_t(0) || p >= in->torrent_file().end_piece() || in->have_piece(p)) return;
+            if (in->picker().piece_priority(p) == lt::dont_download) return;
+            std::vector<lt::aux::peer_connection *> peers;
+            for (lt::aux::peer_connection *c : *in) {
+                if (c->type() != lt::connection_type::bittorrent || !c->can_request_time_critical() || !c->has_piece(p)) continue;
+                peers.push_back(c);
+            }
+            if (peers.empty()) return;
+            std::sort(peers.begin(), peers.end(), [](lt::aux::peer_connection const *a, lt::aux::peer_connection const *b) {
+                return a->download_queue_time(16 * 1024) < b->download_queue_time(16 * 1024);
+            });
+            int nblocks = in->picker().blocks_in_piece(p);
+            std::set<lt::aux::peer_connection *> asked;
+            for (int b = 0; b < nblocks; b++) {
+                lt::piece_block pb(p, b);
+                if (in->picker().is_downloaded(pb)) continue;
+                bool busy = in->picker().is_requested(pb);
+                for (lt::aux::peer_connection *c : peers) {
+                    auto const &dq = c->download_queue();
+                    auto const &rq = c->request_queue();
+                    auto same = [&](lt::aux::pending_block const &x) { return x.block == pb; };
+                    if (std::any_of(dq.begin(), dq.end(), same)) continue;
+                    if (std::any_of(rq.begin(), rq.end(), same)) {
+                        if (c->make_time_critical(pb)) {
+                            asked.insert(c);
+                            break;
+                        }
+                        continue;
+                    }
+                    auto flags = lt::aux::peer_connection::time_critical | (busy ? lt::aux::peer_connection::busy : lt::aux::request_flags_t{});
+                    if (c->add_request(pb, flags)) {
+                        asked.insert(c);
+                        break;
+                    }
+                }
+            }
+            for (lt::aux::peer_connection *c : asked) c->send_block_requests();
+        } catch (std::exception const &e) {
+            log_line("torrent: error while asking others for a piece: %s", e.what());
+        }
+    });
+}
+
+/* The package goes first, in order. Said again every second: libtorrent takes no range before a torrent runs, and does
+ * not tell. */
+void package_first(tor_t &t, long long now)
+{
+    int first, last;
+    span_of(t, t.stream, 0, t.files[(size_t)t.stream].size, &first, &last);
+    first = tor_first_missing(t.map.data(), last + 1, first);
+    if (!t.handed && !t.queued && t.peers > 0 && first <= last) {
+        if (first != t.front_piece) {
+            t.front_piece = first;
+            t.front_at = now;
+            t.front_tries = 0;
+        } else if (t.front_tries < 3 && now - t.front_at > URGENT_MS) {
+            if (t.front_tries == 0) log_line("torrent %s: piece %d held up at start, asking others", tag(t).c_str(), first);
+            t.front_tries++;
+            t.front_at = now;
+            ask_others(t, first);
+        }
+    } else {
+        t.front_piece = -1;
+        t.front_at = 0;
+        t.front_tries = 0;
+    }
+    if (by_order(t)) first = order_from(t, first, now);
+    if (first <= last) t.h.set_sequential_range(lt::piece_index_t(first), lt::piece_index_t(last));
+}
+
+/* When all that was asked for is here, libtorrent calls the torrent finished and hangs up on who gives it, and the
+ * installer would wait for new connections each time. So one piece nobody waits for is asked for, and kept from being
+ * downloaded: this one, or none for -1. It takes no room. On libtorrent's own thread, like forget(). */
+void hold_open(tor_t &t, int piece)
+{
+    int old = t.pass.post;
+    std::weak_ptr<lt::aux::torrent> inside = t.h.native_handle();
+    t.pass.post = piece;
+    boost::asio::post(g.ses->get_context(), [inside, piece, old] {
+        try {
+            auto in = inside.lock();
+            if (!in || in->is_aborted() || !in->has_picker() || in->is_seed()) return;
+            if (piece >= 0 && !in->have_piece(lt::piece_index_t(piece))) {
+                in->set_piece_priority(lt::piece_index_t(piece), lt::low_priority);
+                in->picker().mark_as_downloading(lt::piece_block(lt::piece_index_t(piece), 0), nullptr);
+                in->picker().lock_piece(lt::piece_index_t(piece));
+            }
+            if (old >= 0 && !in->have_piece(lt::piece_index_t(old))) {
+                in->set_piece_priority(lt::piece_index_t(old), lt::dont_download);
+                in->picker().restore_piece(lt::piece_index_t(old));
+            }
+        } catch (std::exception const &e) {
+            log_line("torrent: error while a torrent is held open: %s", e.what());
+        }
+    });
+}
+
+/* A reader waits for these pieces. One that is gone comes again. */
+void hurry(tor_t &t, int first, int last)
+{
+    for (int i = first; i <= last && i < (int)t.map.size(); i++) {
+        if (i == t.pass.post) hold_open(t, -1);
+        if (t.map[(size_t)i] == TOR_GONE) t.map[(size_t)i] = TOR_MISSING;
+        if (t.map[(size_t)i] == TOR_MISSING && t.hurried.insert(i).second)
+            t.h.piece_priority(lt::piece_index_t(i), by_order(t) ? lt::default_priority : lt::top_priority);
+    }
+}
+
+held_t *held_piece(int id, int piece)
+{
+    for (auto &b : g.held)
+        if (b.id == id && b.piece == piece) return &b;
+    return nullptr;
+}
+
+void drop_held(int id, int piece)
+{
+    g.held.erase(std::remove_if(g.held.begin(), g.held.end(), [&](held_t const &b) { return b.id == id && (piece < 0 || b.piece == piece); }), g.held.end());
+}
+
+/* Asks libtorrent for a piece that passed its check: it can still be on its way to the drive, so the file is not read */
+void ask_piece(tor_t &t, int piece, long long now)
+{
+    drop_held(t.id, piece);
+    while (g.held.size() >= READ_KEEP_LEAST && (long long)(g.held.size() + 1) * t.piece_len > READ_KEEP)
+        g.held.erase(std::min_element(g.held.begin(), g.held.end(), [](held_t const &a, held_t const &b) { return a.used < b.used; }));
+    held_t b;
+    b.id = t.id;
+    b.piece = piece;
+    b.asked = b.used = now;
+    g.held.push_back(std::move(b));
+    t.h.read_piece(lt::piece_index_t(piece));
+}
+
+/* Asks for what comes next, half a unit at a time */
+void move_hold(tor_t &t)
+{
+    pass_t &k = t.pass;
+    int first, last, lo, hi, at, other;
+    long long size = t.files[(size_t)t.stream].size;
+    span_of(t, t.stream, 0, size, &first, &last);
+    span_of(t, t.stream, std::min(k.reader.at, size - 1), 1, &at, &other);
+    hold_of(t, &lo, &hi);
+    if (hi == k.hi || (hi > k.hi && hi <= last && (long long)(hi - k.hi) * t.piece_len < g.unit / 2)) return;
+    std::vector<std::pair<lt::piece_index_t, lt::download_priority_t>> change;
+    for (int i = first; i <= last; i++) {
+        unsigned char &piece = t.map[(size_t)i];
+        bool now = i >= lo && i < hi, was = i >= k.lo && i < k.hi;
+        if (now && i >= at && piece == TOR_GONE) {
+            piece = TOR_MISSING;
+            was = false;
+        }
+        if (piece != TOR_MISSING || now == was) continue;
+        change.emplace_back(lt::piece_index_t(i), now ? lt::default_priority : lt::dont_download);
+        t.hurried.erase(i); /* a reader that waits for it asks again */
+    }
+    k.lo = lo;
+    k.hi = hi;
+    if (k.post >= at && k.post < hi) hold_open(t, -1);
+    if (!change.empty()) t.h.prioritize_pieces(change);
+}
+
+/* Which piece keeps the torrent open: the first that passed, or until there is one, one in the middle of what is far */
+void keep_open(tor_t &t)
+{
+    int first, last;
+    span_of(t, t.stream, 0, t.files[(size_t)t.stream].size, &first, &last);
+    if (t.pass.post >= 0 && t.map[(size_t)t.pass.post] == TOR_GONE) return;
+    for (int i = first; i <= last; i++)
+        if (t.map[(size_t)i] == TOR_GONE) return hold_open(t, i);
+    int far = t.pass.hi + (last - t.pass.hi) / 2;
+    if (t.pass.post < 0 && far < last && t.map[(size_t)far] == TOR_MISSING && !t.hurried.count(far)) hold_open(t, far);
+}
+
+/* These pieces leave the drive. libtorrent never takes a piece back by itself, so this goes to its own thread, the only
+ * one that may touch the inside of a torrent: the piece is missing again, the people connected are told and get nothing
+ * more of it, and its place in the part file is free once every operation in course on it is over. */
+void forget(tor_t &t, std::vector<int> const &pieces)
+{
+    int at, other;
+    long long now = now_ms();
+    span_of(t, t.stream, std::min(t.pass.reader.at, t.files[(size_t)t.stream].size - 1), 1, &at, &other);
+    std::vector<std::pair<lt::piece_index_t, lt::download_priority_t>> out;
+    for (int i : pieces) {
+        t.map[(size_t)i] = i < at ? TOR_GONE : TOR_MISSING;
+        t.hurried.erase(i);
+        t.pass.used.erase(i);
+        t.pass.aside.erase(i);
+        t.pass.going[i] = now;
+        drop_held(t.id, i);
+        out.emplace_back(lt::piece_index_t(i), lt::dont_download);
+    }
+    std::weak_ptr<lt::aux::torrent> inside = t.h.native_handle();
+    boost::asio::post(g.ses->get_context(), [inside, out] {
+        try {
+            auto in = inside.lock();
+            if (!in || in->is_aborted() || !in->has_storage() || !in->has_picker() || in->is_seed()) return;
+            in->prioritize_piece_list(out);
+            for (auto const &p : out) {
+                if (!in->have_piece(p.first)) continue;
+                in->picker().we_dont_have(p.first);
+                for (lt::aux::peer_connection *c : *in) {
+                    auto alive = c->self();
+                    c->reject_piece(p.first);
+                    if (c->type() == lt::connection_type::bittorrent) static_cast<lt::aux::bt_peer_connection *>(c)->write_dont_have(p.first);
+                }
+                in->session().disk_thread().async_clear_piece(in->storage(), p.first, [](lt::piece_index_t) {});
+            }
+            in->recount_files();
+            in->session().deferred_submit_jobs();
+        } catch (std::exception const &e) {
+            log_line("torrent: error while letting a package pass: %s", e.what());
+        }
+    });
+}
+
+/* What the installer left behind leaves the drive, many pieces at a time: each time everything else waits for a moment */
+void let_pass(tor_t &t, long long now)
+{
+    pass_t &k = t.pass;
+    long long at = 0, size = t.files[(size_t)t.stream].size;
+    int first, last;
+    for (int i = 0; i < t.stream; i++) at += t.files[(size_t)i].size;
+    span_of(t, t.stream, 0, size, &first, &last);
+    std::vector<int> out;
+    for (int i = first; i <= last; i++) {
+        if (t.map[(size_t)i] != TOR_HAVE || k.aside.count(i)) continue;
+        auto used = k.used.find(i);
+        long long from = (long long)i * t.piece_len - at;
+        if (tor_may_drop(k.reader.at, size, from, from + t.piece_len, used == k.used.end() ? now : now - used->second, g.unit)) out.push_back(i);
+    }
+    if ((long long)out.size() * t.piece_len >= g.unit / 8) forget(t, out);
+}
+
+/* The installer was given n bytes at off, of this piece */
+void was_given(tor_t &t, int piece, long long off, long long n)
+{
+    pass_t &k = t.pass;
+    if (!tor_given(&k.reader, off, n, g.unit)) return;
+    k.aside.insert(piece);
+    if ((long long)k.aside.size() * t.piece_len <= g.unit || k.aside.size() == 1) return;
+    /* More than was thought: the one used longest ago can leave, and comes again if it is asked for */
+    k.aside.erase(std::min_element(k.aside.begin(), k.aside.end(), [&](int a, int b) { return k.used[a] < k.used[b]; }));
+}
+
+/* Are these the torrent's bytes? Its places are used over and over, and a wrong byte would ruin the installation, so
+ * what comes back from the drive is checked once more. */
+bool genuine(tor_t const &t, int piece, const char *data, int size)
+{
+    if (!t.pass.info || !t.pass.info->info_hashes().has_v1()) return true;
+    return lt::hasher(data, size).final() == t.pass.info->hash_for_piece(lt::piece_index_t(piece));
+}
+
+/* The PS5 has the whole package. What is left of it goes, and the torrent goes on only for its other files. */
+void was_installed(tor_t &t)
+{
+    bool others = false;
+    int first, last;
+    for (size_t i = 0; i < t.files.size(); i++) {
+        if (!t.files[i].want || passes(t, i) || t.files[i].size <= 0) continue;
+        span_of(t, (int)i, 0, t.files[i].size, &first, &last);
+        for (int k = first; k <= last; k++) others |= t.map[(size_t)k] != TOR_HAVE;
+    }
+    t.installed = true;
+    g.list_dirty = true;
+    log_line("torrent %s: its package is installed%s", tag(t).c_str(), others ? ", the other files go on" : "");
+    if (others) t.restart = true;
+    else ended(t);
 }
 
 /* The window of a drive without sparse files: moved on every piece, so it is never empty */
@@ -643,7 +1154,7 @@ void move_window(tor_t &t)
 void check_complete(tor_t &t)
 {
     if (t.state != DOWN || t.verify || t.flushing || !t.h.is_valid() || t.leaving != STAYS) return;
-    if (t.map.empty() || t.first < (int)t.map.size()) return;
+    if (t.map.empty() || t.first < (int)t.map.size() || (!t.keep && !t.installed)) return;
     t.flushing = true;
     t.h.flush_cache();
 }
@@ -652,6 +1163,7 @@ void completed(tor_t &t)
 {
     t.flushing = false;
     if (t.state != DOWN) return;
+    if (!t.keep) return ended(t);
     bool again = t.finished != 0;
     t.have = t.size;
     t.state = SEED;
@@ -663,6 +1175,7 @@ void completed(tor_t &t)
     if (!again) notify_ps5(ui_text(UI_TOR_DONE), t.name.c_str());
     if (goal_of(t) == 0) done(t, "noseed");
     else t.h.save_resume_data(lt::torrent_handle::save_info_dict);
+    g.arrived.notify_all();
 }
 
 /* Files with these names were on the drive. One that holds nothing of the torrent is somebody else's: the torrent then
@@ -703,8 +1216,12 @@ tor_t *owner(lt::torrent_alert const *a)
 
 void take_pieces(tor_t &t, lt::typed_bitfield<lt::piece_index_t> const &p)
 {
+    /* What was told to go is not here again because of an older picture of the torrent */
+    long long now = now_ms();
+    for (auto i = t.pass.going.begin(); i != t.pass.going.end();)
+        i = (i->first < p.size() && !p[lt::piece_index_t(i->first)]) || now - i->second > FORGET_MS ? t.pass.going.erase(i) : std::next(i);
     for (size_t i = 0; i < t.map.size() && (int)i < p.size(); i++)
-        if (t.map[i] == TOR_MISSING && p[lt::piece_index_t((int)i)]) t.map[i] = TOR_HAVE;
+        if (t.map[i] == TOR_MISSING && p[lt::piece_index_t((int)i)] && !t.pass.going.count((int)i)) t.map[i] = TOR_HAVE;
 }
 
 void on_status(lt::torrent_status const &s)
@@ -728,6 +1245,7 @@ void on_status(lt::torrent_status const &s)
     if (checking || t.verify || t.leaving != STAYS) return;
     take_pieces(t, s.pieces);
     move_window(t);
+    if (t.state == DOWN && !t.keep && !t.installed && s.pieces.size() > 0) keep_open(t);
     if (t.state == SEED && t.first < (int)t.map.size() && s.pieces.size() > 0) return done(t, "missing");
     count_have(t);
     check_complete(t);
@@ -752,9 +1270,7 @@ void on_resume_data(tor_t &t, lt::add_torrent_params const &p)
 
 void remove_now(tor_t &t)
 {
-    if (t.leaving != SAVING) return;
-    t.leaving = REMOVING;
-    g.ses->remove_torrent(t.h);
+    if (t.leaving == SAVING) take_out(t);
 }
 
 std::string drive_error(lt::error_code const &e)
@@ -772,15 +1288,39 @@ void on_alert(lt::alert *x)
         size_t i = (size_t) static_cast<int>(a->piece_index);
         if (!t || i >= t->map.size() || t->verify) return;
         if (t->map[i] == TOR_MISSING) t->map[i] = TOR_HAVE;
+        t->pass.going.erase((int)i);
         t->last_data = now_ms();
         move_window(*t);
         check_complete(*t);
+        if (t->stream >= 0) g.arrived.notify_all();
+    } else if (auto *a = lt::alert_cast<lt::read_piece_alert>(x)) {
+        tor_t *t = owner(a);
+        int piece = static_cast<int>(a->piece);
+        held_t *b = t ? held_piece(t->id, piece) : nullptr;
+        if (!b) return;
+        if (a->error || !a->buffer) {
+            log_line("torrent %s: piece %d was not read back (%s)", tag(*t).c_str(), piece, a->error.message().c_str());
+            drop_held(t->id, piece);
+            if (!t->keep && a->error == lt::errors::invalid_piece_index) {
+                /* It was believed to be here and is not: asked for again */
+                t->map[(size_t)piece] = TOR_MISSING;
+                t->hurried.erase(piece);
+            }
+        } else if (!t->keep && !genuine(*t, piece, a->buffer.get(), a->size)) {
+            log_line("torrent %s: piece %d came back wrong from the drive, it is downloaded again", tag(*t).c_str(), piece);
+            forget(*t, {piece});
+        } else {
+            b->data = a->buffer;
+            b->size = a->size;
+        }
+        g.arrived.notify_all();
     } else if (auto *a = lt::alert_cast<lt::add_torrent_alert>(x)) {
         tor_t *t = a->params.userdata.get<tor_t>();
         if (!t) return;
         t->adding = false;
         if (a->error) return fail(*t, a->error.message());
         t->h = a->handle;
+        if (t->state == DOWN && streams(*t)) t->h.queue_position_top(); /* the PS5 waits for its data */
     } else if (auto *a = lt::alert_cast<lt::metadata_received_alert>(x)) {
         tor_t *t = owner(a);
         if (t && t->state == GETTING && t->leaving == STAYS) leave(*t);
@@ -799,6 +1339,8 @@ void on_alert(lt::alert *x)
         t->restart = t->flushing = t->queued = false;
         t->down = t->up = t->peers = t->seeds = 0;
         t->check_pct = -1;
+        drop_held(t->id, -1);
+        if (!t->keep && !t->installed && !t->map.empty()) emptied(*t);
         g.left.notify_all();
     } else if (auto *a = lt::alert_cast<lt::torrent_checked_alert>(x)) {
         tor_t *t = owner(a);
@@ -823,6 +1365,8 @@ void on_alert(lt::alert *x)
         if (t && t->flushing) completed(*t);
     } else if (auto *a = lt::alert_cast<lt::file_error_alert>(x)) {
         tor_t *t = owner(a);
+        /* Somebody was promised a piece of a package that is not kept, and it is gone: they are told, and it goes on */
+        if (t && !t->keep && a->error == lt::errors::partfile_missing_piece) return;
         if (t && (t->state == DOWN || t->state == SEED)) fail(*t, drive_error(a->error));
     } else if (auto *a = lt::alert_cast<lt::torrent_error_alert>(x)) {
         tor_t *t = owner(a);
@@ -880,6 +1424,12 @@ void tick(long long now)
         down += t.down;
         up += t.up;
         if (t.leaving != STAYS) continue;
+        if (t.state == DOWN && !t.keep && !t.installed) {
+            move_hold(t);
+            let_pass(t, now);
+            if (std::llabs(t.pass.reader.at - t.pass.saved) >= g.unit / 4) g.list_dirty = true;
+        }
+        if (t.state == DOWN && streams(t) && !t.installed && !t.verify && t.check_pct < 0) package_first(t, now);
         if (t.state == SEED && tor_seed_over(t.sent - t.sent_before, t.size, goal_of(t))) done(t, "ratio");
         if (t.state == DOWN && t.in_order && !t.queued && t.check_pct < 0 && t.peers > 0 && now - t.first_at > STARVED_MS && t.end < (int)t.map.size()) {
             t.doublings++;
@@ -910,6 +1460,7 @@ void tick(long long now)
             t.h.post_trackers();
         }
     }
+    g.held.erase(std::remove_if(g.held.begin(), g.held.end(), [&](held_t const &b) { return now - b.used > READ_IDLE_MS; }), g.held.end());
     g.down = down;
     g.up = up;
     long long limit = tor_down_share(settings_limit(), g.http_speed ? g.http_speed() : 0);
@@ -952,7 +1503,7 @@ void delete_files(tor_t const &t)
     struct stat st;
     std::set<std::string> dirs;
     for (size_t i = 0; i < t.files.size(); i++) {
-        if (t.files[i].pad) continue;
+        if (t.files[i].pad || passes(t, i) || t.files[i].gone) continue; /* a file with the name of a package that passes is not ours */
         std::string p = full_path(t, i);
         for (std::string d = p.substr(0, p.rfind('/')); d.size() > t.dir.size() && inside(d, t.dir); d = d.substr(0, d.rfind('/'))) dirs.insert(d);
         if (lstat(p.c_str(), &st) == 0 && S_ISREG(st.st_mode) && unlink(p.c_str()) == 0) n++;
@@ -997,7 +1548,7 @@ void *torrent_main(void *)
                 tor_t &t = *g.list[i];
                 if (t.erase && !in_engine(t) && !t.fetching) {
                     if (!t.hash.empty()) unlink(resume_path(t).c_str());
-                    if (!t.dir.empty() && !t.hash.empty()) unlink((t.dir + "/." + t.hash + ".parts").c_str());
+                    if (!t.dir.empty() && !t.hash.empty()) unlink(parts_path(t).c_str());
                     gone.push_back(std::move(g.list[i]));
                     g.list.erase(g.list.begin() + (long)i);
                     g.list_dirty = true;
@@ -1173,10 +1724,10 @@ bool choice(tor_t const &t, const int *files, int n, std::vector<bool> &want)
     return any;
 }
 
-/* Is there room for the wanted files that are not there yet? */
-bool fits(tor_t const &t, std::string const &dir, std::vector<bool> const &want, char *err, size_t errn)
+/* Is there room for the wanted files that are not there yet, and for more bytes beside them? */
+bool fits(tor_t const &t, std::string const &dir, std::vector<bool> const &want, long long more, char *err, size_t errn)
 {
-    long long need = 0, room = fs_free_bytes(dir.c_str());
+    long long need = more, room = fs_free_bytes(dir.c_str());
     struct stat st;
     bool fat32 = fs_is_fat32(dir.c_str()) != 0;
     for (size_t i = 0; i < want.size(); i++) {
@@ -1209,6 +1760,45 @@ template <class F> int guarded(char *err, size_t errn, F fn)
     }
 }
 
+void ext_of(std::string const &path, char *out, size_t n)
+{
+    size_t dot = path.rfind('.'), slash = path.rfind('/');
+    snprintf(out, n, "%s", dot == std::string::npos || (slash != std::string::npos && dot < slash) ? "" : path.c_str() + dot + 1);
+}
+
+/* Can file i be installed from this folder while it arrives? The PS5 reads the end of a package before the middle, and a
+ * drive without sparse files would fill all that is between with zeros. */
+bool can_stream(tor_t const &t, int i, std::string const &dir, std::vector<bool> const &want, char *err, size_t errn)
+{
+    char ext[16] = "", type[32];
+    if ((size_t)i < want.size() && want[(size_t)i]) ext_of(t.files[(size_t)i].path, ext, sizeof(ext));
+    if (strcasecmp(ext, "pkg") != 0 || t.files[(size_t)i].size <= 0) {
+        set_err(err, errn, "this file cannot be installed while it downloads");
+        return false;
+    }
+    if (fs_writes_in_order(dir.c_str(), type, sizeof(type))) {
+        set_err(err, errn, "this drive cannot install while it downloads");
+        return false;
+    }
+    return true;
+}
+
+/* The torrent whose package `file` is installed while it arrives, or NULL */
+tor_t *streamed(const char *hash, int file)
+{
+    tor_t *t = find_hash(hash);
+    return t && file >= 0 && t->stream == file && (size_t)file < t->files.size() ? t : nullptr;
+}
+
+int read_file_at(std::string const &path, long long off, void *buf, size_t n)
+{
+    int fd = open(path.c_str(), O_RDONLY);
+    ssize_t r = fd >= 0 ? pread(fd, buf, n, (off_t)off) : -1;
+    if (r <= 0) log_line("torrent: a finished package cannot be read (%s)", r < 0 ? strerror(errno) : "it is shorter than it was");
+    if (fd >= 0) close(fd);
+    return r > 0 ? (int)r : -1;
+}
+
 void load_list()
 {
     std::vector<char> buf, res;
@@ -1221,7 +1811,7 @@ void load_list()
     g.map_port = json_bool(j, "map_port", 1) != 0;
     g.up_limit = std::max<long long>(0, json_num(j, "up_limit", UP_LIMIT_FIRST));
     g.ratio = (int)std::max<long long>(TOR_GOAL_FOREVER, json_num(j, "ratio", 100));
-    std::vector<char> want(TOR_FILES_MAX + 1);
+    std::vector<char> want(TOR_FILES_MAX + 1), extras(TOR_FILES_MAX + 1), gone(TOR_FILES_MAX + 1);
     for (const char *p = json_get(j, "torrents"); p && (p = json_next(p, &item)) != NULL;) {
         char hash[80], text[FS_PATH_MAX];
         auto tp = std::make_unique<tor_t>();
@@ -1240,19 +1830,33 @@ void load_list()
         long long have = json_num(item, "have", 0);
         t.sent = json_num(item, "sent", 0);
         t.sent_before = json_num(item, "sent_before", 0);
+        t.stream = (int)json_num(item, "stream", -1);
+        t.handed = json_bool(item, "handed", 0) != 0;
+        t.keep = json_bool(item, "keep", 1) != 0;
+        t.installed = json_bool(item, "installed", 0) != 0;
+        t.pass.reader.at = std::max<long long>(0, json_num(item, "read", 0));
+        t.pass.asked = now_ms();
+        if (json_str(item, "stream_error", text, sizeof(text))) t.stream_error = text;
         if (json_str(item, "name", text, sizeof(text))) t.name = text;
         if (json_str(item, "dir", text, sizeof(text))) t.dir = text;
         if (json_str(item, "root", text, sizeof(text))) t.root = text;
         if (json_str(item, "why", text, sizeof(text))) t.why = text;
         if (json_str(item, "error", text, sizeof(text))) t.error = text;
         json_str(item, "want", want.data(), want.size());
+        extras[0] = 0;
+        gone[0] = 0;
+        json_str(item, "extras", extras.data(), extras.size());
+        json_str(item, "gone", gone.data(), gone.size());
         lt::error_code ec;
         std::string err;
         if (read_file(resume_path(t), res, TOR_FILE_MAX * 4)) {
             lt::add_torrent_params a = lt::read_resume_data(res, ec, limits());
-            for (const char *w = want.data(); *w; w++) {
+            size_t ne = strlen(extras.data()), ng = strlen(gone.data()), idx = 0;
+            for (const char *w = want.data(); *w; w++, idx++) {
                 file_t f;
                 f.want = *w == '1';
+                if (idx < ne && extras[idx] >= '0' && extras[idx] <= '2') f.extra = (unsigned char)(extras[idx] - '0');
+                if (idx < ng) f.gone = gone[idx] == '1';
                 t.files.push_back(f);
             }
             if (!ec && a.ti && take_info(t, *a.ti, err)) {
@@ -1260,24 +1864,22 @@ void load_list()
                 t.have = std::min(have, t.size);
             }
         }
+        if ((size_t)std::max(t.stream, 0) >= t.files.size()) t.stream = -1;
+        t.keep |= t.stream < 0;
+        /* The console was turned off in the middle: what was there of its package is no use, and takes room */
+        if (!t.keep) unlink(parts_path(t).c_str());
         g.list.push_back(std::move(tp));
     }
 }
 
-void ext_of(std::string const &path, char *out, size_t n)
-{
-    size_t dot = path.rfind('.'), slash = path.rfind('/');
-    snprintf(out, n, "%s", dot == std::string::npos || (slash != std::string::npos && dot < slash) ? "" : path.c_str() + dot + 1);
-}
-
-/* The first wanted file the PS5 can install, and the first that can be extracted */
-void useful(tor_t const &t, std::string &pkg, std::string &arc)
+/* Every wanted file the PS5 can install, and the first that can be extracted */
+void useful(tor_t const &t, std::vector<std::string> &pkgs, std::string &arc)
 {
     char ext[16];
     for (size_t i = 0; i < t.files.size(); i++) {
-        if (!t.files[i].want) continue;
+        if (!t.files[i].want || passes(t, i) || t.files[i].gone) continue;
         ext_of(t.files[i].path, ext, sizeof(ext));
-        if (pkg.empty() && !strcasecmp(ext, "pkg")) pkg = full_path(t, i);
+        if (!strcasecmp(ext, "pkg") && t.files[i].extra != TOR_EXTRA_QUEUED) pkgs.push_back(full_path(t, i));
         std::string const &p = t.files[i].path;
         bool later = p.size() > 11 && strstr(p.c_str(), ".part") && !strstr(p.c_str(), ".part1.") && !strstr(p.c_str(), ".part01.") && !strstr(p.c_str(), ".part001.");
         if (arc.empty() && !later && (!strcasecmp(ext, "rar") || !strcasecmp(ext, "zip") || !strcasecmp(ext, "7z") || !strcmp(ext, "001"))) arc = full_path(t, i);
@@ -1299,6 +1901,8 @@ int tor_init(const char *state_dir, long long (*http_speed)(void))
         g.list.clear();
         g.stop = false;
         g.next_id = 1;
+        const char *small = getenv("PS5DM_TOR_LOCAL") ? getenv("PS5DM_TOR_UNIT") : nullptr; /* the host tests, in MB */
+        g.unit = small ? atoll(small) << 20 : TOR_HOLD_UNIT;
         g.error.clear();
         mkdir(g.dir.c_str(), 0755);
         /* libtorrent checks HTTPS trackers with OpenSSL's default store, which the PS5 does not have */
@@ -1324,6 +1928,7 @@ void tor_stop(void)
         g.stop = true;
         g.wake.notify_all();
         g.left.notify_all();
+        g.arrived.notify_all();
     }
     pthread_join(g.thread, NULL);
 }
@@ -1395,7 +2000,7 @@ int tor_add_link(const char *link, const char *dir, char *err, size_t errn)
     });
 }
 
-int tor_start(int id, const int *files, int n, const char *dir, char *err, size_t errn)
+int tor_start(int id, const int *files, int n, const char *dir, int stream, int keep, char *err, size_t errn)
 {
     return guarded(err, errn, [&] {
         std::string to;
@@ -1411,16 +2016,55 @@ int tor_start(int id, const int *files, int n, const char *dir, char *err, size_
             set_err(err, errn, "choose at least one file");
             return 0;
         }
-        if (!fits(*t, to, want, err, errn)) return 0;
-        for (size_t i = 0; i < want.size(); i++) t->files[i].want = want[i];
+        if (stream >= 0 && !can_stream(*t, stream, to, want, err, errn)) return 0;
+        /* The PS5 installs to its own storage: packages on it need room twice. One that is not kept needs room for what
+         * is on its way, and for the installed game (plus any extra packages chosen). */
+        bool pass = stream >= 0 && !keep;
+        std::vector<bool> stay = want;
+        long long size = stream >= 0 ? t->files[(size_t)stream].size : 0, pkgs_size = 0;
+        if (stream >= 0) {
+            char ext[16];
+            for (size_t i = 0; i < want.size(); i++) {
+                if (!want[i] || t->files[i].size <= 0) continue;
+                ext_of(t->files[i].path, ext, sizeof(ext));
+                if (!strcasecmp(ext, "pkg")) pkgs_size += t->files[i].size;
+            }
+        }
+        long long more = inside(to, "/data") ? pkgs_size : 0;
+        if (pass) {
+            stay[(size_t)stream] = false;
+            more += tor_hold_room(size, g.unit);
+        }
+        if (!fits(*t, to, stay, more, err, errn)) return 0;
+        for (size_t i = 0; i < want.size(); i++) {
+            t->files[i].want = want[i];
+            t->files[i].extra = TOR_EXTRA_NONE;
+            t->files[i].gone = false;
+        }
         t->dir = to;
+        t->stream = stream >= 0 ? stream : -1;
+        t->handed = t->installed = false;
+        t->front_piece = -1;
+        t->front_at = 0;
+        t->front_tries = 0;
+        t->keep = !pass;
+        t->pass = pass_t();
+        t->stream_error.clear();
         t->verify = lstat(root_path(*t).c_str(), &st) == 0;
+        if (pass && t->verify) {
+            /* Nothing that is there is read, changed or deleted by this kind of torrent: it goes beside it */
+            char free_path[FS_PATH_MAX * 2];
+            fs_free_name(to.c_str(), t->root.c_str(), free_path, sizeof(free_path));
+            t->root = strrchr(free_path, '/') + 1;
+            t->verify = false;
+        }
         t->state = DOWN;
         t->have = 0;
         make_map(*t);
         g.list_dirty = true;
         g.wake.notify_all();
-        log_line("torrent %s: started, %lld bytes", tag(*t).c_str(), t->size);
+        log_line("torrent %s: started, %lld bytes%s%s", tag(*t).c_str(), t->size, stream >= 0 ? ", its package is installed while it arrives" : "",
+                 pass ? " and is not kept" : "");
         return 1;
     });
 }
@@ -1430,7 +2074,7 @@ int tor_set_files(int id, const int *files, int n, char *err, size_t errn)
     return guarded(err, errn, [&] {
         std::vector<bool> want;
         tor_t *t = find(id);
-        if (!t || t->files.empty() || t->state == CHOOSING || t->verify) {
+        if (!t || t->files.empty() || t->state == CHOOSING || t->verify || !t->keep) {
             set_err(err, errn, "the files of this torrent cannot be changed now");
             return 0;
         }
@@ -1438,12 +2082,13 @@ int tor_set_files(int id, const int *files, int n, char *err, size_t errn)
             set_err(err, errn, "choose at least one file");
             return 0;
         }
-        if (!fits(*t, t->dir, want, err, errn)) return 0;
+        if (!fits(*t, t->dir, want, 0, err, errn)) return 0;
         bool more = false;
         for (size_t i = 0; i < want.size(); i++) {
             more |= want[i] && !t->files[i].want;
             t->files[i].want = want[i];
         }
+        if (t->stream >= 0 && !want[(size_t)t->stream]) t->stream = -1;
         if (more && (t->state == SEED || t->state == DONE)) {
             t->state = DOWN;
             t->finished = 0;
@@ -1485,7 +2130,7 @@ int tor_check(int id)
 {
     return guarded(NULL, 0, [&] {
         tor_t *t = find(id);
-        if (!t || t->files.empty() || t->state == CHOOSING || t->verify) return 0;
+        if (!t || t->files.empty() || t->state == CHOOSING || t->verify || !t->keep) return 0;
         t->state = DOWN;
         t->paused = false;
         t->recheck = t->restart = true;
@@ -1501,7 +2146,7 @@ int tor_seed(int id, int on, int goal)
 {
     return guarded(NULL, 0, [&] {
         tor_t *t = find(id);
-        if (!t || (t->state != SEED && t->state != DONE && t->state != DOWN)) return 0;
+        if (!t || !t->keep || (t->state != SEED && t->state != DONE && t->state != DOWN)) return 0;
         if (on) {
             if (goal >= TOR_GOAL_DEFAULT) t->goal = goal;
             if (t->state == DONE) {
@@ -1563,31 +2208,41 @@ void tor_state_json(jb_t *b)
     for (auto &p : g.list) {
         tor_t const &t = *p;
         if (t.erase) continue;
-        std::string pkg, arc;
+        std::vector<std::string> pkgs;
+        std::string arc;
         bool have_files = (t.state == SEED || t.state == DONE) && t.why != "deleted" && t.why != "missing";
-        if (have_files) useful(t, pkg, arc);
+        if (have_files) useful(t, pkgs, arc);
         int nfiles = 0;
-        for (auto &f : t.files) nfiles += !f.pad;
+        bool stays = false;
+        for (size_t i = 0; i < t.files.size(); i++) {
+            nfiles += !t.files[i].pad;
+            stays |= t.files[i].want && !passes(t, i) && !t.files[i].gone;
+        }
         const char *sub = t.no_drive && belongs(t) ? "no_drive" : t.verify || t.check_pct >= 0 ? "checking" : t.paused ? "paused"
                           : t.queued ? "queued" : t.state == DOWN && t.peers == 0 && now - t.last_data > 20000 ? "no_peers" : "";
         jb_printf(b, "%s{\"id\":%d,\"state\":\"%s\",\"sub\":\"%s\",\"check\":%d,\"size\":%lld,\"done\":%lld,\"down\":%d,\"up\":%d,\"sent\":%lld,\"ratio\":%.3f,"
-                  "\"goal\":%d,\"peers\":%d,\"seeds\":%d,\"added\":%lld,\"finished\":%lld,\"files\":%d,\"single\":%s,\"name\":",
+                  "\"goal\":%d,\"peers\":%d,\"seeds\":%d,\"added\":%lld,\"finished\":%lld,\"files\":%d,\"single\":%s,\"keep\":%s,\"name\":",
                   first ? "" : ",", t.id, k_state[t.state], sub, t.check_pct, t.size, t.have, t.down, t.up, t.sent,
                   t.size > 0 ? (double)(t.sent - t.sent_before) / (double)t.size : 0.0, t.goal, t.peers, t.seeds, t.added, t.finished, nfiles,
-                  t.single ? "true" : "false");
+                  t.single ? "true" : "false", t.keep ? "true" : "false");
         first = false;
         jb_str(b, t.name.c_str());
         jb_printf(b, ",\"dir\":");
         jb_str(b, t.dir.c_str());
         jb_printf(b, ",\"path\":");
-        jb_str(b, t.root.empty() ? "" : root_path(t).c_str());
+        jb_str(b, t.root.empty() || !(stays || t.keep) ? "" : root_path(t).c_str());
         jb_printf(b, ",\"why\":");
         jb_str(b, t.why.c_str());
         jb_printf(b, ",\"error\":");
         jb_str(b, t.error.c_str());
         jb_printf(b, ",\"pkg\":");
-        jb_str(b, pkg.c_str());
-        jb_printf(b, ",\"arc\":");
+        jb_str(b, pkgs.empty() ? "" : pkgs[0].c_str());
+        jb_printf(b, ",\"pkgs\":[");
+        for (size_t i = 0; i < pkgs.size(); i++) {
+            if (i) jb_printf(b, ",");
+            jb_str(b, pkgs[i].c_str());
+        }
+        jb_printf(b, "],\"arc\":");
         jb_str(b, arc.c_str());
         jb_printf(b, "}");
     }
@@ -1605,7 +2260,8 @@ int tor_detail_json(int id, jb_t *b)
     tor_t *t = find(id);
     if (!t) return 0;
     t->watched = now_ms();
-    jb_printf(b, "{\"id\":%d,\"state\":\"%s\",\"hash\":\"%s\",\"piece\":%d,\"name\":", t->id, k_state[t->state], t->hash.c_str(), t->piece_len);
+    jb_printf(b, "{\"id\":%d,\"state\":\"%s\",\"hash\":\"%s\",\"piece\":%d,\"hold\":%lld,\"name\":", t->id, k_state[t->state], t->hash.c_str(), t->piece_len,
+              tor_hold_room(LLONG_MAX, g.unit));
     jb_str(b, t->name.c_str());
     jb_printf(b, ",\"dir\":");
     jb_str(b, t->dir.c_str());
@@ -1616,8 +2272,8 @@ int tor_detail_json(int id, jb_t *b)
     for (size_t i = 0; i < t->files.size(); i++) {
         file_t const &f = t->files[i];
         if (f.pad) continue;
-        jb_printf(b, "%s{\"i\":%zu,\"size\":%lld,\"done\":%lld,\"want\":%s,\"path\":", first ? "" : ",", i, f.size, whole && f.want ? f.size : f.done,
-                  f.want ? "true" : "false");
+        jb_printf(b, "%s{\"i\":%zu,\"size\":%lld,\"done\":%lld,\"want\":%s,\"path\":", first ? "" : ",", i, f.size,
+                  whole && f.want ? f.size : passes(*t, i) ? passed(*t) : f.done, f.want ? "true" : "false");
         jb_str(b, f.path.c_str());
         jb_printf(b, "}");
         first = false;
@@ -1719,7 +2375,7 @@ void tor_path_changed(const char *from, const char *to)
             t.root = dest.substr(dest.rfind('/') + 1);
         } else if (t.state == SEED) {
             done(t, to ? "moved" : "deleted");
-        } else if (t.state == DONE && !to && inside(r, f)) {
+        } else if (t.state == DONE && !to && inside(r, f) && t.keep) {
             t.why = "deleted";
         }
     }
@@ -1730,4 +2386,190 @@ void tor_woke(void)
     guard l(g.lock);
     g.woke = true;
     g.wake.notify_all();
+}
+
+int tor_stream_at(int i, tor_stream_t *out)
+{
+    guard l(g.lock);
+    for (auto &p : g.list) {
+        tor_t const &t = *p;
+        if (t.erase || t.stream < 0 || i-- > 0) continue;
+        bool whole = t.keep && (t.state == SEED || t.state == DONE);
+        memset(out, 0, sizeof(*out));
+        out->id = t.id;
+        out->file = t.stream;
+        out->size = t.files[(size_t)t.stream].size;
+        out->going = whole || (t.state == DOWN && !t.paused && !t.verify && t.check_pct < 0);
+        out->handed = t.handed;
+        out->keep = t.keep;
+        out->over = !t.keep && (t.installed || (t.state == FAILED && !t.handed));
+        snprintf(out->hash, sizeof(out->hash), "%s", t.hash.c_str());
+        snprintf(out->path, sizeof(out->path), "%s", full_path(t, (size_t)t.stream).c_str());
+        snprintf(out->error, sizeof(out->error), "%s", t.stream_error.c_str());
+        out->ready = whole ? out->size : 0;
+        if (!whole && !t.map.empty()) {
+            int first, last;
+            long long at = 0;
+            for (int k = 0; k < t.stream; k++) at += t.files[(size_t)k].size;
+            span_of(t, t.stream, 0, out->size, &first, &last);
+            int missing = tor_first_missing(t.map.data(), last + 1, first);
+            out->ready = missing > last ? out->size : std::max<long long>(0, (long long)missing * t.piece_len - at);
+        }
+        return 1;
+    }
+    return 0;
+}
+
+void tor_stream_handed(const char *hash, const char *error)
+{
+    guard l(g.lock);
+    tor_t *t = find_hash(hash);
+    if (!t || t->stream < 0) return;
+    t->handed = !error[0];
+    t->front_piece = -1;
+    t->front_at = 0;
+    t->front_tries = 0;
+    g.list_dirty = true;
+    log_line("torrent %s: %s%s", tag(*t).c_str(), error[0] ? "its package is not installed while it arrives: " : "the PS5 has its package to install while it arrives", error);
+    /* Without the installation there is nothing to download a package for that is not kept */
+    if (t->keep) t->stream_error = error;
+    else if (error[0]) not_installed(*t, error);
+}
+
+void tor_stream_ended(const char *hash, int how)
+{
+    guard l(g.lock);
+    tor_t *t = find_hash(hash);
+    if (!t || t->keep || !t->handed || t->installed || t->state != DOWN) return;
+    long long quiet = now_ms() - t->pass.asked;
+    if (how == 0) not_installed(*t, "the PS5 did not install the package");
+    else if (how > 0 && quiet > QUIET_MS) was_installed(*t);
+    else if (how < 0 && quiet > LOST_MS && !t->paused) not_installed(*t, "the PS5 stopped asking for the package");
+    g.wake.notify_all();
+}
+
+int tor_extra_next(const char *hash, int after_file, int all, tor_extra_t *out)
+{
+    guard l(g.lock);
+    tor_t *t = find_hash(hash);
+    if (!t || t->erase || t->stream < 0) return 0;
+    if (!all && (!t->handed || !t->stream_error.empty() || (t->state != SEED && t->state != DONE) || t->why == "deleted" || t->why == "missing"))
+        return 0;
+    char ext[16];
+    for (size_t i = (size_t)std::max(0, after_file + 1); i < t->files.size(); i++) {
+        file_t const &f = t->files[i];
+        if ((int)i == t->stream || !f.want || f.pad || f.size <= 0) continue;
+        if (!all && (f.gone || f.extra == TOR_EXTRA_DONE)) continue;
+        ext_of(f.path, ext, sizeof(ext));
+        if (strcasecmp(ext, "pkg") != 0) continue;
+        memset(out, 0, sizeof(*out));
+        out->id = t->id;
+        out->file = (int)i;
+        out->keep = t->keep;
+        out->queued = f.extra == TOR_EXTRA_QUEUED;
+        out->state = f.extra;
+        out->gone = f.gone;
+        snprintf(out->hash, sizeof(out->hash), "%s", t->hash.c_str());
+        snprintf(out->path, sizeof(out->path), "%s", full_path(*t, i).c_str());
+        return 1;
+    }
+    return 0;
+}
+
+void tor_extra_state(const char *hash, int file, int state, int remove)
+{
+    std::string p, dir, t_tag, name;
+    bool do_remove = false;
+    {
+        guard l(g.lock);
+        tor_t *t = find_hash(hash);
+        if (!t || file < 0 || (size_t)file >= t->files.size() || file == t->stream) return;
+        t->files[(size_t)file].extra = (unsigned char)(state >= TOR_EXTRA_NONE && state <= TOR_EXTRA_DONE ? state : TOR_EXTRA_NONE);
+        g.list_dirty = true;
+        if (remove && !t->keep && !t->files[(size_t)file].gone) {
+            do_remove = true;
+            p = full_path(*t, (size_t)file);
+            dir = t->dir;
+            t_tag = tag(*t);
+            name = t->files[(size_t)file].path;
+        }
+        g.wake.notify_all();
+    }
+    if (!do_remove) return;
+    struct stat st;
+    int existed = lstat(p.c_str(), &st) == 0;
+    int gone = !existed || (S_ISREG(st.st_mode) && unlink(p.c_str()) == 0);
+    if (gone && existed) {
+        for (std::string d = p.substr(0, p.rfind('/')); d.size() > dir.size() && inside(d, dir); d = d.substr(0, d.rfind('/')))
+            if (rmdir(d.c_str()) != 0) break;
+        fs_tell_changed(p.c_str(), NULL);
+        log_line("torrent %s: extra package installed and removed: %s", t_tag.c_str(), name.c_str());
+    }
+    if (gone) {
+        guard l(g.lock);
+        tor_t *t = find_hash(hash);
+        if (t && (size_t)file < t->files.size()) {
+            t->files[(size_t)file].gone = true;
+            g.list_dirty = true;
+            g.wake.notify_all();
+        }
+    }
+}
+
+int tor_read(const char *hash, int file, long long off, void *buf, size_t n, long long want, int (*gone)(void *), void *ctx)
+{
+    try {
+        guard l(g.lock);
+        long long since = now_ms(), asked_at = since;
+        for (int tries = 0;;) {
+            tor_t *t = g.running ? streamed(hash, file) : nullptr;
+            if (!t || (t->state == DOWN && t->in_order) || off < 0 || off >= t->files[(size_t)file].size) return -1;
+            if (!t->keep && (t->installed || (t->state == FAILED && !t->handed))) return -1;
+            long long now = now_ms(), left = t->files[(size_t)file].size - off;
+            if ((long long)n > left) n = (size_t)left;
+            t->pass.asked = now;
+            if (t->state == SEED || t->state == DONE) {
+                std::string path = full_path(*t, (size_t)file);
+                l.unlock();
+                return read_file_at(path, off, buf, n);
+            }
+            int piece, last;
+            span_of(*t, file, off, std::min({std::max<long long>(want, 1), left, READ_AHEAD}), &piece, &last);
+            if (t->state == DOWN && t->h.is_valid() && t->leaving == STAYS && !t->verify && piece < (int)t->map.size()) {
+                hurry(*t, piece, last);
+                /* Far from where the installer is, nothing but this says that somebody still wants a piece */
+                bool far = !t->keep && (off < t->pass.reader.at - g.unit / 2 || off > t->pass.reader.at + g.unit);
+                for (int i = piece; i <= last && far; i++) t->pass.used[i] = now;
+                if (t->map[(size_t)piece] == TOR_HAVE) {
+                    held_t *b = held_piece(t->id, piece);
+                    if (b && b->data) {
+                        long long at = off;
+                        for (int k = 0; k < file; k++) at += t->files[(size_t)k].size;
+                        at %= t->piece_len;
+                        if (at >= b->size) return -1;
+                        n = std::min(n, (size_t)(b->size - at));
+                        b->used = now;
+                        if (!t->keep) was_given(*t, piece, off, (long long)n);
+                        boost::shared_array<char> data = b->data;
+                        l.unlock();
+                        memcpy(buf, data.get() + at, n);
+                        return (int)n;
+                    }
+                    if (!b || now - b->asked > READ_RETRY_MS) ask_piece(*t, piece, now);
+                } else {
+                    if (by_order(*t)) t->pass.waits[piece] = now;
+                    if (tries < 3 && now - asked_at > URGENT_MS && !t->queued) {
+                        tries++;
+                        asked_at = now;
+                        ask_others(*t, piece);
+                    }
+                }
+            }
+            if (gone && gone(ctx)) return -1;
+            g.arrived.wait_for(l, std::chrono::milliseconds(READ_WAIT_MS));
+        }
+    } catch (std::exception const &e) {
+        log_line("torrent: error: %s", e.what());
+        return -1;
+    }
 }

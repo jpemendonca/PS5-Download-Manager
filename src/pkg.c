@@ -42,6 +42,7 @@ static const char *const k_state[P_COUNT] = { "waiting", "installing", "done", "
 typedef struct {
     int id, state;
     char path[FS_PATH_MAX];
+    char url[PKG_URL_MAX];       /* where the PS5 reads it while it arrives, "" for a package that is whole */
     pkg_info_t info;
     long long time, got, total;
     unsigned code;
@@ -70,6 +71,7 @@ static volatile int g_scanning, g_scanned, g_running;
 static char g_file[FS_PATH_MAX + 32], g_dir[FS_PATH_MAX];
 static pthread_t g_thread, g_scan_thread;
 static int g_has_scan;
+static int (*g_skip)(const char *path);
 
 /* ---------- what a package says about itself ---------- */
 
@@ -83,14 +85,24 @@ static uint32_t le32(const unsigned char *p)
     return ((uint32_t)p[3] << 24) | ((uint32_t)p[2] << 16) | ((uint32_t)p[1] << 8) | p[0];
 }
 
-static int read_at(FILE *f, long long off, void *buf, size_t n)
+/* A package's bytes: a file, or what is still arriving */
+typedef struct {
+    FILE *f;
+    int (*bytes)(void *ctx, long long off, void *buf, size_t n);
+    void *ctx;
+    long long size;
+} src_t;
+
+static int read_at(const src_t *s, long long off, void *buf, size_t n)
 {
-    return off >= 0 && fseeko(f, (off_t)off, SEEK_SET) == 0 && fread(buf, 1, n, f) == n;
+    if (off < 0) return 0;
+    if (s->bytes) return off + (long long)n <= s->size && s->bytes(s->ctx, off, buf, n);
+    return fseeko(s->f, (off_t)off, SEEK_SET) == 0 && fread(buf, 1, n, s->f) == n;
 }
 
 /* Where the CNT header is: at the start (PS4), or where the PS5's wrapper says. -1 when it is not
  * found, -2 when the file is no package. */
-static long long cnt_at(FILE *f)
+static long long cnt_at(const src_t *f)
 {
     unsigned char h[0x100], m[4];
     if (!read_at(f, 0, h, sizeof(h))) return -2;
@@ -129,43 +141,46 @@ static void read_sfo(const unsigned char *s, size_t n, pkg_info_t *info, char *c
     }
 }
 
-/* param.json, the PS5's. The name is inside one of its languages, so it is looked for as text. */
+/* param.json, the PS5's: prefers localizedParameters.defaultLanguage, then en-US / en-GB, then the first titleName. */
 static void read_param_json(const char *s, pkg_info_t *info)
 {
-    const char *p = strchr(s, '{'), *name = strstr(s, "\"titleName\"");
+    const char *p = strchr(s, '{');
     if (!p) return;
-    if (name && (name = strchr(name + 11, '"')) != NULL) json_str_at(name, info->name, sizeof(info->name));
+    const char *loc = json_get(p, "localizedParameters");
+    if (loc && *loc == '{') {
+        char def[32] = "";
+        json_str(loc, "defaultLanguage", def, sizeof(def));
+        const char *langs[] = { def, "en-US", "en-GB" };
+        for (size_t i = 0; i < sizeof(langs) / sizeof(langs[0]) && !info->name[0]; i++) {
+            if (!langs[i][0]) continue;
+            const char *entry = json_get(loc, langs[i]);
+            if (entry && *entry == '{') json_str(entry, "titleName", info->name, sizeof(info->name));
+        }
+    }
+    if (!info->name[0]) {
+        const char *name = strstr(s, "\"titleName\"");
+        if (name && (name = strchr(name + 11, '"')) != NULL) json_str_at(name, info->name, sizeof(info->name));
+    }
     json_str(p, "titleId", info->title_id, sizeof(info->title_id));
     json_str(p, "contentVersion", info->version, sizeof(info->version));
 }
 
-/* pkg_read, and where the package keeps its icon0.png (*icon_len 0 for nowhere) */
-static int read_pkg(const char *path, pkg_info_t *info, long long *icon_at, long long *icon_len, char *err, size_t errn)
+/* pkg_read of what is open, and where the package keeps its icon0.png (*icon_len 0 for nowhere) */
+static int read_header(const src_t *f, pkg_info_t *info, long long *icon_at, long long *icon_len, char *err, size_t errn)
 {
     unsigned char h[0x100];
     char category[8] = "";
-    struct stat st;
     memset(info, 0, sizeof(*info));
     *icon_at = *icon_len = 0;
     snprintf(info->kind, sizeof(info->kind), "game");
-    FILE *f = fopen(path, "rb");
-    if (!f || fstat(fileno(f), &st) != 0) {
-        snprintf(err, errn, "the file cannot be read");
-        if (f) fclose(f);
-        return 0;
-    }
-    info->size = (long long)st.st_size;
+    info->size = f->size;
     long long cnt = cnt_at(f);
     if (cnt == -2) {
         snprintf(err, errn, "this is not a PKG: the file is incomplete, or it is something else with that name");
-        fclose(f);
         return 0;
     }
     /* A wrapper laid out in another way is still a package: the PS5 reads it by itself */
-    if (cnt < 0 || !read_at(f, cnt, h, sizeof(h))) {
-        fclose(f);
-        return 1;
-    }
+    if (cnt < 0 || !read_at(f, cnt, h, sizeof(h))) return 1;
     field(h + 0x40, 36, info->content_id, sizeof(info->content_id));
     uint32_t count = be32(h + 0x10), table = be32(h + 0x18);
     int delta = h[7] == 0x1e || (be32(h + 0x78) & 0x40100000u) != 0, base_meta = 0;
@@ -204,7 +219,6 @@ static int read_pkg(const char *path, pkg_info_t *info, long long *icon_at, long
         }
     }
     free(names);
-    fclose(f);
     if (!info->title_id[0] && strlen(info->content_id) >= 16)
         snprintf(info->title_id, sizeof(info->title_id), "%.9s", info->content_id + 7);
     /* A PS4 package says what it is; a PS5 one is told by what is in it */
@@ -212,6 +226,22 @@ static int read_pkg(const char *path, pkg_info_t *info, long long *icon_at, long
     else if (!strncmp(category, "ac", 2) || !strncmp(category, "al", 2) || (!category[0] && cnt > 0 && !base_meta && h[7] == 1))
         snprintf(info->kind, sizeof(info->kind), "dlc");
     return 1;
+}
+
+static int read_pkg(const char *path, pkg_info_t *info, long long *icon_at, long long *icon_len, char *err, size_t errn)
+{
+    struct stat st;
+    FILE *f = fopen(path, "rb");
+    if (!f || fstat(fileno(f), &st) != 0) {
+        memset(info, 0, sizeof(*info));
+        snprintf(err, errn, "the file cannot be read");
+        if (f) fclose(f);
+        return 0;
+    }
+    src_t s = { .f = f, .size = (long long)st.st_size };
+    int ok = read_header(&s, info, icon_at, icon_len, err, errn);
+    fclose(f);
+    return ok;
 }
 
 int pkg_read(const char *path, pkg_info_t *info, char *err, size_t errn)
@@ -238,7 +268,7 @@ static unsigned char *read_png(const char *path, long long at, long long len)
     if (len <= 8 || len > ICON_MAX) return NULL;
     FILE *f = fopen(path, "rb");
     unsigned char *b = f ? malloc((size_t)len) : NULL;
-    int ok = b && read_at(f, at, b, (size_t)len) && !memcmp(b, "\x89PNG\r\n\x1a\n", 8);
+    int ok = b && read_at(&(src_t){ .f = f }, at, b, (size_t)len) && !memcmp(b, "\x89PNG\r\n\x1a\n", 8);
     if (f) fclose(f);
     if (!ok) {
         free(b);
@@ -288,7 +318,7 @@ static int read_game_dir(const char *dir, pkg_info_t *info)
         if (stat(path, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > PARAM_MAX) continue;
         FILE *f = fopen(path, "rb");
         unsigned char *b = f ? calloc(1, (size_t)st.st_size + 1) : NULL;
-        if (b && read_at(f, 0, b, (size_t)st.st_size)) {
+        if (b && read_at(&(src_t){ .f = f }, 0, b, (size_t)st.st_size)) {
             if (i == 0) read_param_json((const char *)b, info);
             else read_sfo(b, (size_t)st.st_size, info, category, sizeof(category));
         }
@@ -456,7 +486,8 @@ static int install_once(const job_t *j, uint64_t authid, char *content_id, size_
     memset(&info, 0, sizeof(info));
     memset(&playgo, 0, sizeof(playgo));
     /* The installer sees the payload's /data as /user/data */
-    snprintf(uri, sizeof(uri), "%s%s", strncmp(j->path, "/data/", 6) ? "" : "/user", j->path);
+    if (j->url[0]) snprintf(uri, sizeof(uri), "%s", j->url);
+    else snprintf(uri, sizeof(uri), "%s%s", strncmp(j->path, "/data/", 6) ? "" : "/user", j->path);
     snprintf(name, sizeof(name), "%s", j->info.name[0] ? j->info.name : strrchr(j->path, '/') + 1);
     meta.uri = uri;
     meta.ex_uri = meta.scenario = meta.content_id = meta.icon = "";
@@ -474,9 +505,9 @@ static int install_once(const job_t *j, uint64_t authid, char *content_id, size_
 static int installer_submit(const job_t *j, char *content_id, size_t n)
 {
     /* The firmware is in decimal digits: 0x1360.... is 13.60. The older ones only take a local
-     * package under ShellCore's rights (ProsperoMgr). */
+     * package under ShellCore's rights (ProsperoMgr). An address needs the system's on all of them. */
     unsigned fw = (unsigned)kernel_get_fw_version() >> 24;
-    int err = install_once(j, (fw >> 4) * 10 + (fw & 15) >= 11 ? AUTHID_SYSTEM : AUTHID_SHELLCORE, content_id, n);
+    int err = install_once(j, j->url[0] || (fw >> 4) * 10 + (fw & 15) >= 11 ? AUTHID_SYSTEM : AUTHID_SHELLCORE, content_id, n);
     if (!err) return 0;
     /* A refusal leaves the library useless in this process until it is started again (ProsperoMgr) */
     installer_close();
@@ -574,6 +605,8 @@ static void jobs_json(jb_t *b, int newest_first)
         info_json(b, j->path, &j->info);
         jb_printf(b, ",\"time\":%lld,\"got\":%lld,\"total\":%lld,\"code\":%lld,\"error\":", j->time, j->got, j->total, (long long)j->code);
         jb_str(b, j->error);
+        jb_printf(b, ",\"url\":");
+        jb_str(b, j->url);
         jb_printf(b, "}");
     }
     jb_printf(b, "]");
@@ -608,6 +641,7 @@ static void load_locked(void)
             memset(j, 0, sizeof(*j));
             j->id = (int)json_num(item, "id", 0);
             json_str(item, "path", j->path, sizeof(j->path));
+            json_str(item, "url", j->url, sizeof(j->url));
             json_str(item, "name", j->info.name, sizeof(j->info.name));
             json_str(item, "title_id", j->info.title_id, sizeof(j->info.title_id));
             json_str(item, "content_id", j->info.content_id, sizeof(j->info.content_id));
@@ -689,7 +723,7 @@ static void submit(const job_t *copy)
     char err[160];
     struct stat st;
     /* Another installation may have taken the room since this one was queued */
-    int gone = stat(copy->path, &st) != 0, full = !gone && !room_for(copy->info.size, err, sizeof(err));
+    int gone = !copy->url[0] && stat(copy->path, &st) != 0, full = !gone && !room_for(copy->info.size, err, sizeof(err));
     int code = gone || full ? 0 : installer_submit(copy, cid, sizeof(cid));
     if (full) log_line("pkg: %s: %s", file_name(copy), err);
     pthread_mutex_lock(&g_lock);
@@ -805,25 +839,18 @@ int pkg_check(const char *path, jb_t *b, char *err, size_t errn)
     return 1;
 }
 
-int pkg_install(const char *path, char *err, size_t errn)
+/* Puts a package at the end of the queue */
+static int queue_job(const char *path, const char *url, const pkg_info_t *info, char *err, size_t errn)
 {
-    char real[FS_PATH_MAX];
-    pkg_info_t info;
-    struct stat st;
-    if (!fs_resolve(path, real, sizeof(real)) || stat(real, &st) != 0 || !S_ISREG(st.st_mode)) {
-        snprintf(err, errn, "the package was not found in the allowed drives");
-        return 0;
-    }
-    if (!pkg_read(real, &info, err, errn)) return 0;
-    if (!room_for(info.size, err, errn)) {
-        log_line("pkg: %s refused: %s", strrchr(real, '/') + 1, err);
+    if (!room_for(info->size, err, errn)) {
+        log_line("pkg: %s refused: %s", strrchr(path, '/') + 1, err);
         return 0;
     }
     pthread_mutex_lock(&g_lock);
     int max = 0, there = 0;
     for (int i = 0; i < g_n; i++) {
         if (g_jobs[i].id > max) max = g_jobs[i].id;
-        there |= open_job(&g_jobs[i]) && !strcmp(g_jobs[i].path, real);
+        there |= open_job(&g_jobs[i]) && !strcmp(g_jobs[i].path, path);
     }
     /* Full: the oldest one that ended makes room */
     for (int i = 0; !there && g_n == MAX_JOBS && i < g_n; i++) {
@@ -836,16 +863,79 @@ int pkg_install(const char *path, char *err, size_t errn)
         job_t *j = &g_jobs[g_n++];
         memset(j, 0, sizeof(*j));
         j->id = max + 1;
-        snprintf(j->path, sizeof(j->path), "%s", real);
-        j->info = info;
+        snprintf(j->path, sizeof(j->path), "%s", path);
+        snprintf(j->url, sizeof(j->url), "%s", url);
+        j->info = *info;
         j->time = (long long)time(NULL);
-        log_line("pkg: queued %s (%s, %s, %lld bytes)", file_name(j), info.kind, info.content_id, info.size);
+        log_line("pkg: queued %s (%s, %s, %lld bytes%s)", file_name(j), info->kind, info->content_id, info->size, url[0] ? ", while it arrives" : "");
         save_locked();
     } else {
         snprintf(err, errn, there ? "this package is already being installed" : "the list is full");
     }
     pthread_mutex_unlock(&g_lock);
     return ok;
+}
+
+int pkg_install(const char *path, char *err, size_t errn)
+{
+    char real[FS_PATH_MAX];
+    pkg_info_t info;
+    struct stat st;
+    if (!fs_resolve(path, real, sizeof(real)) || stat(real, &st) != 0 || !S_ISREG(st.st_mode)) {
+        snprintf(err, errn, "the package was not found in the allowed drives");
+        return 0;
+    }
+    /* It has its whole size from the first piece on, with holes the PS5 would install as they are */
+    if (g_skip && g_skip(real)) {
+        snprintf(err, errn, "the download of this package has not finished");
+        return 0;
+    }
+    return pkg_read(real, &info, err, errn) && queue_job(real, "", &info, err, errn);
+}
+
+int pkg_install_stream(const char *path, const char *url, long long size, int (*bytes)(void *ctx, long long off, void *buf, size_t n),
+                       void *ctx, char *err, size_t errn)
+{
+    pkg_info_t info;
+    long long at, len;
+    char first[4];
+    src_t s = { .bytes = bytes, .ctx = ctx, .size = size };
+    err[0] = 0;
+    if (!read_at(&s, 0, first, sizeof(first))) return 0;
+    return read_header(&s, &info, &at, &len, err, errn) && queue_job(path, url, &info, err, errn);
+}
+
+const char *pkg_progress(const char *path, long long *got, long long *total, unsigned *code)
+{
+    const char *state = "";
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_n; i++) {
+        if (strcmp(g_jobs[i].path, path) != 0) continue;
+        state = k_state[g_jobs[i].state];
+        *got = g_jobs[i].got;
+        *total = g_jobs[i].total;
+        *code = g_jobs[i].code;
+    }
+    pthread_mutex_unlock(&g_lock);
+    return state;
+}
+
+int pkg_job_meta(const char *path, char *name, size_t nn, char *kind, size_t nk, char *ver, size_t nv)
+{
+    int found = 0;
+    if (name && nn) name[0] = 0;
+    if (kind && nk) kind[0] = 0;
+    if (ver && nv) ver[0] = 0;
+    pthread_mutex_lock(&g_lock);
+    for (int i = 0; i < g_n; i++) {
+        if (strcmp(g_jobs[i].path, path) != 0) continue;
+        found = 1;
+        if (name && nn) snprintf(name, nn, "%s", g_jobs[i].info.name);
+        if (kind && nk) snprintf(kind, nk, "%s", g_jobs[i].info.kind);
+        if (ver && nv) snprintf(ver, nv, "%s", g_jobs[i].info.version);
+    }
+    pthread_mutex_unlock(&g_lock);
+    return found;
 }
 
 int pkg_remove(int id)
@@ -934,8 +1024,6 @@ static int is_pkg_name(const char *name)
     const char *dot = strrchr(name, '.');
     return dot && (!strcasecmp(dot, ".pkg") || !strcasecmp(dot, ".fpkg"));
 }
-
-static int (*g_skip)(const char *path);
 
 void pkg_set_skip(int (*skip)(const char *path))
 {
